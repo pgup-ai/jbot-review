@@ -1684,10 +1684,19 @@ async function runReviewPipeline(params: {
         rejected.map((role) => ({ model: role, rejection })),
       );
     };
+  // Only the main role's pick can throw (an auxiliary one fails open), so a
+  // rejection here names the main provider.
   const { apiKey, auxApiKey } = await resolveApiKeyLists(
-    { providerID, apiKey: rawApiKey, auxProviderID, auxApiKey: options.auxApiKey ?? '' },
+    {
+      providerID,
+      apiKey: rawApiKey,
+      auxProviderID,
+      auxApiKey: options.auxApiKey ?? '',
+      modelID,
+      auxModelID,
+    },
     log,
-  ).catch(rejectProvider('mistral'));
+  ).catch(rejectProvider(providerID));
   const backendSelection = selectReviewBackends({
     providerID,
     modelID,

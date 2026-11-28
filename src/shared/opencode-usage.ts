@@ -261,34 +261,47 @@ export type KeyRoles = {
   apiKey: string;
   auxProviderID: string;
   auxApiKey: string;
+  /** For picks that depend on the model, such as which plans may run it. */
+  modelID?: string;
+  auxModelID?: string;
 };
 
 /**
- * The key each role runs with. Roles sharing one account's key list share the
- * pick instead of probing it twice; anything else resolves on its own, which is
- * a no-op off the providers `select` handles. Only the main role's pick may
- * reject the run: an auxiliary pick that throws keeps its list's first key, so
- * auxiliary sessions fail open as usual.
+ * The key each role runs with. Roles drawing on the same `pool` with one key
+ * list share the pick instead of probing it twice; anything else resolves on its
+ * own, which is a no-op off the providers `select` handles (`pool` undefined).
+ * Only the main role's pick may reject the run: an auxiliary pick that throws
+ * keeps its list's first key, so auxiliary sessions fail open as usual.
  */
 export async function resolveRoleKeys(
   roles: KeyRoles,
-  handles: (providerID: string) => boolean,
-  select: (providerID: string, rawValue: string, log: (msg: string) => void) => Promise<string>,
+  pool: (providerID: string, modelID?: string) => string | undefined,
+  select: (
+    providerID: string,
+    rawValue: string,
+    log: (msg: string) => void,
+    modelID?: string,
+  ) => Promise<string>,
   log: (msg: string) => void,
 ): Promise<{ apiKey: string; auxApiKey: string }> {
-  const apiKey = await select(roles.providerID, roles.apiKey, log);
+  const apiKey = await select(roles.providerID, roles.apiKey, log, roles.modelID);
+  const mainPool = pool(roles.providerID, roles.modelID);
   const shared =
-    roles.auxApiKey === roles.apiKey && handles(roles.providerID) && handles(roles.auxProviderID);
+    roles.auxApiKey === roles.apiKey &&
+    mainPool !== undefined &&
+    mainPool === pool(roles.auxProviderID, roles.auxModelID);
   return {
     apiKey,
     auxApiKey: shared
       ? apiKey
-      : await select(roles.auxProviderID, roles.auxApiKey, log).catch((error: unknown) => {
-          log(
-            `Auxiliary key: ${error instanceof Error ? error.message : String(error)} Keeping the first key.`,
-          );
-          return splitKeyList(roles.auxApiKey)[0] ?? roles.auxApiKey;
-        }),
+      : await select(roles.auxProviderID, roles.auxApiKey, log, roles.auxModelID).catch(
+          (error: unknown) => {
+            log(
+              `Auxiliary key: ${error instanceof Error ? error.message : String(error)} Keeping the first key.`,
+            );
+            return splitKeyList(roles.auxApiKey)[0] ?? roles.auxApiKey;
+          },
+        ),
   };
 }
 
@@ -296,5 +309,11 @@ export function resolveOpencodeApiKeys(
   roles: KeyRoles,
   log: (msg: string) => void,
 ): Promise<{ apiKey: string; auxApiKey: string }> {
-  return resolveRoleKeys(roles, isOpencodeAccountProvider, selectOpencodeApiKey, log);
+  // opencode and opencode-go bill one account's allowance.
+  return resolveRoleKeys(
+    roles,
+    (providerID) => (isOpencodeAccountProvider(providerID) ? 'opencode' : undefined),
+    selectOpencodeApiKey,
+    log,
+  );
 }

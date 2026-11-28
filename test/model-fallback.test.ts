@@ -27,6 +27,12 @@ describe('classifyProviderRejection', () => {
       ),
       'region',
     );
+    assert.equal(
+      classifyProviderRejection(
+        'vibe review failed: [forbidden] DeepSeek V4.1 Flash (Mistral Hosted) requires a plan upgrade',
+      ),
+      'plan',
+    );
     for (const message of [
       'opencode review-retry prompt stopped on a provider rate limit: Upstream request failed: Endpoint is unavailable. (attempt 4, next in 9s)',
       'main-review timed out after 600s',

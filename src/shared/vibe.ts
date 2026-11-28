@@ -44,7 +44,7 @@ export function isVibeProvider(providerID: string): boolean {
   return providerID === VIBE_PROVIDER_ID;
 }
 
-/** MISTRAL_API_KEY may be a comma-separated pool; Vibe takes one key. */
+/** Vibe takes one key: the runner's allowance pick, or a raw list's first (models:update). */
 export function firstVibeKey(credential: string): string {
   const key = credential
     .split(',')
