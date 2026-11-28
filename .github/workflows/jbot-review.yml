@@ -161,15 +161,35 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh api "repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions" -f content=eyes --silent
 
+  # Dispatch reviews run the checked-out head with every provider secret (fork
+  # pull_request runs get none; /jbot is gated in command). Separate job for
+  # the same reason as command: a rejected dispatch must not evict a live review.
+  dispatch-guard:
+    if: github.event_name == 'workflow_dispatch'
+    permissions:
+      pull-requests: read # gh pr view
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require same-repo PR head
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ inputs['pr-number'] }}
+        run: |
+          cross="$(gh pr view "$PR" --repo '${{ github.repository }}' --json isCrossRepository --jq .isCrossRepository)"
+          if [ "$cross" != "false" ]; then
+            echo "::error::workflow_dispatch reviews are disabled for fork-head PRs: this workflow builds the reviewer from the checked-out head."
+            exit 1
+          fi
+
   review:
-    needs: [command]
+    needs: [command, dispatch-guard]
     # !cancelled(): a skipped command must not skip auto/dispatch reviews,
     # but cancellation must still stop an active review.
     # Dependabot PRs are excluded from AUTO review only — a lockfile bump is not
     # worth a review pass. /jbot on one still works.
     if: >-
       !cancelled() && (
-        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'workflow_dispatch' && needs['dispatch-guard'].result == 'success') ||
         (
           github.event_name == 'pull_request' &&
           github.event.action != 'closed' &&

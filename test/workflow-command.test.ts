@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -113,7 +113,10 @@ it('cancels only the closed PR group and keeps reviews cancellable across entry 
             },
           },
           inputs: eventName === 'workflow_dispatch' ? { 'pr-number': String(number) } : {},
-          needs: { command: { outputs: { proceed: 'true' } } },
+          needs: {
+            command: { outputs: { proceed: 'true' } },
+            'dispatch-guard': { result: eventName === 'workflow_dispatch' ? 'success' : 'skipped' },
+          },
           cancelled: () => false,
         };
         const isClose = eventName === 'pull_request' && closed;
@@ -126,11 +129,57 @@ it('cancels only the closed PR group and keeps reviews cancellable across entry 
         assert.equal(group(reviewGroup), `jbot-review-${number}`);
         if (isClose) assert.equal(group(closeGroup), group(reviewGroup));
         assert.equal(runInNewContext(reviewIf, { ...context, cancelled: () => true }), false);
+        if (eventName === 'workflow_dispatch') {
+          context.needs['dispatch-guard'].result = 'failure';
+          assert.equal(runInNewContext(reviewIf, context), false);
+        }
         if (eventName === 'issue_comment') {
           context.needs.command.outputs.proceed = '';
           assert.equal(runInNewContext(reviewIf, context), false);
         }
       }
     }
+  }
+});
+
+it('runs dispatch reviews only for same-repo heads, outside the review concurrency group', () => {
+  const guardJob = workflow.split('\n  dispatch-guard:\n')[1]?.split('\n  review:\n')[0];
+  assert.ok(guardJob);
+  assert.doesNotMatch(guardJob, /concurrency:|uses:/);
+  const script = guardJob
+    .split('\n        run: |\n')[1]
+    ?.split('\n')
+    .map((line) => line.replace(/^ {10}/, ''))
+    .join('\n');
+  assert.ok(script);
+
+  const dir = mkdtempSync(join(tmpdir(), 'jbot-guard-'));
+  const gh = join(dir, 'gh');
+  const argPath = join(dir, 'pr-arg');
+  // The PR number is a free-text dispatch input: gh must receive it as one literal argument.
+  writeFileSync(
+    gh,
+    `#!/bin/sh\nprintf '%s' "$3" > '${argPath}'\nprintf '%s' "$GH_STUB_OUT"\nexit "$GH_STUB_EXIT"\n`,
+  );
+  chmodSync(gh, 0o755);
+  const run = (out: string, exit = 0, pr = '7') =>
+    spawnSync('/bin/bash', ['-e', '-c', script], {
+      env: {
+        PATH: `${dir}:${process.env.PATH}`,
+        PR: pr,
+        GH_STUB_OUT: out,
+        GH_STUB_EXIT: String(exit),
+      },
+    }).status;
+  try {
+    assert.equal(run('false'), 0);
+    assert.notEqual(run('true'), 0);
+    assert.notEqual(run(''), 0);
+    assert.notEqual(run('false', 1), 0);
+    const hostile = '7 $(touch pwned); "x" `id`';
+    assert.equal(run('false', 0, hostile), 0);
+    assert.equal(readFileSync(argPath, 'utf8'), hostile);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
