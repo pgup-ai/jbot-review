@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { formatFileList, formatUsageCost, isFiniteNumber } from '../src/shared/text.ts';
+import {
+  formatFileList,
+  formatUsageCost,
+  isFiniteNumber,
+  splitKeyList,
+} from '../src/shared/text.ts';
+
+describe('splitKeyList', () => {
+  it('splits key lists', () => {
+    assert.deepEqual(splitKeyList('a, b,,c '), ['a', 'b', 'c']);
+    assert.deepEqual(splitKeyList(' solo '), ['solo']);
+    assert.deepEqual(splitKeyList(',,'), []);
+  });
+});
 
 describe('isFiniteNumber', () => {
   it('accepts only finite numbers', () => {

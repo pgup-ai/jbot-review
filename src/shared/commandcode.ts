@@ -56,6 +56,7 @@ import {
   isNonArrayRecord,
   isRecord,
   percentLabel,
+  splitKeyList,
 } from './text.ts';
 import type { AddressedPriorComment, Finding, FindingVerdict, ReviewResult } from './types.ts';
 import { IncompleteReviewError } from './types.ts';
@@ -1092,13 +1093,6 @@ async function commandCodeApiJson(
   return response.json();
 }
 
-export function splitCommandCodeAccessKeys(value: string): string[] {
-  return value
-    .split(',')
-    .map((key) => key.trim())
-    .filter(Boolean);
-}
-
 interface CommandCodeKeyProbe {
   key: string;
   usage?: CommandCodePlanUsage;
@@ -1178,7 +1172,7 @@ export async function selectCommandCodeAccessKey(
   rawValue: string,
   log: (msg: string) => void,
 ): Promise<{ key: string; usageLogged: boolean }> {
-  const keys = rawValue.includes(',') ? splitCommandCodeAccessKeys(rawValue) : [rawValue];
+  const keys = rawValue.includes(',') ? splitKeyList(rawValue) : [rawValue];
   // Nothing parseable keeps the raw value: legacy garbage-in behavior.
   if (keys.length === 0) return { key: rawValue, usageLogged: false };
   const probes = await Promise.all(

@@ -30,7 +30,6 @@ import {
   formatCommandCodeKeyProbeLine,
   pickCommandCodeAccessKey,
   selectCommandCodeAccessKey,
-  splitCommandCodeAccessKeys,
   formatCommandCodePlanUsage,
   parseCommandCodeMonthlySpend,
   parseCommandCodePeriodBounds,
@@ -601,12 +600,6 @@ describe('CommandCode multi-key pick', () => {
     purchasedCredits: 0,
     fiveHour: { used: 1, cap: 14, resetAt: 1, exceeded: fiveExceeded },
     weekly: { used: 1, cap: 35, resetAt: 1, exceeded: weekExceeded },
-  });
-
-  it('splits key lists', () => {
-    assert.deepEqual(splitCommandCodeAccessKeys('a, b,,c '), ['a', 'b', 'c']);
-    assert.deepEqual(splitCommandCodeAccessKeys(' solo '), ['solo']);
-    assert.deepEqual(splitCommandCodeAccessKeys(',,'), []);
   });
 
   it('checks plan limits for single keys and normalized lists', async (t) => {
