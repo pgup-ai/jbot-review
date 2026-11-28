@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 
 import { GIT_DIFF_ARGS } from '../src/shared/git.ts';
+import { renderUnverifiedSection } from '../src/shared/report.ts';
 import {
   buildReviewContext,
   buildReviewScopeContext,
@@ -954,7 +955,7 @@ describe('buildReviewContext', () => {
   it('keeps a late human decision over long bot summaries on a busy PR', () => {
     const bots = ['cubic-dev-ai[bot]', 'coderabbitai[bot]', 'greptile-apps[bot]'];
     const comments = [
-      `github-actions[bot] (COMMENTED): ### Unverified concerns ${'x'.repeat(1500)}`,
+      `github-actions[bot] (COMMENTED): ${renderUnverifiedSection([{ path: 'src/a.ts', line: 1, severity: 'P2', title: 'Maybe racy', body: 'Unconfirmed.' }], 'o', 'r').join('\n')}`,
       ...Array.from(
         { length: 40 },
         (_, i) => `${bots[i % 3]} (COMMENTED): summary ${i} ${'x'.repeat(1500)}`,
@@ -969,7 +970,7 @@ describe('buildReviewContext', () => {
 
     assert.ok(Buffer.byteLength(block, 'utf8') <= MAX_PRIOR_COMMENTS_BYTES);
     const positions = [
-      '### Unverified concerns',
+      'Unverified concerns (1)',
       'author (APPROVED)',
       'Not applied',
       'summary late',
