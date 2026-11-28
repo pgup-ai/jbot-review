@@ -8,7 +8,7 @@ import { PROVIDERS } from './config.ts';
 import { CLOSED_BOOK_AGENT } from './opencode-config.ts';
 import { startOpencode } from './opencode-server.ts';
 import { Semaphore, createReviewSession, promptInSession } from './opencode-session.ts';
-import { resolveOpencodeApiKeys } from './opencode-usage.ts';
+import { resolveApiKeyLists } from './mistral-usage.ts';
 
 const JUDGE_TIMEOUT_MS = 120_000;
 const quiet = () => {};
@@ -19,7 +19,7 @@ export async function startOpencodeJudge(model: string, concurrency: number) {
   const keyEnv = PROVIDERS[providerID]?.keyEnv;
   const raw = (keyEnv && process.env[keyEnv]) || '';
   // Key lists (e.g. two opencode accounts) resolve exactly as a review run's do.
-  const { apiKey } = await resolveOpencodeApiKeys(
+  const { apiKey } = await resolveApiKeyLists(
     { providerID, apiKey: raw, auxProviderID: providerID, auxApiKey: raw },
     quiet,
   );

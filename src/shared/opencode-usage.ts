@@ -1,4 +1,10 @@
-import { formatShortDuration, isFiniteNumber, isNonArrayRecord, percentLabel } from './text.ts';
+import {
+  formatShortDuration,
+  isFiniteNumber,
+  isNonArrayRecord,
+  percentLabel,
+  splitKeyList,
+} from './text.ts';
 
 // Undocumented console route (referenced by neither the console bundle nor the
 // CLI), and the only place the Go plan's caps are exposed — so treat any drift
@@ -198,13 +204,6 @@ export function formatOpencodeKeyProbeLine(
     : `${label}: plan usage unavailable.`;
 }
 
-function splitOpencodeApiKeys(value: string): string[] {
-  return value
-    .split(',')
-    .map((key) => key.trim())
-    .filter(Boolean);
-}
-
 /** Plan meters for one key, or undefined on ANY failure. Never throws. */
 async function fetchOpencodeGoUsage(key: string): Promise<OpencodeGoUsage | undefined> {
   try {
@@ -231,7 +230,7 @@ async function selectOpencodeApiKey(
   log: (msg: string) => void,
 ): Promise<string> {
   if (!isOpencodeAccountProvider(providerID)) return rawValue;
-  const keys = splitOpencodeApiKeys(rawValue);
+  const keys = splitKeyList(rawValue);
   // Nothing parseable keeps the raw value: legacy garbage-in behavior.
   if (keys.length === 0) return rawValue;
   if (keys.length === 1) {
@@ -257,24 +256,45 @@ async function selectOpencodeApiKey(
   return picked.key;
 }
 
+export type KeyRoles = {
+  providerID: string;
+  apiKey: string;
+  auxProviderID: string;
+  auxApiKey: string;
+};
+
 /**
  * The key each role runs with. Roles sharing one account's key list share the
  * pick instead of probing it twice; anything else resolves on its own, which is
- * a no-op off opencode.
+ * a no-op off the providers `select` handles. Only the main role's pick may
+ * reject the run: an auxiliary pick that throws keeps its list's first key, so
+ * auxiliary sessions fail open as usual.
  */
-export async function resolveOpencodeApiKeys(
-  roles: { providerID: string; apiKey: string; auxProviderID: string; auxApiKey: string },
+export async function resolveRoleKeys(
+  roles: KeyRoles,
+  handles: (providerID: string) => boolean,
+  select: (providerID: string, rawValue: string, log: (msg: string) => void) => Promise<string>,
   log: (msg: string) => void,
 ): Promise<{ apiKey: string; auxApiKey: string }> {
-  const apiKey = await selectOpencodeApiKey(roles.providerID, roles.apiKey, log);
+  const apiKey = await select(roles.providerID, roles.apiKey, log);
   const shared =
-    roles.auxApiKey === roles.apiKey &&
-    isOpencodeAccountProvider(roles.providerID) &&
-    isOpencodeAccountProvider(roles.auxProviderID);
+    roles.auxApiKey === roles.apiKey && handles(roles.providerID) && handles(roles.auxProviderID);
   return {
     apiKey,
     auxApiKey: shared
       ? apiKey
-      : await selectOpencodeApiKey(roles.auxProviderID, roles.auxApiKey, log),
+      : await select(roles.auxProviderID, roles.auxApiKey, log).catch((error: unknown) => {
+          log(
+            `Auxiliary key: ${error instanceof Error ? error.message : String(error)} Keeping the first key.`,
+          );
+          return splitKeyList(roles.auxApiKey)[0] ?? roles.auxApiKey;
+        }),
   };
+}
+
+export function resolveOpencodeApiKeys(
+  roles: KeyRoles,
+  log: (msg: string) => void,
+): Promise<{ apiKey: string; auxApiKey: string }> {
+  return resolveRoleKeys(roles, isOpencodeAccountProvider, selectOpencodeApiKey, log);
 }
