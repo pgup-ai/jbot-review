@@ -70,7 +70,10 @@ describe('pickMistralApiKey', () => {
     );
     const picked = pickMistralApiKey([spent, free, unknown], NOW);
     assert.equal(picked.key, 'key-cccc');
-    assert.match(picked.reason, /^all 2 readable spent; usage unknown, picked 3\/3/);
+    assert.match(picked.reason, /^no allowance left; usage or pay-as-you-go unknown, picked 3\/3/);
+    // A spent budget whose subscription could not be read may still bill overage.
+    const paygUnknown = { key: 'key-ffff', budget: budget(100) };
+    assert.equal(pickMistralApiKey([spent, paygUnknown], NOW).key, 'key-ffff');
   });
 
   it('rejects a list whose every key is known to be spent with pay-as-you-go off', () => {

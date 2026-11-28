@@ -36,13 +36,22 @@ function left(budget: MistralApiBudget): number {
 interface MistralKeyProbe {
   key: string;
   budget?: MistralApiBudget;
-  /** API pay-as-you-go, from the subscription: the budget's own flag covers only Vibe. */
-  payg: boolean;
+  /**
+   * API pay-as-you-go, from the subscription (the budget's own flag covers only
+   * Vibe); undefined when the subscription could not be read.
+   */
+  payg?: boolean;
+}
+
+type ReadProbe = MistralKeyProbe & { budget: MistralApiBudget };
+
+function paygLabel(payg: boolean | undefined): string {
+  return `pay-as-you-go ${payg === undefined ? 'unknown' : payg ? 'on' : 'off'}`;
 }
 
 function formatProbe({ budget, payg }: MistralKeyProbe, now: number): string {
   if (!budget) return 'usage unavailable.';
-  if (budget.limit === 0) return `no included API allowance, pay-as-you-go ${payg ? 'on' : 'off'}`;
+  if (budget.limit === 0) return `no included API allowance, ${paygLabel(payg)}`;
   const resets =
     budget.resetAtMs !== undefined && budget.resetAtMs > now
       ? `, resets in ${formatShortDuration(budget.resetAtMs - now)}`
@@ -50,7 +59,7 @@ function formatProbe({ budget, payg }: MistralKeyProbe, now: number): string {
   return (
     `API allowance ${percentLabel(budget.usedPercent, 100)} used ` +
     `(${left(budget).toFixed(2)} of ${budget.limit} ${budget.currency} left${resets}), ` +
-    `pay-as-you-go ${payg ? 'on' : 'off'}`
+    paygLabel(payg)
   );
 }
 
@@ -74,26 +83,28 @@ async function probeMistralKey(key: string): Promise<MistralKeyProbe> {
   return {
     key,
     budget: parseMistralBudget(budget),
-    payg: isNonArrayRecord(subscription) && subscription.payg_enabled === true,
+    payg:
+      isNonArrayRecord(subscription) && typeof subscription.payg_enabled === 'boolean'
+        ? subscription.payg_enabled
+        : undefined,
   };
 }
 
 /**
  * The key with the most included API allowance left wins. A spent allowance
  * refuses requests unless pay-as-you-go bills on, so after the open keys come
- * pay-as-you-go keys, then keys whose usage could not be read. When every key
- * is known to refuse, it throws a credits rejection rather than send one.
+ * pay-as-you-go keys, then keys whose budget or pay-as-you-go could not be read.
+ * Only when every key is known to refuse (spent, pay-as-you-go off) does it
+ * throw a credits rejection rather than send one.
  * Amounts in different currencies compare as-is.
  */
 export function pickMistralApiKey(
   probes: readonly MistralKeyProbe[],
   now: number,
 ): { key: string; reason: string } {
-  const reachable = probes.filter(
-    (probe): probe is Required<MistralKeyProbe> => probe.budget !== undefined,
-  );
+  const reachable = probes.filter((probe): probe is ReadProbe => probe.budget !== undefined);
   const open = reachable.filter((probe) => left(probe.budget) > 0);
-  const best = (pool: Required<MistralKeyProbe>[]) =>
+  const best = (pool: ReadProbe[]) =>
     pool.reduce((a, b) => (left(b.budget) > left(a.budget) ? b : a));
   const picked = (probe: MistralKeyProbe, prefix: string) => ({
     key: probe.key,
@@ -103,13 +114,10 @@ export function pickMistralApiKey(
   });
   if (open.length > 0) return picked(best(open), '');
   // A failed budget read does not hide a subscription that bills overage.
-  const payg = probes.find((probe) => probe.payg);
+  const payg = probes.find((probe) => probe.payg === true);
   if (payg) return picked(payg, 'no allowance left; pay-as-you-go ');
-  const unreadable = probes.find((probe) => !probe.budget);
-  if (unreadable) {
-    const prefix = reachable.length > 0 ? `all ${reachable.length} readable spent; ` : '';
-    return picked(unreadable, `${prefix}usage unknown, `);
-  }
+  const unreadable = probes.find((probe) => !probe.budget || probe.payg === undefined);
+  if (unreadable) return picked(unreadable, 'no allowance left; usage or pay-as-you-go unknown, ');
   throw new Error(
     `Mistral API credits exhausted for all ${probes.length} keys, with pay-as-you-go off.`,
   );
