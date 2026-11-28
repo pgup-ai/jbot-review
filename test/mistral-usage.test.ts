@@ -63,6 +63,11 @@ describe('pickMistralApiKey', () => {
       payg: false,
     };
     assert.equal(pickMistralApiKey([spent, unknown, paid], NOW).key, 'key-bbbb');
+    // Pay-as-you-go still counts when that key's budget read failed.
+    assert.equal(
+      pickMistralApiKey([spent, unknown, { key: 'key-eeee', payg: true }], NOW).key,
+      'key-eeee',
+    );
     const picked = pickMistralApiKey([spent, free, unknown], NOW);
     assert.equal(picked.key, 'key-cccc');
     assert.match(picked.reason, /^all 2 readable spent; usage unknown, picked 3\/3/);

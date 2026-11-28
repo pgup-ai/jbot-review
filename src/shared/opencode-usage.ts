@@ -257,24 +257,36 @@ async function selectOpencodeApiKey(
   return picked.key;
 }
 
+export type KeyRoles = {
+  providerID: string;
+  apiKey: string;
+  auxProviderID: string;
+  auxApiKey: string;
+};
+
 /**
  * The key each role runs with. Roles sharing one account's key list share the
  * pick instead of probing it twice; anything else resolves on its own, which is
- * a no-op off opencode.
+ * a no-op off the providers `select` handles.
  */
-export async function resolveOpencodeApiKeys(
-  roles: { providerID: string; apiKey: string; auxProviderID: string; auxApiKey: string },
+export async function resolveRoleKeys(
+  roles: KeyRoles,
+  handles: (providerID: string) => boolean,
+  select: (providerID: string, rawValue: string, log: (msg: string) => void) => Promise<string>,
   log: (msg: string) => void,
 ): Promise<{ apiKey: string; auxApiKey: string }> {
-  const apiKey = await selectOpencodeApiKey(roles.providerID, roles.apiKey, log);
+  const apiKey = await select(roles.providerID, roles.apiKey, log);
   const shared =
-    roles.auxApiKey === roles.apiKey &&
-    isOpencodeAccountProvider(roles.providerID) &&
-    isOpencodeAccountProvider(roles.auxProviderID);
+    roles.auxApiKey === roles.apiKey && handles(roles.providerID) && handles(roles.auxProviderID);
   return {
     apiKey,
-    auxApiKey: shared
-      ? apiKey
-      : await selectOpencodeApiKey(roles.auxProviderID, roles.auxApiKey, log),
+    auxApiKey: shared ? apiKey : await select(roles.auxProviderID, roles.auxApiKey, log),
   };
+}
+
+export function resolveOpencodeApiKeys(
+  roles: KeyRoles,
+  log: (msg: string) => void,
+): Promise<{ apiKey: string; auxApiKey: string }> {
+  return resolveRoleKeys(roles, isOpencodeAccountProvider, selectOpencodeApiKey, log);
 }

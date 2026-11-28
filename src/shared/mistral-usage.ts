@@ -1,4 +1,4 @@
-import { resolveOpencodeApiKeys } from './opencode-usage.ts';
+import { resolveOpencodeApiKeys, resolveRoleKeys, type KeyRoles } from './opencode-usage.ts';
 import { formatShortDuration, isFiniteNumber, isNonArrayRecord, percentLabel } from './text.ts';
 
 // Mistral's beta billing API (docs.mistral.ai/api/endpoint/beta/billing), which a
@@ -102,8 +102,9 @@ export function pickMistralApiKey(
       `(…${probe.key.slice(-4)}, ${formatProbe(probe, now)})`,
   });
   if (open.length > 0) return picked(best(open), '');
-  const payg = reachable.filter((probe) => probe.payg);
-  if (payg.length > 0) return picked(payg[0], 'no allowance left; pay-as-you-go ');
+  // A failed budget read does not hide a subscription that bills overage.
+  const payg = probes.find((probe) => probe.payg);
+  if (payg) return picked(payg, 'no allowance left; pay-as-you-go ');
   const unreadable = probes.find((probe) => !probe.budget);
   if (unreadable) {
     const prefix = reachable.length > 0 ? `all ${reachable.length} readable spent; ` : '';
@@ -137,30 +138,15 @@ async function selectMistralApiKey(
   return picked.key;
 }
 
-type Roles = { providerID: string; apiKey: string; auxProviderID: string; auxApiKey: string };
-
-/** Mirrors `resolveOpencodeApiKeys`: roles sharing one Mistral key list share the pick. */
-async function resolveMistralApiKeys(
-  roles: Roles,
-  log: (msg: string) => void,
-): Promise<{ apiKey: string; auxApiKey: string }> {
-  const apiKey = await selectMistralApiKey(roles.providerID, roles.apiKey, log);
-  const shared =
-    roles.auxApiKey === roles.apiKey &&
-    roles.providerID === 'mistral' &&
-    roles.auxProviderID === 'mistral';
-  return {
-    apiKey,
-    auxApiKey: shared
-      ? apiKey
-      : await selectMistralApiKey(roles.auxProviderID, roles.auxApiKey, log),
-  };
-}
-
 /** Every provider whose key may be a comma-separated list resolves to one key per role. */
 export async function resolveApiKeyLists(
-  roles: Roles,
+  roles: KeyRoles,
   log: (msg: string) => void,
 ): Promise<{ apiKey: string; auxApiKey: string }> {
-  return resolveMistralApiKeys({ ...roles, ...(await resolveOpencodeApiKeys(roles, log)) }, log);
+  return resolveRoleKeys(
+    { ...roles, ...(await resolveOpencodeApiKeys(roles, log)) },
+    (providerID) => providerID === 'mistral',
+    selectMistralApiKey,
+    log,
+  );
 }
