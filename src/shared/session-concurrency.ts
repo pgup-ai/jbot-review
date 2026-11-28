@@ -253,6 +253,7 @@ export function limitReviewBackendSessions(
     name: backend.name,
     observability: backend.observability,
     canReadWorkspace: backend.canReadWorkspace,
+    writesWorkspace: backend.writesWorkspace,
     supportsGuidelineSweep: backend.supportsGuidelineSweep,
     abortSessionsByLabel: (label, log) => {
       let queued = 0;

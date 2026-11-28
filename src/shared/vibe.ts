@@ -22,12 +22,12 @@ import {
 } from './opencode.ts';
 import { safeDirectoryGitConfig } from './git.ts';
 import { CLI_ENV_ALLOWLIST } from './shell-policy.ts';
-import { IncompleteReviewError } from './types.ts';
 import type { AddressedPriorComment, Finding, FindingVerdict, ReviewResult } from './types.ts';
 
 const VIBE_PROMPT_TIMEOUT_MS = 20 * 60_000;
-// Vibe's own --time-limit stops the turn cleanly; the kill timer is the backstop.
-const VIBE_KILL_GRACE_MS = 30_000;
+// Vibe's own --time-limit fires this early, so it can stop the turn and write its
+// export before the runner's session budget aborts it at the same deadline.
+const VIBE_WRAP_UP_MS = 20_000;
 const VIBE_REPAIR_PROMPT_BUDGET_BYTES = 80_000;
 const VIBE_REPAIR_RESPONSE_BUDGET_BYTES = 20_000;
 
@@ -38,7 +38,8 @@ export const VIBE_TELEMETRY_CAPABILITY = 'opaque' as const;
 export interface VibeRuntime {
   /** Run-scoped dir holding one fresh VIBE_HOME per spawn. */
   parent: string;
-  apiKey: string;
+  /** Each drawn model's own pick: plans gate Vibe models, so roles may need different keys. */
+  apiKeyFor(model: string): string;
 }
 
 export function isVibeProvider(providerID: string): boolean {
@@ -182,7 +183,12 @@ export function removeVibeHome(path: string): void {
   rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
-type VibeOptions = { timeoutMs?: number; onTokenUsage?: TokenUsageRecorder; runtime: VibeRuntime };
+type VibeOptions = {
+  timeoutMs?: number;
+  deadlineAt?: number;
+  onTokenUsage?: TokenUsageRecorder;
+  runtime: VibeRuntime;
+};
 
 export async function runVibeReview(
   workspace: string,
@@ -209,18 +215,18 @@ export async function runVibeReview(
     { contextFirst: options.contextFirst, contextPack: options.contextPack },
   );
   log(`Prompt assembled (${label}, vibe): ${prompt.length} chars, guidelines=${!!guidelines}`);
+  // A page cut off at Vibe's time limit returns what it streamed as a partial
+  // result, which the runner posts under a coverage notice.
+  const cutOff = (error: unknown, attempt: string): ReviewResult => {
+    if (!(error instanceof VibeTimeLimitError)) throw error;
+    log(`${attempt} reached Vibe's time limit; keeping what it streamed.`);
+    return { ...parseReview(error.text, attempt, log), partial: true };
+  };
   let raw: string;
   try {
     raw = await runVibePrompt(workspace, model, prompt, label, log, options);
   } catch (error) {
-    if (!(error instanceof VibeTimeLimitError)) throw error;
-    let findings: Finding[] = [];
-    try {
-      findings = parseReview(error.text, label, log).findings;
-    } catch {
-      // Nothing parseable streamed before the deadline; the page is still cut off.
-    }
-    throw new IncompleteReviewError(error.message, findings);
+    return cutOff(error, label);
   }
   try {
     return parseReview(raw, label, log, { strict: true });
@@ -240,7 +246,8 @@ export async function runVibeReview(
       `${label}-repair`,
       log,
       options,
-    );
+    ).catch((repairError: unknown) => cutOff(repairError, `${label}-repair`));
+    if (typeof repaired !== 'string') return repaired;
     return parseReview(repaired, `${label}-repair`, log, { strict: true });
   }
 }
@@ -320,7 +327,11 @@ async function runVibePrompt(
   log: (msg: string) => void,
   options: VibeOptions,
 ): Promise<string> {
-  const timeoutMs = options.timeoutMs ?? VIBE_PROMPT_TIMEOUT_MS;
+  // The runner's session budget ends at the earlier of the timeout and the run deadline.
+  const budgetMs = Math.min(
+    options.timeoutMs ?? VIBE_PROMPT_TIMEOUT_MS,
+    (options.deadlineAt ?? Infinity) - Date.now(),
+  );
   // One VIBE_HOME per spawn under the run dir, which the runner removes.
   const home = mkdtempSync(join(options.runtime.parent, 'session-'));
   const promptFile = join(home, 'prompt.md');
@@ -335,13 +346,13 @@ async function runVibePrompt(
       model,
       promptFile,
       outputDir,
-      timeLimitSeconds: Math.ceil(timeoutMs / 1000),
+      timeLimitSeconds: Math.max(1, Math.ceil((budgetMs - VIBE_WRAP_UP_MS) / 1000)),
     }),
     {
       cwd: workspace,
-      env: vibeEnv(home, options.runtime.apiKey),
-      timeoutMs: timeoutMs + VIBE_KILL_GRACE_MS,
-      timeoutMessage: `vibe ${label} prompt timed out after ${Math.round(timeoutMs / 1000)}s (model=${model})`,
+      env: vibeEnv(home, options.runtime.apiKeyFor(model)),
+      timeoutMs: Math.max(1, budgetMs),
+      timeoutMessage: `vibe ${label} prompt timed out after ${Math.round(budgetMs / 1000)}s (model=${model})`,
     },
   );
   let outcome: unknown;

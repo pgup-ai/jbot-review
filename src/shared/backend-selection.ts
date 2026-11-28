@@ -81,7 +81,6 @@ export interface ReviewBackendSelection {
   grokAuth: string;
   kiloAuth: string;
   dimAuth: string;
-  vibeApiKey: string;
   qoderToken?: string;
   opencodeProviderID: string;
   opencodeModelID: string;
@@ -129,7 +128,6 @@ export function selectReviewBackends(input: ReviewBackendSelectionInput): Review
     grokAuth: keyFor(GROK_PROVIDER_ID),
     kiloAuth: keyFor(KILO_PROVIDER_ID),
     dimAuth: keyFor(DIM_PROVIDER_ID),
-    vibeApiKey: keyFor(VIBE_PROVIDER_ID),
     ...(mainCliBackend === QODER_PROVIDER_ID || auxCliBackend === QODER_PROVIDER_ID
       ? { qoderToken: keyFor(QODER_PROVIDER_ID) }
       : {}),

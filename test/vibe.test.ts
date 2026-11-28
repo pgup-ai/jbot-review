@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,6 +11,7 @@ import {
   vibeExitError,
   VibeTimeLimitError,
   removeVibeHome,
+  runVibeReview,
   vibeEnv,
   vibeExportUsage,
 } from '../src/shared/vibe.ts';
@@ -29,7 +30,6 @@ describe('vibe backend', () => {
       auxApiKey: '',
     });
     assert.equal(selection.mainCliBackend, 'vibe');
-    assert.equal(selection.vibeApiKey, 'mistral-key');
     assert.equal(selection.needsOpencode, false);
     assert.equal(modelSupportsPromptCache('vibe', 'deepseek-v4-1-flash-1017'), false);
   });
@@ -123,6 +123,49 @@ describe('vibe backend', () => {
     const refusal = vibeExitError('review', 3, 'refusal', 'declined', '');
     assert.ok(!(refusal instanceof VibeTimeLimitError));
     assert.match(refusal.message, /exited 3 \(refusal\): declined/);
+  });
+
+  it('returns what Vibe streamed before its deadline as a partial review', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jbot-vibe-fake-'));
+    const bin = join(dir, 'bin');
+    mkdirSync(bin);
+    const answer = JSON.stringify({
+      findings: [{ path: 'a.ts', line: 1, severity: 'P1', title: 't', body: 'b' }],
+    });
+    const line = JSON.stringify({
+      type: 'message',
+      role: 'assistant',
+      content: [{ type: 'text', text: answer }],
+    });
+    // Stands in for the CLI: streams one answer, records a deadline, exits 3 like Vibe.
+    writeFileSync(
+      join(bin, 'vibe'),
+      [
+        '#!/bin/sh',
+        'while [ $# -gt 0 ]; do [ "$1" = --output-dir ] && out="$2"; shift; done',
+        'mkdir -p "$out"',
+        `printf '%s\\n' '{"outcome":"deadline","usage":{}}' > "$out/export.json"`,
+        `printf '%s\\n' '${line}'`,
+        'exit 3',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      const result = await runVibeReview(dir, 'vibe/m', 'ctx', '', () => {}, {
+        runtime: { parent: dir, apiKeyFor: () => 'k' },
+        timeoutMs: 60_000,
+      });
+      assert.equal(result.partial, true);
+      assert.deepEqual(
+        result.findings.map(({ path: file, title }) => [file, title]),
+        [['a.ts', 't']],
+      );
+    } finally {
+      process.env.PATH = path;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('uses the first key of a comma-separated pool and rejects an empty one', () => {

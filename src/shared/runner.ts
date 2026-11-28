@@ -1678,9 +1678,12 @@ async function runReviewPipeline(params: {
     (error: unknown): never => {
       const rejection = classifyProviderRejection(error);
       if (!rejection) throw error;
-      const rejected = [...new Set([model, auxModel])].filter(
+      const drawn = [...new Set([model, auxModel])].filter(
         (role) => parseModelName(role).providerID === rejectedProviderID,
       );
+      // Credits are the account's, so they take the provider's every drawn model;
+      // a plan, region or privacy refusal names only the model that was probed.
+      const rejected = rejection === 'credits' ? drawn : drawn.slice(0, 1);
       throw new ModelRejectedError(
         (error as Error).message,
         rejected.map((role) => ({ model: role, rejection })),
@@ -1693,7 +1696,9 @@ async function runReviewPipeline(params: {
       providerID,
       apiKey: rawApiKey,
       auxProviderID,
-      auxApiKey: options.auxApiKey ?? '',
+      // A shared provider's workflow passes no aux list; the aux role still
+      // needs its own pick when its model differs (Vibe plans gate models).
+      auxApiKey: options.auxApiKey || (auxProviderID === providerID ? rawApiKey : ''),
       modelID,
       auxModelID,
     },
@@ -2609,10 +2614,14 @@ async function runReviewPipeline(params: {
   if (mainCliBackend === VIBE_PROVIDER_ID || auxCliBackend === VIBE_PROVIDER_ID) {
     let runtime: VibeRuntime;
     try {
-      const apiKey = firstVibeKey(backendSelection.vibeApiKey);
+      // Each Vibe role runs on its own model's pick; a fallback model takes the main key.
+      const keys = new Map<string, string>();
+      if (auxCliBackend === VIBE_PROVIDER_ID) keys.set(auxModel, firstVibeKey(auxApiKey));
+      if (mainCliBackend === VIBE_PROVIDER_ID) keys.set(model, firstVibeKey(apiKey));
+      const fallbackKey = keys.get(model) ?? [...keys.values()][0];
       vibeHome = mkdtempSync(join(tmpdir(), 'jbot-vibe-home-'));
       guardCliHomes();
-      runtime = { parent: vibeHome, apiKey };
+      runtime = { parent: vibeHome, apiKeyFor: (role) => keys.get(role) ?? fallbackKey };
     } catch (error) {
       await cleanupCliHomes();
       throw error;
