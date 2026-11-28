@@ -107,6 +107,12 @@ describe('vibe backend', () => {
       entry({ type: 'message', role: 'assistant', createdAt: 700, updatedAt: 700 }),
     ].join('\n');
     assert.equal(vibeGenerationMs(parallel), 100 + 200);
+    // A message streamed over a span is generation, not excluded like a tool run.
+    const streamed = [
+      entry({ type: 'message', role: 'user', createdAt: 0, updatedAt: 0 }),
+      entry({ type: 'message', role: 'assistant', createdAt: 400, updatedAt: 1000 }),
+    ].join('\n');
+    assert.equal(vibeGenerationMs(streamed), 1000);
     assert.equal(vibeGenerationMs('not json'), undefined);
   });
 

@@ -152,9 +152,9 @@ export function parseVibeStream(stdout: string): string {
 }
 
 /**
- * Model time of one run, for decode TPS. Vibe writes each streamed entry whole once it
- * completes, so a model step ends where the next tool call or answer is created: the
- * spans after the prompt that no tool execution covers are model time.
+ * Model time of one run, for decode TPS: everything after the prompt except tool
+ * execution. A model step runs until a tool call starts or a message completes, so
+ * only effect (tool) spans are excluded; a message's own span is generation.
  */
 export function vibeGenerationMs(stdout: string): number | undefined {
   const entries = stdout.split('\n').flatMap((line) => {
@@ -164,7 +164,14 @@ export function vibeGenerationMs(stdout: string): number | undefined {
         unknown
       >;
       return typeof createdAt === 'number' && typeof updatedAt === 'number'
-        ? [{ prompt: type === 'message' && role === 'user', createdAt, updatedAt }]
+        ? [
+            {
+              prompt: type === 'message' && role === 'user',
+              tool: type === 'effect',
+              createdAt,
+              updatedAt,
+            },
+          ]
         : [];
     } catch {
       return [];
@@ -177,7 +184,8 @@ export function vibeGenerationMs(stdout: string): number | undefined {
   for (const entry of entries
     .filter((entry) => entry !== prompt && entry.createdAt >= prompt.createdAt)
     .sort((a, b) => a.createdAt - b.createdAt)) {
-    if (entry.createdAt > cursor) ms += entry.createdAt - cursor;
+    const modelEnd = entry.tool ? entry.createdAt : entry.updatedAt;
+    if (modelEnd > cursor) ms += modelEnd - cursor;
     cursor = Math.max(cursor, entry.updatedAt);
   }
   return ms > 0 ? ms : undefined;
