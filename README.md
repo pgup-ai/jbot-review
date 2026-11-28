@@ -322,7 +322,8 @@ variable, takes the default above.
 **Heavy-model recipe:** select one heavy model when every main review should
 use it. Main and auxiliary roles draw independently from a pool; list order
 does not assign roles. When a provider permanently rejects a drawn model (a
-workspace privacy setting, exhausted credits, a regional block), a pooled Action
+workspace privacy setting, exhausted credits, a regional block, a plan that
+cannot run it), a pooled Action
 or App run reruns the main review on another pool model instead of failing, and
 auxiliary sessions move to the main model when its backend can serve their
 prompts (otherwise they fail open as before). Single-model configs and
@@ -566,8 +567,9 @@ would drop per-session token usage and provider model listing.
 
 Review metadata reports backend usage counters when they are available.
 OpenCode-backed and Qoder sessions report token counters and cost from result
-metadata. The ACP-driven backends (cursor/devin/codex) and the other CLI
-backends do not report machine-readable per-session usage today, so those
+metadata; Vibe sessions report token counters and decode speed, without cost.
+The ACP-driven backends (cursor/devin/codex) and the other CLI backends do not
+report machine-readable per-session usage today, so those
 sessions may be absent from the metadata block.
 These counters are observability only: they do not identify API keys,
 accounts, organizations, quota buckets, remaining quota, or reset times, so

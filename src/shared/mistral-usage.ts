@@ -22,7 +22,7 @@ const MISTRAL_USAGE_TIMEOUT_MS = 4_000;
  */
 export type MistralPot = 'api' | 'vibe';
 
-export function mistralPot(providerID: string): MistralPot | undefined {
+function mistralPot(providerID: string): MistralPot | undefined {
   if (providerID === 'mistral') return 'api';
   if (providerID === 'vibe') return 'vibe';
   return undefined;

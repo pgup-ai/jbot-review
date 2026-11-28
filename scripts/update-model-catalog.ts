@@ -516,7 +516,7 @@ async function main(): Promise<void> {
     '',
     "The Models.dev sections contain every advertised model ID for J-Bot's public providers plus any explicitly configured unlisted IDs. Choose a text-capable model appropriate for code review. CLI sections are exact snapshots from the source named in each section: public/package catalogs where available and the authenticated account otherwise.",
     '',
-    'Refreshing CLI sections requires the Docker-pinned npm packages plus valid local authentication for account-scoped CLIs. The script reads credentials through each CLI and never writes them to the catalog.',
+    'Refreshing CLI sections requires the Docker-pinned npm packages plus valid local authentication for account-scoped CLIs; the vibe section instead reads the Mistral API from an exported MISTRAL_API_KEY. The script reads credentials through each CLI or that variable and never writes them to the catalog.',
     '',
     '## Provider index',
     '',
