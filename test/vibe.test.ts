@@ -1,10 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import {
   buildVibeCliArgs,
   firstVibeKey,
   parseVibeStream,
+  removeVibeHome,
   vibeEnv,
   vibeExportUsage,
 } from '../src/shared/vibe.ts';
@@ -93,6 +97,17 @@ describe('vibe backend', () => {
       cacheRead: 8960,
       cacheWrite: 0,
     });
+  });
+
+  it('removes a home whose plugin files Vibe made read-only', () => {
+    const home = mkdtempSync(join(tmpdir(), 'jbot-vibe-test-'));
+    const plugin = join(home, '.vibe', 'plugins', 'p');
+    mkdirSync(plugin, { recursive: true });
+    writeFileSync(join(plugin, 'plugin.json'), '{}');
+    chmodSync(join(plugin, 'plugin.json'), 0o444);
+    chmodSync(plugin, 0o555);
+    removeVibeHome(home);
+    assert.equal(existsSync(home), false);
   });
 
   it('uses the first key of a comma-separated pool and rejects an empty one', () => {

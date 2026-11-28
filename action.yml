@@ -75,7 +75,7 @@ inputs:
     required: false
     default: ''
   mistral-api-key:
-    description: 'Mistral API key. Used when the main or aux model names mistral.'
+    description: 'Mistral API key. Used when the main or aux model names mistral or vibe.'
     required: false
     default: ''
   mimo-api-key:

@@ -22,8 +22,6 @@ import {
 import { CLI_ENV_ALLOWLIST } from './shell-policy.ts';
 import type { AddressedPriorComment, Finding, FindingVerdict, ReviewResult } from './types.ts';
 
-// Mistral Vibe CLI (`vibe -p`). Runs bill the account's Vibe allowance, not the
-// API one, even with a workspace API key (measured 2026-11-28).
 const VIBE_PROMPT_TIMEOUT_MS = 20 * 60_000;
 // Vibe's own --time-limit stops the turn cleanly; the kill timer is the backstop.
 const VIBE_KILL_GRACE_MS = 30_000;
@@ -68,8 +66,7 @@ export function buildVibeCliArgs(input: {
     parseModelName(input.model).modelID,
     '--thinking',
     'low',
-    // Experiment: tools run unattended. Vibe has no read-only mode, and its search
-    // goes through bash, so bash + read_file is the smallest set that can explore.
+    // Vibe has no read-only mode and searches through bash: the smallest set that can explore.
     '--auto-approve',
     '--enabled-tools',
     'bash',
@@ -99,7 +96,6 @@ export function vibeEnv(home: string, apiKey: string): NodeJS.ProcessEnv {
   return env;
 }
 
-/** The answer is the last assistant message in `--output streaming` NDJSON. */
 export function parseVibeStream(stdout: string): string {
   let text = '';
   for (const line of stdout.split('\n')) {
@@ -124,12 +120,7 @@ export function parseVibeStream(stdout: string): string {
 }
 
 export function vibeExportUsage(raw: string): PromptTokenUsage | undefined {
-  let usage: Record<string, unknown> | undefined;
-  try {
-    usage = (JSON.parse(raw) as { usage?: Record<string, unknown> }).usage;
-  } catch {
-    return undefined;
-  }
+  const usage = (JSON.parse(raw) as { usage?: Record<string, unknown> }).usage;
   if (!usage) return undefined;
   const num = (value: unknown): number => (typeof value === 'number' ? value : 0);
   const cached = num(usage.cached_input_tokens);
@@ -143,7 +134,7 @@ export function vibeExportUsage(raw: string): PromptTokenUsage | undefined {
 }
 
 // Vibe installs its bundled plugins read-only, so plain rm fails on them.
-function removeVibeHome(path: string): void {
+export function removeVibeHome(path: string): void {
   const makeWritable = (dir: string): void => {
     chmodSync(dir, 0o700);
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -158,7 +149,7 @@ function removeVibeHome(path: string): void {
   rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
-type VibeOptions = { timeoutMs?: number; onTokenUsage?: TokenUsageRecorder; runtime?: VibeRuntime };
+type VibeOptions = { timeoutMs?: number; onTokenUsage?: TokenUsageRecorder; runtime: VibeRuntime };
 
 export async function runVibeReview(
   workspace: string,
@@ -173,7 +164,7 @@ export async function runVibeReview(
     evidenceQuotes?: boolean;
     embeddedFirstPrompt?: boolean;
     label?: string;
-  } = {},
+  },
 ): Promise<ReviewResult> {
   const label = options.label ?? 'review';
   const prompt = assembleReviewPrompt(
@@ -283,47 +274,34 @@ async function runVibePrompt(
   log: (msg: string) => void,
   options: VibeOptions,
 ): Promise<string> {
-  const runtime = options.runtime;
-  if (!runtime) throw new Error('Missing vibe runtime. A run dir and API key are required.');
   const timeoutMs = options.timeoutMs ?? VIBE_PROMPT_TIMEOUT_MS;
-  const home = mkdtempSync(join(runtime.parent, 'session-'));
+  // One VIBE_HOME per spawn under the run dir, which the runner removes.
+  const home = mkdtempSync(join(options.runtime.parent, 'session-'));
   const promptFile = join(home, 'prompt.md');
   const outputDir = join(home, 'out');
   writeFileSync(promptFile, prompt, { mode: 0o600 });
   log(`Calling ${label} prompt (agent=vibe-cli, model=${model})`);
-  let result;
-  let usage: PromptTokenUsage | undefined;
+  const result = await spawnWithTimeout(
+    VIBE_CLI_BIN,
+    buildVibeCliArgs({
+      model,
+      promptFile,
+      outputDir,
+      timeLimitSeconds: Math.ceil(timeoutMs / 1000),
+    }),
+    {
+      cwd: workspace,
+      env: vibeEnv(home, options.runtime.apiKey),
+      timeoutMs: timeoutMs + VIBE_KILL_GRACE_MS,
+      timeoutMessage: `vibe ${label} prompt timed out after ${Math.round(timeoutMs / 1000)}s (model=${model})`,
+    },
+  );
   try {
-    result = await spawnWithTimeout(
-      VIBE_CLI_BIN,
-      buildVibeCliArgs({
-        model,
-        promptFile,
-        outputDir,
-        timeLimitSeconds: Math.max(30, Math.floor(timeoutMs / 1000)),
-      }),
-      {
-        cwd: workspace,
-        env: vibeEnv(home, runtime.apiKey),
-        timeoutMs: timeoutMs + VIBE_KILL_GRACE_MS,
-        timeoutMessage: `vibe ${label} prompt timed out after ${Math.round(timeoutMs / 1000)}s (model=${model})`,
-      },
-    );
-    try {
-      usage = vibeExportUsage(readFileSync(join(outputDir, 'export.json'), 'utf8'));
-    } catch {
-      // A run killed before Vibe wrote its export reports no usage.
-    }
-  } finally {
-    try {
-      removeVibeHome(home);
-    } catch (error) {
-      // Never let teardown replace the error being unwound.
-      log(`vibe ${label}: session home teardown failed: ${String(error)}`);
-    }
+    const usage = vibeExportUsage(readFileSync(join(outputDir, 'export.json'), 'utf8'));
+    if (usage) options.onTokenUsage?.(usage, model, label);
+  } catch {
+    // A run killed before Vibe wrote its export reports no usage.
   }
-  if (usage)
-    options.onTokenUsage?.({ ...usage, promptBytes: Buffer.byteLength(prompt) }, model, label);
   if (result.exitCode !== 0) {
     throw new Error(
       `vibe ${label} exited ${result.exitCode}: ${truncateForLog(result.stderr || result.stdout, 1000)}`,

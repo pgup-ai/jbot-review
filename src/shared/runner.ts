@@ -109,6 +109,7 @@ import {
   VIBE_PROVIDER_ID,
   VIBE_TELEMETRY_CAPABILITY,
   firstVibeKey,
+  removeVibeHome,
   runVibeAddressedPriorCommentsCheck,
   runVibeChangesSinceLastReview,
   runVibeFindingVerification,
@@ -2313,7 +2314,7 @@ async function runReviewPipeline(params: {
   let vibeHome: string | undefined;
   const cleanupVibeHome = (): void => {
     if (!vibeHome) return;
-    rmSync(vibeHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    removeVibeHome(vibeHome);
     vibeHome = undefined;
   };
   // Multiple CLI homes can be live at once (e.g. main=codex, aux=commandcode), so
