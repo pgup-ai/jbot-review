@@ -21,6 +21,7 @@ import {
   type TokenUsageRecorder,
 } from './opencode.ts';
 import { safeDirectoryGitConfig } from './git.ts';
+import { splitKeyList } from './text.ts';
 import { CLI_ENV_ALLOWLIST } from './shell-policy.ts';
 import type { AddressedPriorComment, Finding, FindingVerdict, ReviewResult } from './types.ts';
 
@@ -48,10 +49,7 @@ export function isVibeProvider(providerID: string): boolean {
 
 /** Vibe takes one key: the runner's allowance pick, or a raw list's first (models:update). */
 export function firstVibeKey(credential: string): string {
-  const key = credential
-    .split(',')
-    .map((value) => value.trim())
-    .find(Boolean);
+  const [key] = splitKeyList(credential);
   if (!key)
     throw new Error('Missing Mistral API key for vibe. Set mistral-api-key/MISTRAL_API_KEY.');
   return key;
