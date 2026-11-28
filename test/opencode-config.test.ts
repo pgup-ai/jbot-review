@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { cliBackendForProvider } from '../src/shared/backend-selection.ts';
-import { PROVIDERS } from '../src/shared/config.ts';
+import { PROVIDERS, modelSupportsPromptCache } from '../src/shared/config.ts';
 import { isPoolsideProvider } from '../src/shared/poolside.ts';
 import {
   CLOSED_BOOK_AGENT,
@@ -157,6 +157,13 @@ describe('providerKeyVariables', () => {
         ]),
       /OPENCODE_API_KEY/,
     );
+  });
+
+  it('activates mistral from MISTRAL_API_KEY with prompt cache off (unverified endpoint)', () => {
+    assert.deepEqual(providerKeyVariables([{ providerID: 'mistral', apiKey: 'm' }]), {
+      MISTRAL_API_KEY: 'm',
+    });
+    assert.equal(modelSupportsPromptCache('mistral', 'mistral-large-4'), false);
   });
 });
 

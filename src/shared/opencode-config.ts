@@ -76,6 +76,7 @@ const PROVIDER_KEY_ENV: Record<string, string> = {
   xai: 'XAI_API_KEY',
   'xiaomi-token-plan-sgp': 'XIAOMI_API_KEY',
   'fireworks-ai': 'FIREWORKS_API_KEY',
+  mistral: 'MISTRAL_API_KEY',
 };
 
 /** Server-process env vars that activate the run's catalog providers. */
