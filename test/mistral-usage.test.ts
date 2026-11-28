@@ -82,6 +82,30 @@ describe('pickMistralApiKey', () => {
     }
     // A pool moves past the model rather than failing the run.
     assert.equal(classifyProviderRejection(error), 'plan');
+    const thrown = (pick: () => unknown) => {
+      try {
+        pick();
+      } catch (caught) {
+        return caught;
+      }
+    };
+    const spent = {
+      key: 'key-proo',
+      budget: { ...big, usedPercent: 100 },
+      payg: false,
+      canRun: true,
+    };
+    const locked = { key: 'key-free', budget: { ...big, limit: 10 }, payg: false, canRun: false };
+    // Spent among the plans that can run it: only this model is out, a locked key may serve another.
+    assert.equal(
+      classifyProviderRejection(thrown(() => pickMistralApiKey([locked, spent], NOW, 'vibe'))),
+      'plan',
+    );
+    // Every key could run it and all are spent: the account is out.
+    assert.equal(
+      classifyProviderRejection(thrown(() => pickMistralApiKey([spent], NOW, 'vibe'))),
+      'credits',
+    );
   });
 
   it('picks the key with the most API allowance left', () => {

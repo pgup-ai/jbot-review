@@ -175,9 +175,16 @@ export function pickMistralApiKey(
   if (payg) return picked(payg, 'no allowance left; pay-as-you-go ');
   const unreadable = runnable.find((probe) => !probe.budget || probe.payg === undefined);
   if (unreadable) return picked(unreadable, 'no allowance left; usage or pay-as-you-go unknown, ');
+  // Keys a plan excluded may still have allowance for another model, so exhaustion
+  // among the rest names only this model (a per-model plan rejection), not the account.
+  if (runnable.length < probes.length)
+    throw new Error(
+      `Mistral Vibe model requires a plan upgrade: all ${runnable.length} keys whose plan can run it ` +
+        `are out of Vibe credits, with pay-as-you-go off.`,
+    );
   throw new Error(
-    `Mistral ${pot === 'api' ? 'API' : 'Vibe'} credits exhausted for all ${runnable.length} ` +
-      `keys that can run the model, with pay-as-you-go off.`,
+    `Mistral ${pot === 'api' ? 'API' : 'Vibe'} credits exhausted for all ${probes.length} keys, ` +
+      `with pay-as-you-go off.`,
   );
 }
 

@@ -11,6 +11,7 @@ import {
   vibeExitError,
   VibeTimeLimitError,
   removeVibeHome,
+  runVibeGuidelineComplianceCheck,
   runVibeReview,
   vibeEnv,
   vibeExportUsage,
@@ -19,6 +20,7 @@ import {
 import { selectReviewBackends } from '../src/shared/backend-selection.ts';
 import { modelSupportsPromptCache } from '../src/shared/config.ts';
 import { classifyMainShardFailure } from '../src/shared/retry-policy.ts';
+import { IncompleteReviewError } from '../src/shared/types.ts';
 
 describe('vibe backend', () => {
   it('routes vibe models to the Vibe CLI with the Mistral key and no prompt cache', () => {
@@ -188,6 +190,15 @@ describe('vibe backend', () => {
       assert.deepEqual(
         result.findings.map(({ path: file, title }) => [file, title]),
         [['a.ts', 't']],
+      );
+      // The guideline pass keeps them too, as the IncompleteReviewError its caller reads.
+      await assert.rejects(
+        runVibeGuidelineComplianceCheck(dir, 'vibe/m', 'ctx', 'rules', () => {}, {
+          runtime: { parent: dir, apiKeyFor: () => 'k' },
+          timeoutMs: 60_000,
+        }),
+        (error: unknown) =>
+          error instanceof IncompleteReviewError && error.findings[0]?.title === 't',
       );
     } finally {
       process.env.PATH = path;

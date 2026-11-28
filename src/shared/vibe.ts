@@ -21,6 +21,7 @@ import {
   type TokenUsageRecorder,
 } from './opencode.ts';
 import { safeDirectoryGitConfig } from './git.ts';
+import { IncompleteReviewError } from './types.ts';
 import { splitKeyList } from './text.ts';
 import { CLI_ENV_ALLOWLIST } from './shell-policy.ts';
 import type { AddressedPriorComment, Finding, FindingVerdict, ReviewResult } from './types.ts';
@@ -320,7 +321,14 @@ export async function runVibeGuidelineComplianceCheck(
 ): Promise<Finding[]> {
   const label = 'guideline-compliance';
   const prompt = assembleGuidelineCompliancePrompt(prContext, guidelines);
-  const raw = await runVibePrompt(workspace, model, prompt, label, log, options);
+  let raw: string;
+  try {
+    raw = await runVibePrompt(workspace, model, prompt, label, log, options);
+  } catch (error) {
+    // The guideline pass keeps findings only from an IncompleteReviewError.
+    if (!(error instanceof VibeTimeLimitError)) throw error;
+    throw new IncompleteReviewError(error.message, parseReview(error.text, label, log).findings);
+  }
   return parseReview(raw, label, log, { strict: true, field: 'findings' }).findings;
 }
 
