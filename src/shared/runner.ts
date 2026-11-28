@@ -216,6 +216,7 @@ import {
 } from './model-fallback.ts';
 import { NativeEvidenceStore } from './native-evidence.ts';
 import { closeObserver, reportRun, setRunName } from './observer.ts';
+import { resolveMistralApiKeys } from './mistral-usage.ts';
 import { resolveOpencodeApiKeys } from './opencode-usage.ts';
 import {
   abortOpencodeSessionsByLabel,
@@ -1590,15 +1591,17 @@ async function runReviewPipeline(params: {
       ? resolveSdkEngine(options.sdkEngine ? { JBOT_SDK_ENGINE: options.sdkEngine } : process.env)
       : { reason: '' };
   if (sdkEngine.reason) log(`dsh engine disabled: ${sdkEngine.reason}`);
-  // A comma-separated opencode key list resolves to the account with the most
-  // weekly plan allowance left. Resolved before backend selection so the
+  // A comma-separated opencode or Mistral key list resolves to the account with
+  // the most plan allowance left. Resolved before backend selection so the
   // opencode server, dsh, and both roles receive the same single key.
-  const { apiKey, auxApiKey } = await resolveOpencodeApiKeys(
+  const { apiKey, auxApiKey } = await resolveMistralApiKeys(
     {
       providerID,
-      apiKey: rawApiKey,
       auxProviderID,
-      auxApiKey: options.auxApiKey ?? '',
+      ...(await resolveOpencodeApiKeys(
+        { providerID, apiKey: rawApiKey, auxProviderID, auxApiKey: options.auxApiKey ?? '' },
+        log,
+      )),
     },
     log,
   );
