@@ -315,6 +315,7 @@ import {
   formatRankedGuidelines,
   formatFinderGuidelines,
   formatDiffScope,
+  formatPriorComments,
   formatReviewCommits,
   formatContextBudget,
   rankGuidelineSections,
@@ -2081,10 +2082,7 @@ async function runReviewPipeline(params: {
         log('Commits unavailable for addressed checks; continuing with existing evidence.');
       }
     }
-    const commentsBlock =
-      priorComments.length > 0
-        ? '## Prior review comments\n' + priorComments.map((c) => `- ${c}`).join('\n')
-        : '';
+    const commentsBlock = formatPriorComments(priorComments);
     coreContext = [
       '## Pull request',
       pullTitle && `Title: ${pullTitle}`,

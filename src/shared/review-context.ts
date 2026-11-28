@@ -764,6 +764,38 @@ function capListSection(
   return lines.join('\n');
 }
 
+/**
+ * Budget priority for `login (STATE): body` review entries: humans before bots,
+ * newest first within each, so a late human decision outlives long bot
+ * summaries. Empty bodies (the wrapper reviews GitHub creates for inline
+ * replies) carry nothing and are dropped.
+ */
+export function rankPriorComments(comments: string[]): string[] {
+  return comments
+    .flatMap((comment, index) => {
+      const match = /^(\S+) \([^)]*\): ([\s\S]*)$/.exec(comment);
+      if (match && (!match[2].trim() || match[2] === '(no body)')) return [];
+      return [{ comment, index, bot: !match || match[1].endsWith('[bot]') }];
+    })
+    .sort((a, b) => Number(a.bot) - Number(b.bot) || b.index - a.index)
+    .map(({ comment }) => comment);
+}
+
+export function formatPriorComments(comments: string[]): string {
+  const ranked = rankPriorComments(comments);
+  return ranked.length > 0
+    ? capListSection(
+        '## Prior review comments',
+        ranked.map(
+          (comment) =>
+            `- ${comment.length > MAX_PRIOR_COMMENT_ENTRY_CHARS ? `${comment.slice(0, MAX_PRIOR_COMMENT_ENTRY_CHARS)}…` : comment}`,
+        ),
+        MAX_PRIOR_COMMENTS_BYTES,
+        (omitted) => `(and ${omitted} more prior review comment(s) not shown.)`,
+      )
+    : '';
+}
+
 export function formatReviewCommits(commits: ReviewCommit[]): string {
   return commits.length > 0
     ? capListSection(
@@ -825,19 +857,8 @@ export function buildReviewContext(params: BuildReviewContextParams): string {
 
   sections.push(['## Check status summary', params.checkSummary || '(unavailable)'].join('\n'));
 
-  if (params.priorComments.length > 0) {
-    sections.push(
-      capListSection(
-        '## Prior review comments',
-        params.priorComments.map(
-          (comment) =>
-            `- ${comment.length > MAX_PRIOR_COMMENT_ENTRY_CHARS ? `${comment.slice(0, MAX_PRIOR_COMMENT_ENTRY_CHARS)}…` : comment}`,
-        ),
-        MAX_PRIOR_COMMENTS_BYTES,
-        (omitted) => `(and ${omitted} more prior review comment(s) not shown.)`,
-      ),
-    );
-  }
+  const priorCommentsBlock = formatPriorComments(params.priorComments);
+  if (priorCommentsBlock) sections.push(priorCommentsBlock);
 
   if (params.guidelines) {
     sections.push(['## Repository review guidelines', params.guidelines].join('\n'));

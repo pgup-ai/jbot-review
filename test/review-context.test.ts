@@ -31,6 +31,7 @@ import {
   MAX_PR_BODY_BYTES,
   MAX_PRIOR_COMMENTS_BYTES,
   isGuidelineSource,
+  formatPriorComments,
 } from '../src/shared/review-context.ts';
 
 const GIT_DIFF_COMMAND = `git ${GIT_DIFF_ARGS.join(' ')}`;
@@ -946,8 +947,29 @@ describe('buildReviewContext', () => {
 
     const priorComments = section('## Prior review comments');
     assert.ok(Buffer.byteLength(priorComments, 'utf8') <= MAX_PRIOR_COMMENTS_BYTES);
-    assert.match(priorComments, /comment 0 /);
+    assert.match(priorComments, /comment 49 /);
     assert.match(priorComments, /more prior review comment\(s\) not shown/);
+  });
+
+  it('keeps a late human decision over long bot summaries on a busy PR', () => {
+    const bots = ['cubic-dev-ai[bot]', 'coderabbitai[bot]', 'greptile-apps[bot]'];
+    const comments = [
+      ...Array.from(
+        { length: 40 },
+        (_, i) => `${bots[i % 3]} (COMMENTED): summary ${i} ${'x'.repeat(1500)}`,
+      ),
+      ...Array.from({ length: 20 }, () => 'author (COMMENTED): '),
+      'author (COMMENTED): Not applied: credential risk accepted for this experiment.',
+      `cubic-dev-ai[bot] (COMMENTED): summary late ${'x'.repeat(1500)}`,
+    ];
+
+    const block = formatPriorComments(comments);
+
+    assert.ok(Buffer.byteLength(block, 'utf8') <= MAX_PRIOR_COMMENTS_BYTES);
+    assert.match(block, /^## Prior review comments\n- author \(COMMENTED\): Not applied/);
+    assert.match(block, /summary late /);
+    assert.doesNotMatch(block, /summary 0 |author \(COMMENTED\): \n/);
+    assert.match(block, /more prior review comment\(s\) not shown/);
   });
 
   it('leaves small changed-file, commit, and prior-comment blocks unchanged', () => {
