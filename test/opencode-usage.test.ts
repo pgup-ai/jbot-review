@@ -5,6 +5,7 @@ import {
   parseOpencodeGoStatus,
   pickOpencodeApiKey,
   resolveOpencodeApiKeys,
+  resolveRoleKeys,
   type OpencodeGoUsage,
 } from '../src/shared/opencode-usage.ts';
 
@@ -319,5 +320,35 @@ describe('opencode Go plan usage', () => {
       assert.equal(await resolveKey('opencode', 'solo', (line) => soloLogs.push(line)), 'solo');
       assert.deepEqual(soloLogs, ['Opencode plan usage unavailable.']);
     }
+  });
+});
+
+describe('resolveRoleKeys', () => {
+  it('fails an auxiliary pick open but lets a main pick reject', async () => {
+    const select = async (providerID: string, raw: string) => {
+      if (providerID === 'spent') throw new Error('credits exhausted.');
+      return raw;
+    };
+    const handles = () => false;
+    const logs: string[] = [];
+    assert.deepEqual(
+      await resolveRoleKeys(
+        { providerID: 'ok', apiKey: 'main', auxProviderID: 'spent', auxApiKey: 'a1, a2' },
+        handles,
+        select,
+        (msg) => logs.push(msg),
+      ),
+      { apiKey: 'main', auxApiKey: 'a1' },
+    );
+    assert.match(logs[0], /^Auxiliary key: credits exhausted\. Keeping the first key\.$/);
+    await assert.rejects(
+      resolveRoleKeys(
+        { providerID: 'spent', apiKey: 'm', auxProviderID: 'ok', auxApiKey: 'a' },
+        handles,
+        select,
+        () => {},
+      ),
+      /credits exhausted/,
+    );
   });
 });

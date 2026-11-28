@@ -266,7 +266,9 @@ export type KeyRoles = {
 /**
  * The key each role runs with. Roles sharing one account's key list share the
  * pick instead of probing it twice; anything else resolves on its own, which is
- * a no-op off the providers `select` handles.
+ * a no-op off the providers `select` handles. Only the main role's pick may
+ * reject the run: an auxiliary pick that throws keeps its list's first key, so
+ * auxiliary sessions fail open as usual.
  */
 export async function resolveRoleKeys(
   roles: KeyRoles,
@@ -279,7 +281,12 @@ export async function resolveRoleKeys(
     roles.auxApiKey === roles.apiKey && handles(roles.providerID) && handles(roles.auxProviderID);
   return {
     apiKey,
-    auxApiKey: shared ? apiKey : await select(roles.auxProviderID, roles.auxApiKey, log),
+    auxApiKey: shared
+      ? apiKey
+      : await select(roles.auxProviderID, roles.auxApiKey, log).catch((error: unknown) => {
+          log(`Auxiliary key: ${(error as Error).message} Keeping the first key.`);
+          return splitKeyList(roles.auxApiKey)[0] ?? roles.auxApiKey;
+        }),
   };
 }
 
