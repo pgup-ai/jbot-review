@@ -24,7 +24,7 @@ export function classifyProviderRejection(error: unknown): ProviderRejection | u
   if (/insufficient credits|credits exhausted|credit balance is too low/i.test(message))
     return 'credits';
   if (/not available in your region|geographic use policy/i.test(message)) return 'region';
-  // Vibe's own refusal and jbot's key pick both say this when no plan can run the model.
+  // Per model: Vibe's own refusal, or jbot's key pick when no key that can run it has allowance left.
   if (/requires a plan upgrade/i.test(message)) return 'plan';
   return undefined;
 }
