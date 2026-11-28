@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
+import { safeDirectoryGitConfig } from './git.ts';
 
 import {
   buildDevinReadOnlyConfig,
@@ -201,13 +202,7 @@ function openDevinSession(
     writeFileSync(configFile, JSON.stringify(buildDevinCliConfig(home, stopHook)), {
       mode: 0o600,
     });
-    // The Action's safe.directory entry lives under the process HOME; git run
-    // from this HOME refuses a checkout owned by another uid without its own.
-    // Double-quoted: `#`, `;` and whitespace are literal only inside quotes.
-    const directory = `"${workspace.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n')}"`;
-    writeFileSync(join(root, '.gitconfig'), `[safe]\n\tdirectory = ${directory}\n`, {
-      mode: 0o600,
-    });
+    writeFileSync(join(root, '.gitconfig'), safeDirectoryGitConfig(workspace), { mode: 0o600 });
   } catch (error) {
     // No session handle exists yet, so nothing else would reclaim the credential copy.
     removeDevinSession(root, log);

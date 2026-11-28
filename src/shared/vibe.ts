@@ -20,6 +20,7 @@ import {
   type PromptTokenUsage,
   type TokenUsageRecorder,
 } from './opencode.ts';
+import { safeDirectoryGitConfig } from './git.ts';
 import { CLI_ENV_ALLOWLIST } from './shell-policy.ts';
 import type { AddressedPriorComment, Finding, FindingVerdict, ReviewResult } from './types.ts';
 
@@ -284,6 +285,7 @@ async function runVibePrompt(
   const promptFile = join(home, 'prompt.md');
   const outputDir = join(home, 'out');
   writeFileSync(promptFile, prompt, { mode: 0o600 });
+  writeFileSync(join(home, '.gitconfig'), safeDirectoryGitConfig(workspace), { mode: 0o600 });
   log(`Calling ${label} prompt (agent=vibe-cli, model=${model})`);
   // Under the backend's process scope, so an aborted session kills Vibe's process group.
   const result = await runCliProcess(

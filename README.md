@@ -426,9 +426,13 @@ failing.
 | **Command Code** | Create an access key at [commandcode.ai](https://commandcode.ai/docs/quickstart) (`user_…`; the `apiKey` in `~/.commandcode/auth.json`) → paste it; comma-separate multiple keys for a balance-aware per-run pick | `COMMANDCODE_ACCESS_KEY` (`commandcode-access-key`)              |
 | **Kilo**         | `kilo auth login` → paste the whole `~/.local/share/kilo/auth.json`                                                                                                                                               | `KILO_AUTH_CONTENT` (`kilo-auth`)                                |
 | **DimAgent**     | Run `npm run dim:bundle` from an authenticated local setup and copy the emitted bundle                                                                                                                            | `DIM_AUTH_BUNDLE` (`dim-auth`)                                   |
+| **Mistral Vibe** | Create an API key at [console.mistral.ai/api-keys](https://console.mistral.ai/api-keys); runs bill the account's Vibe allowance, not its API allowance                                                            | `MISTRAL_API_KEY` (`mistral-api-key`)                            |
 
-Each CLI backend runs **read-only** (Cline by plan mode alone, below) and only
-when the main or aux model names it. Cline and Command Code write their credential into an
+Each CLI backend except Mistral Vibe runs **read-only** (Cline by plan mode alone, below), and
+only when the main or aux model names it. Mistral Vibe has no read-only mode: it runs in
+the checkout with auto-approved `bash`, so prompt-injected PR text can change the
+workspace and its Git state and can read `MISTRAL_API_KEY` from its environment. It is
+an experimental backend; use it only on trusted PRs. Cline and Command Code write their credential into an
 isolated temporary `HOME`, Codex into a temporary `CODEX_HOME`, and Qoder carries
 its PAT through a one-time SDK auth payload while using a temporary `HOME`; each is
 removed after the run. Cursor reads its key straight from the env (no file); Devin writes
