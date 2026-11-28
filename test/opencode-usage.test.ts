@@ -341,6 +341,18 @@ describe('resolveRoleKeys', () => {
       { apiKey: 'main', auxApiKey: 'a1' },
     );
     assert.match(logs[0], /^Auxiliary key: credits exhausted\. Keeping the first key\.$/);
+    // A non-Error rejection still falls back rather than rejecting the run.
+    assert.equal(
+      (
+        await resolveRoleKeys(
+          { providerID: 'ok', apiKey: 'main', auxProviderID: 'x', auxApiKey: 'b1' },
+          handles,
+          async (providerID, raw) => (providerID === 'x' ? Promise.reject(null) : raw),
+          () => {},
+        )
+      ).auxApiKey,
+      'b1',
+    );
     await assert.rejects(
       resolveRoleKeys(
         { providerID: 'spent', apiKey: 'm', auxProviderID: 'ok', auxApiKey: 'a' },

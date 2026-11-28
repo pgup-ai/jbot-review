@@ -284,7 +284,9 @@ export async function resolveRoleKeys(
     auxApiKey: shared
       ? apiKey
       : await select(roles.auxProviderID, roles.auxApiKey, log).catch((error: unknown) => {
-          log(`Auxiliary key: ${(error as Error).message} Keeping the first key.`);
+          log(
+            `Auxiliary key: ${error instanceof Error ? error.message : String(error)} Keeping the first key.`,
+          );
           return splitKeyList(roles.auxApiKey)[0] ?? roles.auxApiKey;
         }),
   };
