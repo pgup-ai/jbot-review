@@ -155,13 +155,18 @@ it('runs dispatch reviews only for same-repo heads, outside the review concurren
 
   const dir = mkdtempSync(join(tmpdir(), 'jbot-guard-'));
   const gh = join(dir, 'gh');
-  writeFileSync(gh, '#!/bin/sh\nprintf \'%s\' "$GH_STUB_OUT"\nexit "$GH_STUB_EXIT"\n');
+  const argPath = join(dir, 'pr-arg');
+  // The PR number is a free-text dispatch input: gh must receive it as one literal argument.
+  writeFileSync(
+    gh,
+    `#!/bin/sh\nprintf '%s' "$3" > '${argPath}'\nprintf '%s' "$GH_STUB_OUT"\nexit "$GH_STUB_EXIT"\n`,
+  );
   chmodSync(gh, 0o755);
-  const run = (out: string, exit = 0) =>
+  const run = (out: string, exit = 0, pr = '7') =>
     spawnSync('/bin/bash', ['-e', '-c', script], {
       env: {
         PATH: `${dir}:${process.env.PATH}`,
-        PR: '7',
+        PR: pr,
         GH_STUB_OUT: out,
         GH_STUB_EXIT: String(exit),
       },
@@ -171,6 +176,9 @@ it('runs dispatch reviews only for same-repo heads, outside the review concurren
     assert.notEqual(run('true'), 0);
     assert.notEqual(run(''), 0);
     assert.notEqual(run('false', 1), 0);
+    const hostile = '7 $(touch pwned); "x" `id`';
+    assert.equal(run('false', 0, hostile), 0);
+    assert.equal(readFileSync(argPath, 'utf8'), hostile);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
