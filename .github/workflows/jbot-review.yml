@@ -187,6 +187,19 @@ jobs:
       cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
+      # Dispatch runs the checked-out head with every provider secret; /jbot is
+      # gated the same way in the command job, and fork pull_request runs get no secrets.
+      - name: Require same-repo PR head
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ inputs['pr-number'] }}
+        run: |
+          cross="$(gh pr view "$PR" --repo '${{ github.repository }}' --json isCrossRepository --jq .isCrossRepository)"
+          if [ "$cross" != "false" ]; then
+            echo "::error::workflow_dispatch reviews are disabled for fork-head PRs: this workflow builds the reviewer from the checked-out head."
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
