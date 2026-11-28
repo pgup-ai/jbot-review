@@ -44,7 +44,7 @@ describe('permissionRules', () => {
 });
 
 describe('buildConfig', () => {
-  it('defines the jbot agents and no providers for a catalog model without options', () => {
+  it('defines the jbot agents and turns off the cache key for a model with prompt cache off', () => {
     const config = buildConfig({
       models: [{ providerID: 'openai', modelID: 'gpt-5', apiKey: 'k', promptCache: false }],
       reviewerSystem: 'Review only.',
@@ -73,22 +73,27 @@ describe('buildConfig', () => {
       [config.agents[VERIFY_AGENT].system, config.agents[VERIFY_AGENT].steps],
       ['Review only.', 6],
     );
-    assert.equal(config.providers, undefined);
-    const cached = buildConfig({
-      models: [
-        {
-          providerID: 'openai',
-          modelID: 'gpt-5',
-          apiKey: 'k',
-          promptCache: true,
-          modelOptions: { reasoningEffort: 'medium' },
-          verificationModelOptions: { reasoningEffort: 'low' },
-        },
-      ],
-      reviewerSystem: 's',
+    // Mistral's adapter sends promptCacheKey unless the capability is explicitly false.
+    assert.deepEqual(config.providers, {
+      openai: { compatibility: { supportsPromptCacheKey: false } },
     });
-    // options never go through config: they travel per session
-    assert.deepEqual(cached.providers, { openai: { settings: { setCacheKey: true } } });
+    const on = {
+      providerID: 'openai',
+      modelID: 'gpt-5',
+      apiKey: 'k',
+      promptCache: true,
+      modelOptions: { reasoningEffort: 'medium' },
+      verificationModelOptions: { reasoningEffort: 'low' },
+    };
+    const off = { providerID: 'openai', modelID: 'gpt-5-mini', apiKey: 'k', promptCache: false };
+    // options never go through config: they travel per session; a sibling that wants the key keeps it
+    for (const models of [
+      [on, off],
+      [off, on],
+    ])
+      assert.deepEqual(buildConfig({ models, reviewerSystem: 's' }).providers, {
+        openai: { settings: { setCacheKey: true } },
+      });
   });
 });
 
