@@ -47,7 +47,7 @@ export function isVibeProvider(providerID: string): boolean {
   return providerID === VIBE_PROVIDER_ID;
 }
 
-/** Vibe takes one key: the runner's allowance pick, or a raw list's first (models:update). */
+/** Vibe takes one key: the runner's allowance pick, or a raw list's first. */
 export function firstVibeKey(credential: string): string {
   const [key] = splitKeyList(credential);
   if (!key)

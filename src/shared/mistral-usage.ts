@@ -127,7 +127,7 @@ async function probeMistralKey(
     fetchMistral(key, 'billing/subscription'),
     pot === 'vibe' && modelID ? fetchMistral(key, VIBE_MODEL_CATALOG_PATH) : undefined,
   ]);
-  // The budget's own flag covers only Vibe; the subscription names each pot's.
+  // The subscription names each pot's pay-as-you-go: payg_enabled (API), vibe_payg_enabled (Vibe).
   const payg = isNonArrayRecord(subscription)
     ? subscription[pot === 'api' ? 'payg_enabled' : 'vibe_payg_enabled']
     : undefined;
