@@ -14,6 +14,7 @@ import {
   runVibeReview,
   vibeEnv,
   vibeExportUsage,
+  vibeGenerationMs,
 } from '../src/shared/vibe.ts';
 import { selectReviewBackends } from '../src/shared/backend-selection.ts';
 import { modelSupportsPromptCache } from '../src/shared/config.ts';
@@ -87,6 +88,26 @@ describe('vibe backend', () => {
     assert.equal(parseVibeStream(stdout), '{"findings":[]}');
     const toolOnlyLast = JSON.stringify({ type: 'message', role: 'assistant', content: [] });
     assert.equal(parseVibeStream(`${stdout}\n${toolOnlyLast}`), '');
+  });
+
+  it('counts model time between the prompt, tool calls and answer, excluding tool runs', () => {
+    const entry = (fields: object) => JSON.stringify(fields);
+    // Shape of a real run: prompt, a bash call at +1704 ms running 104 ms, answer at +2356 ms.
+    const stdout = [
+      entry({ type: 'message', role: 'user', createdAt: 1000, updatedAt: 1000 }),
+      entry({ type: 'effect', createdAt: 2704, updatedAt: 2808 }),
+      entry({ type: 'message', role: 'assistant', createdAt: 3356, updatedAt: 3356 }),
+    ].join('\n');
+    assert.equal(vibeGenerationMs(stdout), 1704 + 548);
+    // Overlapping tool calls count their union once.
+    const parallel = [
+      entry({ type: 'message', role: 'user', createdAt: 0, updatedAt: 0 }),
+      entry({ type: 'effect', createdAt: 100, updatedAt: 500 }),
+      entry({ type: 'effect', createdAt: 200, updatedAt: 300 }),
+      entry({ type: 'message', role: 'assistant', createdAt: 700, updatedAt: 700 }),
+    ].join('\n');
+    assert.equal(vibeGenerationMs(parallel), 100 + 200);
+    assert.equal(vibeGenerationMs('not json'), undefined);
   });
 
   it('reports uncached input separately from cache reads', () => {

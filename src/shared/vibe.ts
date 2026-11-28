@@ -151,6 +151,38 @@ export function parseVibeStream(stdout: string): string {
   return text.trim();
 }
 
+/**
+ * Model time of one run, for decode TPS. Vibe writes each streamed entry whole once it
+ * completes, so a model step ends where the next tool call or answer is created: the
+ * spans after the prompt that no tool execution covers are model time.
+ */
+export function vibeGenerationMs(stdout: string): number | undefined {
+  const entries = stdout.split('\n').flatMap((line) => {
+    try {
+      const { createdAt, updatedAt, type, role } = (JSON.parse(line) ?? {}) as Record<
+        string,
+        unknown
+      >;
+      return typeof createdAt === 'number' && typeof updatedAt === 'number'
+        ? [{ prompt: type === 'message' && role === 'user', createdAt, updatedAt }]
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  const prompt = entries.find((entry) => entry.prompt);
+  if (!prompt) return undefined;
+  let cursor = prompt.createdAt;
+  let ms = 0;
+  for (const entry of entries
+    .filter((entry) => entry !== prompt && entry.createdAt >= prompt.createdAt)
+    .sort((a, b) => a.createdAt - b.createdAt)) {
+    if (entry.createdAt > cursor) ms += entry.createdAt - cursor;
+    cursor = Math.max(cursor, entry.updatedAt);
+  }
+  return ms > 0 ? ms : undefined;
+}
+
 export function vibeExportUsage(raw: string): PromptTokenUsage | undefined {
   const usage = (JSON.parse(raw) as { usage?: Record<string, unknown> }).usage;
   if (!usage) return undefined;
@@ -358,7 +390,9 @@ async function runVibePrompt(
     const exported = readFileSync(join(outputDir, 'export.json'), 'utf8');
     outcome = (JSON.parse(exported) as { outcome?: unknown }).outcome;
     const usage = vibeExportUsage(exported);
-    if (usage) options.onTokenUsage?.(usage, model, label);
+    const generationMs = vibeGenerationMs(result.stdout);
+    if (usage)
+      options.onTokenUsage?.(generationMs ? { ...usage, generationMs } : usage, model, label);
   } catch {
     // A run killed before Vibe wrote its export reports no usage.
   }
