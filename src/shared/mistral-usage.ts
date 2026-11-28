@@ -1,5 +1,11 @@
 import { resolveOpencodeApiKeys, resolveRoleKeys, type KeyRoles } from './opencode-usage.ts';
-import { formatShortDuration, isFiniteNumber, isNonArrayRecord, percentLabel } from './text.ts';
+import {
+  formatShortDuration,
+  isFiniteNumber,
+  isNonArrayRecord,
+  percentLabel,
+  splitKeyList,
+} from './text.ts';
 
 // Mistral's beta billing API (docs.mistral.ai/api/endpoint/beta/billing), which a
 // standard key can read; any failure or drift reads as "usage unavailable".
@@ -129,10 +135,7 @@ async function selectMistralApiKey(
   log: (msg: string) => void,
 ): Promise<string> {
   if (providerID !== 'mistral') return rawValue;
-  const keys = rawValue
-    .split(',')
-    .map((key) => key.trim())
-    .filter(Boolean);
+  const keys = splitKeyList(rawValue);
   if (keys.length === 0) return rawValue;
   const probes = await Promise.all(keys.map(probeMistralKey));
   const now = Date.now();

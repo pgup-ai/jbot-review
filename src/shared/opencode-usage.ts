@@ -1,4 +1,10 @@
-import { formatShortDuration, isFiniteNumber, isNonArrayRecord, percentLabel } from './text.ts';
+import {
+  formatShortDuration,
+  isFiniteNumber,
+  isNonArrayRecord,
+  percentLabel,
+  splitKeyList,
+} from './text.ts';
 
 // Undocumented console route (referenced by neither the console bundle nor the
 // CLI), and the only place the Go plan's caps are exposed — so treat any drift
@@ -198,13 +204,6 @@ export function formatOpencodeKeyProbeLine(
     : `${label}: plan usage unavailable.`;
 }
 
-function splitOpencodeApiKeys(value: string): string[] {
-  return value
-    .split(',')
-    .map((key) => key.trim())
-    .filter(Boolean);
-}
-
 /** Plan meters for one key, or undefined on ANY failure. Never throws. */
 async function fetchOpencodeGoUsage(key: string): Promise<OpencodeGoUsage | undefined> {
   try {
@@ -231,7 +230,7 @@ async function selectOpencodeApiKey(
   log: (msg: string) => void,
 ): Promise<string> {
   if (!isOpencodeAccountProvider(providerID)) return rawValue;
-  const keys = splitOpencodeApiKeys(rawValue);
+  const keys = splitKeyList(rawValue);
   // Nothing parseable keeps the raw value: legacy garbage-in behavior.
   if (keys.length === 0) return rawValue;
   if (keys.length === 1) {
