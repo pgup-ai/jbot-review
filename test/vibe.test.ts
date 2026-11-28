@@ -8,12 +8,15 @@ import {
   buildVibeCliArgs,
   firstVibeKey,
   parseVibeStream,
+  vibeExitError,
+  VibeTimeLimitError,
   removeVibeHome,
   vibeEnv,
   vibeExportUsage,
 } from '../src/shared/vibe.ts';
 import { selectReviewBackends } from '../src/shared/backend-selection.ts';
 import { modelSupportsPromptCache } from '../src/shared/config.ts';
+import { classifyMainShardFailure } from '../src/shared/retry-policy.ts';
 
 describe('vibe backend', () => {
   it('routes vibe models to the Vibe CLI with the Mistral key and no prompt cache', () => {
@@ -110,6 +113,16 @@ describe('vibe backend', () => {
     chmodSync(plugin, 0o555);
     removeVibeHome(home);
     assert.equal(existsSync(home), false);
+  });
+
+  it('keeps streamed text only when Vibe stops at its deadline, and reads that as a timeout', () => {
+    const deadline = vibeExitError('review', 3, 'deadline', 'stderr', '{"findings":[]}');
+    assert.ok(deadline instanceof VibeTimeLimitError);
+    assert.equal(deadline.text, '{"findings":[]}');
+    assert.equal(classifyMainShardFailure(deadline).failureClass, 'timeout');
+    const refusal = vibeExitError('review', 3, 'refusal', 'declined', '');
+    assert.ok(!(refusal instanceof VibeTimeLimitError));
+    assert.match(refusal.message, /exited 3 \(refusal\): declined/);
   });
 
   it('uses the first key of a comma-separated pool and rejects an empty one', () => {

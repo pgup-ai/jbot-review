@@ -663,6 +663,8 @@ function createClineBackend(
     abortSessionsByLabel: (label) => processes.abort(label),
     observability: CLINE_TELEMETRY_CAPABILITY,
     canReadWorkspace: true,
+    // Plan mode, but Cline approves its shell and write tools too.
+    writesWorkspace: true,
     runReview: (model, prContext, guidelines, log, options) =>
       processes.run(options?.label ?? 'review', () =>
         runClineReview(model, prContext, guidelines, log, { ...options, runtime }),

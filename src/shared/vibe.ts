@@ -22,6 +22,7 @@ import {
 } from './opencode.ts';
 import { safeDirectoryGitConfig } from './git.ts';
 import { CLI_ENV_ALLOWLIST } from './shell-policy.ts';
+import { IncompleteReviewError } from './types.ts';
 import type { AddressedPriorComment, Finding, FindingVerdict, ReviewResult } from './types.ts';
 
 const VIBE_PROMPT_TIMEOUT_MS = 20 * 60_000;
@@ -81,6 +82,34 @@ export function buildVibeCliArgs(input: {
     '--time-limit',
     String(input.timeLimitSeconds),
   ];
+}
+
+/** Vibe stopped at its own time limit; `text` is what it streamed before the deadline. */
+export class VibeTimeLimitError extends Error {
+  constructor(
+    message: string,
+    readonly text: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * The error for a non-zero exit. Exit 3 means Vibe stopped without finishing and
+ * export.json names why; only a deadline is a timeout, and it keeps the streamed
+ * text so a review page can post what it recovered.
+ */
+export function vibeExitError(
+  label: string,
+  exitCode: number | null,
+  outcome: unknown,
+  output: string,
+  text: string,
+): Error {
+  if (exitCode === 3 && outcome === 'deadline')
+    return new VibeTimeLimitError(`vibe ${label} timed out at its time limit`, text);
+  const why = typeof outcome === 'string' ? ` (${outcome})` : '';
+  return new Error(`vibe ${label} exited ${exitCode}${why}: ${truncateForLog(output, 1000)}`);
 }
 
 export function vibeEnv(home: string, apiKey: string): NodeJS.ProcessEnv {
@@ -180,7 +209,19 @@ export async function runVibeReview(
     { contextFirst: options.contextFirst, contextPack: options.contextPack },
   );
   log(`Prompt assembled (${label}, vibe): ${prompt.length} chars, guidelines=${!!guidelines}`);
-  const raw = await runVibePrompt(workspace, model, prompt, label, log, options);
+  let raw: string;
+  try {
+    raw = await runVibePrompt(workspace, model, prompt, label, log, options);
+  } catch (error) {
+    if (!(error instanceof VibeTimeLimitError)) throw error;
+    let findings: Finding[] = [];
+    try {
+      findings = parseReview(error.text, label, log).findings;
+    } catch {
+      // Nothing parseable streamed before the deadline; the page is still cut off.
+    }
+    throw new IncompleteReviewError(error.message, findings);
+  }
   try {
     return parseReview(raw, label, log, { strict: true });
   } catch (error) {
@@ -303,18 +344,18 @@ async function runVibePrompt(
       timeoutMessage: `vibe ${label} prompt timed out after ${Math.round(timeoutMs / 1000)}s (model=${model})`,
     },
   );
+  let outcome: unknown;
   try {
-    const usage = vibeExportUsage(readFileSync(join(outputDir, 'export.json'), 'utf8'));
+    const exported = readFileSync(join(outputDir, 'export.json'), 'utf8');
+    outcome = (JSON.parse(exported) as { outcome?: unknown }).outcome;
+    const usage = vibeExportUsage(exported);
     if (usage) options.onTokenUsage?.(usage, model, label);
   } catch {
     // A run killed before Vibe wrote its export reports no usage.
   }
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `vibe ${label} exited ${result.exitCode}: ${truncateForLog(result.stderr || result.stdout, 1000)}`,
-    );
-  }
   const text = parseVibeStream(result.stdout);
+  if (result.exitCode !== 0)
+    throw vibeExitError(label, result.exitCode, outcome, result.stderr || result.stdout, text);
   log(`${label} prompt complete via vibe: ${text.length} chars`);
   if (!text) {
     throw new Error(
