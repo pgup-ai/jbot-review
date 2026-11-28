@@ -2,7 +2,8 @@ import { observeVerifierPacket } from './jev-verifier-shadow.ts';
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { parseModelName, spawnWithTimeout, truncateForLog } from '@symma/protocol';
+import { parseModelName, truncateForLog } from '@symma/protocol';
+import { runCliProcess } from './cli-process.ts';
 import {
   assembleAddressedPriorCommentsPrompt,
   assembleChangesSinceLastReviewPrompt,
@@ -216,7 +217,8 @@ export async function runVibeAddressedPriorCommentsCheck(
     log,
     options,
   );
-  return parseReview(raw, label, log).addressedPriorComments;
+  return parseReview(raw, label, log, { strict: true, field: 'addressedPriorComments' })
+    .addressedPriorComments;
 }
 
 export async function runVibeGuidelineComplianceCheck(
@@ -230,7 +232,7 @@ export async function runVibeGuidelineComplianceCheck(
   const label = 'guideline-compliance';
   const prompt = assembleGuidelineCompliancePrompt(prContext, guidelines);
   const raw = await runVibePrompt(workspace, model, prompt, label, log, options);
-  return parseReview(raw, label, log).findings;
+  return parseReview(raw, label, log, { strict: true, field: 'findings' }).findings;
 }
 
 export async function runVibeChangesSinceLastReview(
@@ -281,7 +283,8 @@ async function runVibePrompt(
   const outputDir = join(home, 'out');
   writeFileSync(promptFile, prompt, { mode: 0o600 });
   log(`Calling ${label} prompt (agent=vibe-cli, model=${model})`);
-  const result = await spawnWithTimeout(
+  // Under the backend's process scope, so an aborted session kills Vibe's process group.
+  const result = await runCliProcess(
     VIBE_CLI_BIN,
     buildVibeCliArgs({
       model,

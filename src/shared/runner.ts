@@ -844,24 +844,36 @@ function createDimBackend(
   };
 }
 
-function createVibeBackend(workspace: string, runtime: VibeRuntime): ReviewBackend {
+function createVibeBackend(
+  workspace: string,
+  runtime: VibeRuntime,
+): ReviewBackend & { stop(): Promise<void> } {
+  const processes = createCliProcessScope();
   return {
     name: VIBE_PROVIDER_ID,
     observability: VIBE_TELEMETRY_CAPABILITY,
+    stop: processes.stop,
+    abortSessionsByLabel: (label) => processes.abort(label),
     runReview: (model, prContext, guidelines, log, options) =>
-      runVibeReview(workspace, model, prContext, guidelines, log, { ...options, runtime }),
+      processes.run(options?.label ?? 'review', () =>
+        runVibeReview(workspace, model, prContext, guidelines, log, { ...options, runtime }),
+      ),
     runAddressedPriorCommentsCheck: (model, prContext, log, timeoutMs, onTokenUsage) =>
-      runVibeAddressedPriorCommentsCheck(workspace, model, prContext, log, {
-        timeoutMs,
-        onTokenUsage,
-        runtime,
-      }),
+      processes.run('addressed-prior-comments', () =>
+        runVibeAddressedPriorCommentsCheck(workspace, model, prContext, log, {
+          timeoutMs,
+          onTokenUsage,
+          runtime,
+        }),
+      ),
     runGuidelineComplianceCheck: (model, prContext, guidelines, log, timeoutMs, onTokenUsage) =>
-      runVibeGuidelineComplianceCheck(workspace, model, prContext, guidelines, log, {
-        timeoutMs,
-        onTokenUsage,
-        runtime,
-      }),
+      processes.run('guideline-compliance', () =>
+        runVibeGuidelineComplianceCheck(workspace, model, prContext, guidelines, log, {
+          timeoutMs,
+          onTokenUsage,
+          runtime,
+        }),
+      ),
     runFindingVerification: (
       model,
       prContext,
@@ -873,21 +885,25 @@ function createVibeBackend(workspace: string, runtime: VibeRuntime): ReviewBacke
       _mode,
       proof,
     ) =>
-      runVibeFindingVerification(
-        workspace,
-        model,
-        prContext,
-        findings,
-        log,
-        { timeoutMs, onTokenUsage, runtime },
-        proof,
+      processes.run('finding-verification', () =>
+        runVibeFindingVerification(
+          workspace,
+          model,
+          prContext,
+          findings,
+          log,
+          { timeoutMs, onTokenUsage, runtime },
+          proof,
+        ),
       ),
     runChangesSinceLastReview: (model, deltaContext, log, timeoutMs, onTokenUsage) =>
-      runVibeChangesSinceLastReview(workspace, model, deltaContext, log, {
-        timeoutMs,
-        onTokenUsage,
-        runtime,
-      }),
+      processes.run('changes-since-last-review', () =>
+        runVibeChangesSinceLastReview(workspace, model, deltaContext, log, {
+          timeoutMs,
+          onTokenUsage,
+          runtime,
+        }),
+      ),
   };
 }
 
@@ -2266,7 +2282,7 @@ async function runReviewPipeline(params: {
   let kiloBackend: ReviewBackend | undefined;
   let qoderBackend: ReviewBackend | undefined;
   let dimBackend: ReviewBackend | undefined;
-  let vibeBackend: ReviewBackend | undefined;
+  let vibeBackend: ReturnType<typeof createVibeBackend> | undefined;
   let devinHome: string | undefined;
   const cleanupDevinHome = (): void => {
     if (!devinHome) return;
@@ -2320,7 +2336,12 @@ async function runReviewPipeline(params: {
   // Multiple CLI homes can be live at once (e.g. main=codex, aux=commandcode), so
   // clean every one at every downstream failure/exit point.
   const cleanupCliHomes = async (): Promise<void> => {
-    await Promise.all([commandCodeBackend?.stop(), devinBackend?.stop(), clineBackend?.stop()]);
+    await Promise.all([
+      commandCodeBackend?.stop(),
+      devinBackend?.stop(),
+      clineBackend?.stop(),
+      vibeBackend?.stop(),
+    ]);
     // Independently: force only suppresses a missing path, so one failed
     // removal would otherwise leave the remaining credential homes on disk.
     for (const cleanup of [
