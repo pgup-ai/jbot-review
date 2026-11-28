@@ -3,25 +3,25 @@ import { describe, it } from 'node:test';
 import { parseMistralBudget, pickMistralApiKey } from '../src/shared/mistral-usage.ts';
 
 const NOW = Date.parse('2026-11-28T00:00:00Z');
-const budget = (usedPercent: number, payg = false) => ({ usedPercent, limitUsd: 30, payg });
+const budget = (usedPercent: number, currency = 'USD') => ({ usedPercent, limit: 30, currency });
 
 describe('parseMistralBudget', () => {
   it('reads the API allowance, not the Vibe & Studio one, and rejects drift', () => {
     assert.deepEqual(
       parseMistralBudget({
-        vibe_budget: { usage_percentage: 0, initial_budget: 300, payg_enabled: true },
+        vibe_budget: { usage_percentage: 0, initial_budget: 300, currency: 'USD' },
         api_budget: {
           usage_percentage: 1.5,
           initial_budget: 30,
+          currency: 'EUR',
           reset_at: '2026-12-01T00:00:00Z',
-          payg_enabled: false,
         },
       }),
       {
         usedPercent: 1.5,
-        limitUsd: 30,
+        limit: 30,
+        currency: 'EUR',
         resetAtMs: Date.parse('2026-12-01T00:00:00Z'),
-        payg: false,
       },
     );
     assert.equal(
@@ -39,34 +39,46 @@ describe('pickMistralApiKey', () => {
   it('picks the key with the most API allowance left', () => {
     const picked = pickMistralApiKey(
       [
-        { key: 'key-aaaa', budget: budget(60) },
-        { key: 'key-bbbb', budget: budget(10) },
-        { key: 'key-cccc' },
+        { key: 'key-aaaa', budget: budget(60), payg: true },
+        { key: 'key-bbbb', budget: budget(10, 'EUR'), payg: false },
+        { key: 'key-cccc', payg: false },
       ],
       NOW,
     );
     assert.equal(picked.key, 'key-bbbb');
     assert.match(
       picked.reason,
-      /^picked 2\/3 \(…bbbb, API allowance 10% used \(\$27\.00 of \$30 left/,
+      /^picked 2\/3 \(…bbbb, API allowance 10% used \(27\.00 of 30 EUR left/,
     );
   });
 
-  it('falls back to a pay-as-you-go key once every allowance is spent', () => {
-    const picked = pickMistralApiKey(
-      [
-        { key: 'key-aaaa', budget: budget(100) },
-        { key: 'key-bbbb', budget: budget(100, true) },
-      ],
-      NOW,
-    );
-    assert.equal(picked.key, 'key-bbbb');
-    assert.match(picked.reason, /^all 2 allowances spent; /);
+  it('once every readable allowance is spent, prefers pay-as-you-go, then unknown usage', () => {
+    const spent = { key: 'key-aaaa', budget: budget(100), payg: false };
+    const paid = { key: 'key-bbbb', budget: budget(100), payg: true };
+    const unknown = { key: 'key-cccc', payg: false };
+    // A Free-plan key reads as no allowance, not as unknown usage.
+    const free = {
+      key: 'key-dddd',
+      budget: parseMistralBudget({ api_budget: { usage_percentage: 0, initial_budget: 0 } }),
+      payg: false,
+    };
+    assert.equal(pickMistralApiKey([spent, unknown, paid], NOW).key, 'key-bbbb');
+    const picked = pickMistralApiKey([spent, free, unknown], NOW);
+    assert.equal(picked.key, 'key-cccc');
+    assert.match(picked.reason, /^all 2 readable spent; usage unknown, picked 3\/3/);
   });
 
-  it('uses the first key when no usage is readable', () => {
+  it('falls back to the first key when nothing else is left', () => {
+    const spent = (key: string) => ({ key, budget: budget(100), payg: false });
+    assert.equal(pickMistralApiKey([spent('key-aaaa'), spent('key-bbbb')], NOW).key, 'key-aaaa');
     assert.equal(
-      pickMistralApiKey([{ key: 'key-aaaa' }, { key: 'key-bbbb' }], NOW).key,
+      pickMistralApiKey(
+        [
+          { key: 'key-aaaa', payg: false },
+          { key: 'key-bbbb', payg: false },
+        ],
+        NOW,
+      ).key,
       'key-aaaa',
     );
   });

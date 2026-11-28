@@ -216,8 +216,7 @@ import {
 } from './model-fallback.ts';
 import { NativeEvidenceStore } from './native-evidence.ts';
 import { closeObserver, reportRun, setRunName } from './observer.ts';
-import { resolveMistralApiKeys } from './mistral-usage.ts';
-import { resolveOpencodeApiKeys } from './opencode-usage.ts';
+import { resolveApiKeyLists } from './mistral-usage.ts';
 import {
   abortOpencodeSessionsByLabel,
   finalizeOpencodeSessionsByLabel,
@@ -1594,15 +1593,8 @@ async function runReviewPipeline(params: {
   // A comma-separated opencode or Mistral key list resolves to the account with
   // the most plan allowance left. Resolved before backend selection so the
   // opencode server, dsh, and both roles receive the same single key.
-  const { apiKey, auxApiKey } = await resolveMistralApiKeys(
-    {
-      providerID,
-      auxProviderID,
-      ...(await resolveOpencodeApiKeys(
-        { providerID, apiKey: rawApiKey, auxProviderID, auxApiKey: options.auxApiKey ?? '' },
-        log,
-      )),
-    },
+  const { apiKey, auxApiKey } = await resolveApiKeyLists(
+    { providerID, apiKey: rawApiKey, auxProviderID, auxApiKey: options.auxApiKey ?? '' },
     log,
   );
   const backendSelection = selectReviewBackends({

@@ -9,6 +9,7 @@ import { parseModelName } from '@symma/protocol';
 
 import { PROVIDERS } from '../src/shared/config.ts';
 import { CLOSED_BOOK_AGENT } from '../src/shared/opencode-config.ts';
+import { resolveApiKeyLists } from '../src/shared/mistral-usage.ts';
 import { startOpencode } from '../src/shared/opencode-server.ts';
 import { createReviewSession, promptInSession } from '../src/shared/opencode-session.ts';
 import { assembleRuleCheckCompilerPrompt } from '../src/shared/prompt.ts';
@@ -53,8 +54,12 @@ const repoFiles = tracked.flatMap((path) => {
 
 const { providerID, modelID } = parseModelName(model);
 const provider = PROVIDERS[providerID];
-const apiKey = (provider?.keyEnv && process.env[provider.keyEnv]) || '';
-if (!apiKey) throw new Error(`Set ${provider?.keyEnv ?? 'the provider key'} for ${model}.`);
+const rawKey = (provider?.keyEnv && process.env[provider.keyEnv]) || '';
+if (!rawKey) throw new Error(`Set ${provider?.keyEnv ?? 'the provider key'} for ${model}.`);
+const { apiKey } = await resolveApiKeyLists(
+  { providerID, apiKey: rawKey, auxProviderID: providerID, auxApiKey: rawKey },
+  console.error,
+);
 const runtime = await startOpencode(workspace, providerID, modelID, apiKey, console.error, {
   baseURL: provider?.custom && process.env[provider.custom.baseURL.env],
   promptCache: provider?.promptCache,
