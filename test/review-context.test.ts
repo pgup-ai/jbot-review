@@ -954,11 +954,13 @@ describe('buildReviewContext', () => {
   it('keeps a late human decision over long bot summaries on a busy PR', () => {
     const bots = ['cubic-dev-ai[bot]', 'coderabbitai[bot]', 'greptile-apps[bot]'];
     const comments = [
+      `github-actions[bot] (COMMENTED): ### Unverified concerns ${'x'.repeat(1500)}`,
       ...Array.from(
         { length: 40 },
         (_, i) => `${bots[i % 3]} (COMMENTED): summary ${i} ${'x'.repeat(1500)}`,
       ),
       ...Array.from({ length: 20 }, () => 'author (COMMENTED): '),
+      'author (APPROVED): ',
       'author (COMMENTED): Not applied: credential risk accepted for this experiment.',
       `cubic-dev-ai[bot] (COMMENTED): summary late ${'x'.repeat(1500)}`,
     ];
@@ -966,8 +968,14 @@ describe('buildReviewContext', () => {
     const block = formatPriorComments(comments);
 
     assert.ok(Buffer.byteLength(block, 'utf8') <= MAX_PRIOR_COMMENTS_BYTES);
-    assert.match(block, /^## Prior review comments\n- author \(COMMENTED\): Not applied/);
-    assert.match(block, /summary late /);
+    const positions = [
+      '### Unverified concerns',
+      'author (APPROVED)',
+      'Not applied',
+      'summary late',
+    ].map((text) => block.indexOf(text));
+    // All kept, and rendered chronologically despite the human-first budget order.
+    assert.ok(positions.every((position, i) => position > (positions[i - 1] ?? 0)));
     assert.doesNotMatch(block, /summary 0 |author \(COMMENTED\): \n/);
     assert.match(block, /more prior review comment\(s\) not shown/);
   });

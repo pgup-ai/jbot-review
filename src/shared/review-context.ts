@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { diffRiskScore } from './diff-context.ts';
 import { GIT_DIFF_ARGS } from './git.ts';
 import type { PrFile } from './github.ts';
+import { ADVISORY_FINDINGS_HEADING, ORPHANED_FINDINGS_HEADING } from './report.ts';
 import {
   buildFairGuidelineFragments,
   type GuidelineFragment,
@@ -738,60 +739,69 @@ export const MAX_PRIOR_COMMENTS_BYTES = 8 * 1024;
 const MAX_PRIOR_COMMENT_ENTRY_CHARS = 2_000;
 
 /**
- * Keeps whole entries in order until the byte budget, then one disclosure
- * line. The disclosure's widest form is reserved up front so it always fits.
+ * Keeps whole entries, taken in `order`, until the byte budget, then one
+ * disclosure line; kept entries render in their original order. The
+ * disclosure's widest form is reserved up front so it always fits.
  */
 function capListSection(
   header: string,
   entries: string[],
   budgetBytes: number,
   omission: (omitted: number) => string,
+  order: number[] = [...entries.keys()],
 ): string {
-  const lines = [header];
   let used = Buffer.byteLength(header, 'utf8');
-  const reserve = Buffer.byteLength(`\n${omission(entries.length)}`, 'utf8');
+  const reserve = Buffer.byteLength(`\n${omission(order.length)}`, 'utf8');
+  const kept = new Set<number>();
   let omitted = 0;
-  for (const [index, entry] of entries.entries()) {
-    const cost = Buffer.byteLength(`\n${entry}`, 'utf8');
+  for (const [rank, index] of order.entries()) {
+    const cost = Buffer.byteLength(`\n${entries[index]}`, 'utf8');
     if (used + cost + reserve > budgetBytes) {
-      omitted = entries.length - index;
+      omitted = order.length - rank;
       break;
     }
-    lines.push(entry);
+    kept.add(index);
     used += cost;
   }
+  const lines = [header, ...entries.filter((_, index) => kept.has(index))];
   if (omitted > 0) lines.push(omission(omitted));
   return lines.join('\n');
 }
 
 /**
- * Budget priority for `login (STATE): body` review entries: humans before bots,
- * newest first within each, so a late human decision outlives long bot
- * summaries. Empty bodies (the wrapper reviews GitHub creates for inline
- * replies) carry nothing and are dropped.
+ * Budget priority (indices) for `login (STATE): body` review entries: humans
+ * and jbot's body-only findings before other bots, newest first within each,
+ * so a late human decision outlives long bot summaries. Empty COMMENTED
+ * bodies (the wrappers GitHub creates for inline replies) carry nothing and
+ * are dropped.
  */
-export function rankPriorComments(comments: string[]): string[] {
+export function rankPriorComments(comments: string[]): number[] {
   return comments
     .flatMap((comment, index) => {
-      const match = /^(\S+) \([^)]*\): ([\s\S]*)$/.exec(comment);
-      if (match && (!match[2].trim() || match[2] === '(no body)')) return [];
-      return [{ comment, index, bot: !match || match[1].endsWith('[bot]') }];
+      const match = /^(\S+) \(([^)]*)\): ([\s\S]*)$/.exec(comment);
+      if (match?.[2] === 'COMMENTED' && (!match[3].trim() || match[3] === '(no body)')) return [];
+      const bot =
+        (!match || match[1].endsWith('[bot]')) &&
+        !comment.includes(ORPHANED_FINDINGS_HEADING) &&
+        !comment.includes(ADVISORY_FINDINGS_HEADING);
+      return [{ index, bot }];
     })
     .sort((a, b) => Number(a.bot) - Number(b.bot) || b.index - a.index)
-    .map(({ comment }) => comment);
+    .map(({ index }) => index);
 }
 
 export function formatPriorComments(comments: string[]): string {
-  const ranked = rankPriorComments(comments);
-  return ranked.length > 0
+  const order = rankPriorComments(comments);
+  return order.length > 0
     ? capListSection(
         '## Prior review comments',
-        ranked.map(
+        comments.map(
           (comment) =>
             `- ${comment.length > MAX_PRIOR_COMMENT_ENTRY_CHARS ? `${comment.slice(0, MAX_PRIOR_COMMENT_ENTRY_CHARS)}…` : comment}`,
         ),
         MAX_PRIOR_COMMENTS_BYTES,
         (omitted) => `(and ${omitted} more prior review comment(s) not shown.)`,
+        order,
       )
     : '';
 }
