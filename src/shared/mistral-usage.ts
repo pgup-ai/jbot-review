@@ -81,8 +81,9 @@ async function probeMistralKey(key: string): Promise<MistralKeyProbe> {
 /**
  * The key with the most included API allowance left wins. A spent allowance
  * refuses requests unless pay-as-you-go bills on, so after the open keys come
- * pay-as-you-go keys, then keys whose usage could not be read, and only then a
- * key known to be spent. Amounts in different currencies compare as-is.
+ * pay-as-you-go keys, then keys whose usage could not be read. When every key
+ * is known to refuse, it throws a credits rejection rather than send one.
+ * Amounts in different currencies compare as-is.
  */
 export function pickMistralApiKey(
   probes: readonly MistralKeyProbe[],
@@ -108,7 +109,9 @@ export function pickMistralApiKey(
     const prefix = reachable.length > 0 ? `all ${reachable.length} readable spent; ` : '';
     return picked(unreadable, `${prefix}usage unknown, `);
   }
-  return picked(probes[0], `all ${probes.length} allowances spent; `);
+  throw new Error(
+    `Mistral API credits exhausted for all ${probes.length} keys, with pay-as-you-go off.`,
+  );
 }
 
 async function selectMistralApiKey(
@@ -129,9 +132,8 @@ async function selectMistralApiKey(
       `Mistral key ${index + 1}/${probes.length} (…${probe.key.slice(-4)}): ${formatProbe(probe, now)}`,
     ),
   );
-  if (keys.length === 1) return keys[0];
   const picked = pickMistralApiKey(probes, now);
-  log(`Mistral key: ${picked.reason}`);
+  if (keys.length > 1) log(`Mistral key: ${picked.reason}`);
   return picked.key;
 }
 

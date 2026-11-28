@@ -68,9 +68,12 @@ describe('pickMistralApiKey', () => {
     assert.match(picked.reason, /^all 2 readable spent; usage unknown, picked 3\/3/);
   });
 
-  it('falls back to the first key when nothing else is left', () => {
+  it('rejects a list whose every key is known to be spent with pay-as-you-go off', () => {
     const spent = (key: string) => ({ key, budget: budget(100), payg: false });
-    assert.equal(pickMistralApiKey([spent('key-aaaa'), spent('key-bbbb')], NOW).key, 'key-aaaa');
+    assert.throws(
+      () => pickMistralApiKey([spent('key-aaaa'), spent('key-bbbb')], NOW),
+      /credits exhausted for all 2 keys/,
+    );
     assert.equal(
       pickMistralApiKey(
         [

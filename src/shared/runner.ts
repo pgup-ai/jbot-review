@@ -1593,10 +1593,25 @@ async function runReviewPipeline(params: {
   // A comma-separated opencode or Mistral key list resolves to the account with
   // the most plan allowance left. Resolved before backend selection so the
   // opencode server, dsh, and both roles receive the same single key.
+  // Every key a provider's list holds being out of credits rejects that
+  // provider's roles, so a model pool moves on instead of failing the run.
+  const rejectProvider =
+    (rejectedProviderID: string) =>
+    (error: unknown): never => {
+      const rejection = classifyProviderRejection(error);
+      if (!rejection) throw error;
+      const rejected = [...new Set([model, auxModel])].filter(
+        (role) => parseModelName(role).providerID === rejectedProviderID,
+      );
+      throw new ModelRejectedError(
+        (error as Error).message,
+        rejected.map((role) => ({ model: role, rejection })),
+      );
+    };
   const { apiKey, auxApiKey } = await resolveApiKeyLists(
     { providerID, apiKey: rawApiKey, auxProviderID, auxApiKey: options.auxApiKey ?? '' },
     log,
-  );
+  ).catch(rejectProvider('mistral'));
   const backendSelection = selectReviewBackends({
     providerID,
     modelID,
@@ -1612,17 +1627,7 @@ async function runReviewPipeline(params: {
   // Resolve once so main and auxiliary sessions use the same account.
   const commandCodeSelection = backendSelection.commandCodeAccessKey
     ? await selectCommandCodeAccessKey(backendSelection.commandCodeAccessKey, log).catch(
-        (error: unknown) => {
-          const rejection = classifyProviderRejection(error);
-          if (!rejection) throw error;
-          const rejected = [...new Set([model, auxModel])].filter(
-            (role) => parseModelName(role).providerID === COMMANDCODE_PROVIDER_ID,
-          );
-          throw new ModelRejectedError(
-            (error as Error).message,
-            rejected.map((role) => ({ model: role, rejection })),
-          );
-        },
+        rejectProvider(COMMANDCODE_PROVIDER_ID),
       )
     : { key: '', usageLogged: false };
   const commandCodeAccessKey = commandCodeSelection.key;
