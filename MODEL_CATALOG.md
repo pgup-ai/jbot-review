@@ -2055,10 +2055,11 @@ The CLI does not expose a complete list.
 
 ### `vibe`
 
-6 model IDs. Default: `vibe/deepseek-v4-1-flash-1017`.
+- Source: Mistral Vibe model catalog, the list `vibe` itself loads.
+- Refresh/list: `GET https://api.mistral.ai/v1/model-catalog?surface=vibe-code` (export `MISTRAL_API_KEY`).
+- Note: Runs the Mistral Vibe CLI (`vibe -p`) on `MISTRAL_API_KEY`; usage bills the account's Vibe allowance, not its API allowance.
 
-- Refresh/list: `GET https://api.mistral.ai/v1/model-catalog?surface=vibe-code` with the Mistral key (the catalog `vibe` itself loads).
-- Note: runs the Mistral Vibe CLI (`vibe -p`) on `MISTRAL_API_KEY`; usage bills the account's Vibe allowance, not its API allowance. `zai-glm-5-3-flash-vibe-free` needs a higher plan.
+6 J-Bot model values:
 
 - `vibe/deepseek-v4-1-flash-1017` **(default)**
 - `vibe/mistral-large-4-0`

@@ -852,6 +852,7 @@ function createVibeBackend(
   return {
     name: VIBE_PROVIDER_ID,
     observability: VIBE_TELEMETRY_CAPABILITY,
+    writesWorkspace: true,
     stop: processes.stop,
     abortSessionsByLabel: (label) => processes.abort(label),
     runReview: (model, prContext, guidelines, log, options) =>

@@ -109,13 +109,15 @@ export function parseVibeStream(stdout: string): string {
     }
     const { type, role, content } = entry as { type?: unknown; role?: unknown; content?: unknown };
     if (type !== 'message' || role !== 'assistant' || !Array.isArray(content)) continue;
-    const parts = content
+    // The final assistant message is the answer even without text: a tool-only last
+    // turn must surface as no final message, not as an earlier turn's prose.
+    text = content
       .filter(
         (part): part is { type: 'text'; text: string } =>
           part?.type === 'text' && typeof part.text === 'string',
       )
-      .map((part) => part.text);
-    if (parts.length) text = parts.join('');
+      .map((part) => part.text)
+      .join('');
   }
   return text.trim();
 }

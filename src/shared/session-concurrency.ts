@@ -17,6 +17,8 @@ export interface ReviewBackend {
   name: string;
   observability?: BackendTelemetryCapability;
   canReadWorkspace?: boolean;
+  /** Its tools can modify the checkout, so its workspace access is not read-only. */
+  writesWorkspace?: boolean;
   supportsGuidelineSweep?: boolean;
   runReview(
     model: string,

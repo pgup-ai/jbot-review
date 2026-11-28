@@ -82,6 +82,8 @@ describe('vibe backend', () => {
       }),
     ].join('\n');
     assert.equal(parseVibeStream(stdout), '{"findings":[]}');
+    const toolOnlyLast = JSON.stringify({ type: 'message', role: 'assistant', content: [] });
+    assert.equal(parseVibeStream(`${stdout}\n${toolOnlyLast}`), '');
   });
 
   it('reports uncached input separately from cache reads', () => {

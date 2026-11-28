@@ -149,7 +149,9 @@ export function effectiveReasoningEffort(
 }
 
 export function roleTelemetry(
-  backend: Pick<ReviewBackend, 'name' | 'observability' | 'canReadWorkspace'> | undefined,
+  backend:
+    | Pick<ReviewBackend, 'name' | 'observability' | 'canReadWorkspace' | 'writesWorkspace'>
+    | undefined,
   model: string,
   reasoningEffort?: string,
 ) {
@@ -166,7 +168,9 @@ export function roleTelemetry(
     workspaceAccess: !backend
       ? ('unavailable' as const)
       : canReadWorkspace
-        ? ('read-only' as const)
+        ? backend.writesWorkspace
+          ? ('read-write' as const)
+          : ('read-only' as const)
         : ('embedded-only' as const),
     reasoningEffort: backend ? reasoningEffort : undefined,
   };
