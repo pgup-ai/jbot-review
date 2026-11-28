@@ -536,6 +536,13 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
       default: { promptCache: false },
     },
   },
+  // Mistral Vibe CLI on the Mistral API key; runs bill the account's Vibe allowance.
+  // JBOT_REVIEW_MODEL: `vibe/<id>` from Vibe's catalog, e.g. `vibe/deepseek-v4-1-flash-1017`.
+  vibe: {
+    defaultModel: 'vibe/deepseek-v4-1-flash-1017',
+    keyEnv: 'MISTRAL_API_KEY',
+    keyInput: 'mistral-api-key',
+  },
   // Laguna S 2.1 works through Poolside's chat-completions endpoint when
   // named explicitly, despite being absent from its advertised model catalog.
   poolside: {
@@ -602,7 +609,8 @@ export function modelSupportsPromptCache(providerID: string, modelID: string): b
     providerID === 'cline-pass' ||
     providerID === 'grok' ||
     providerID === 'kilo' ||
-    providerID === 'dim'
+    providerID === 'dim' ||
+    providerID === 'vibe'
   )
     return false;
   if (PROVIDERS[providerID]?.promptCache === false) return false;

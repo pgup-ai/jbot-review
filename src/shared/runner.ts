@@ -106,6 +106,17 @@ import {
   type DimRuntime,
 } from './dim.ts';
 import {
+  VIBE_PROVIDER_ID,
+  VIBE_TELEMETRY_CAPABILITY,
+  firstVibeKey,
+  runVibeAddressedPriorCommentsCheck,
+  runVibeChangesSinceLastReview,
+  runVibeFindingVerification,
+  runVibeGuidelineComplianceCheck,
+  runVibeReview,
+  type VibeRuntime,
+} from './vibe.ts';
+import {
   createDshBackend,
   dshCandidate,
   resolveSdkEngine,
@@ -829,6 +840,53 @@ function createDimBackend(
         onTokenUsage,
         runtime,
       ),
+  };
+}
+
+function createVibeBackend(workspace: string, runtime: VibeRuntime): ReviewBackend {
+  return {
+    name: VIBE_PROVIDER_ID,
+    observability: VIBE_TELEMETRY_CAPABILITY,
+    runReview: (model, prContext, guidelines, log, options) =>
+      runVibeReview(workspace, model, prContext, guidelines, log, { ...options, runtime }),
+    runAddressedPriorCommentsCheck: (model, prContext, log, timeoutMs, onTokenUsage) =>
+      runVibeAddressedPriorCommentsCheck(workspace, model, prContext, log, {
+        timeoutMs,
+        onTokenUsage,
+        runtime,
+      }),
+    runGuidelineComplianceCheck: (model, prContext, guidelines, log, timeoutMs, onTokenUsage) =>
+      runVibeGuidelineComplianceCheck(workspace, model, prContext, guidelines, log, {
+        timeoutMs,
+        onTokenUsage,
+        runtime,
+      }),
+    runFindingVerification: (
+      model,
+      prContext,
+      findings,
+      log,
+      timeoutMs,
+      onTokenUsage,
+      _options,
+      _mode,
+      proof,
+    ) =>
+      runVibeFindingVerification(
+        workspace,
+        model,
+        prContext,
+        findings,
+        log,
+        { timeoutMs, onTokenUsage, runtime },
+        proof,
+      ),
+    runChangesSinceLastReview: (model, deltaContext, log, timeoutMs, onTokenUsage) =>
+      runVibeChangesSinceLastReview(workspace, model, deltaContext, log, {
+        timeoutMs,
+        onTokenUsage,
+        runtime,
+      }),
   };
 }
 
@@ -2207,6 +2265,7 @@ async function runReviewPipeline(params: {
   let kiloBackend: ReviewBackend | undefined;
   let qoderBackend: ReviewBackend | undefined;
   let dimBackend: ReviewBackend | undefined;
+  let vibeBackend: ReviewBackend | undefined;
   let devinHome: string | undefined;
   const cleanupDevinHome = (): void => {
     if (!devinHome) return;
@@ -2251,6 +2310,12 @@ async function runReviewPipeline(params: {
     rmSync(dimHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     dimHome = undefined;
   };
+  let vibeHome: string | undefined;
+  const cleanupVibeHome = (): void => {
+    if (!vibeHome) return;
+    rmSync(vibeHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    vibeHome = undefined;
+  };
   // Multiple CLI homes can be live at once (e.g. main=codex, aux=commandcode), so
   // clean every one at every downstream failure/exit point.
   const cleanupCliHomes = async (): Promise<void> => {
@@ -2265,6 +2330,7 @@ async function runReviewPipeline(params: {
       cleanupClineHome,
       cleanupGrokHome,
       cleanupDimHome,
+      cleanupVibeHome,
     ]) {
       try {
         cleanup();
@@ -2506,6 +2572,23 @@ async function runReviewPipeline(params: {
     dimBackend = createDimBackend(workspace, runtime, backendToolTelemetry);
   }
 
+  if (mainCliBackend === VIBE_PROVIDER_ID || auxCliBackend === VIBE_PROVIDER_ID) {
+    let runtime: VibeRuntime;
+    try {
+      const apiKey = firstVibeKey(backendSelection.vibeApiKey);
+      vibeHome = mkdtempSync(join(tmpdir(), 'jbot-vibe-home-'));
+      guardCliHomes();
+      runtime = { parent: vibeHome, apiKey };
+    } catch (error) {
+      await cleanupCliHomes();
+      throw error;
+    }
+    log(
+      'Vibe CLI sessions run with auto-approved bash/read_file in an untrusted checkout (repo AGENTS.md and .vibe config ignored); usage bills the Vibe allowance.',
+    );
+    vibeBackend = createVibeBackend(workspace, runtime);
+  }
+
   // Both SDK roles on one engine but different providers: the aux provider gets
   // its own entry in that engine's credential map, so it MUST have its own key.
   // Falling back to the main key would hand the main provider's secret to a
@@ -2662,6 +2745,7 @@ async function runReviewPipeline(params: {
     [KILO_PROVIDER_ID]: kiloBackend,
     [QODER_PROVIDER_ID]: qoderBackend,
     [DIM_PROVIDER_ID]: dimBackend,
+    [VIBE_PROVIDER_ID]: vibeBackend,
   };
   // The gateway serves these providers instead of a local CLI; their local
   // construction above is skipped for the same reason.

@@ -41,6 +41,7 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 | `cline-pass`            | CLI snapshot         |      15 | `cline-pass/default`                                            |
 | `kilo`                  | CLI snapshot         |     323 | `kilo/kilo-auto/free`                                           |
 | `dim`                   | CLI snapshot         |       4 | `dim/dimcode-api-oauth/deepseek-v4-flash`                       |
+| `vibe`                  | CLI snapshot         |       6 | `vibe/deepseek-v4-1-flash-1017`                                 |
 | `openai-compatible`     | Custom endpoint      | dynamic | required                                                        |
 
 ## Models.dev providers
@@ -2051,6 +2052,20 @@ The CLI does not expose a complete list.
 - `dim/dimcode-api-oauth/deepseek-v4-pro`
 - `dim/dimcode-api-oauth/glm-5.2`
 - `dim/dimcode-api-oauth/seed-2.0-mini`
+
+### `vibe`
+
+6 model IDs. Default: `vibe/deepseek-v4-1-flash-1017`.
+
+- Refresh/list: `GET https://api.mistral.ai/v1/model-catalog?surface=vibe-code` with the Mistral key (the catalog `vibe` itself loads).
+- Note: runs the Mistral Vibe CLI (`vibe -p`) on `MISTRAL_API_KEY`; usage bills the account's Vibe allowance, not its API allowance. `zai-glm-5-3-flash-vibe-free` needs a higher plan.
+
+- `vibe/deepseek-v4-1-flash-1017` **(default)**
+- `vibe/mistral-large-4-0`
+- `vibe/mistral-medium-latest`
+- `vibe/zai-glm-5-3`
+- `vibe/zai-glm-5-3-flash`
+- `vibe/zai-glm-5-3-flash-vibe-free`
 
 ## Custom providers
 
