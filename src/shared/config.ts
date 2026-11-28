@@ -403,6 +403,13 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     // Fireworks rejects opencode's promptCacheKey with a non-retryable 400 for every model.
     promptCache: false,
   },
+  // promptCache off: the endpoint is unverified for opencode's promptCacheKey.
+  mistral: {
+    defaultModel: 'mistral/mistral-large-4',
+    keyEnv: 'MISTRAL_API_KEY',
+    keyInput: 'mistral-api-key',
+    promptCache: false,
+  },
   // TokenRouter (openai-compatible router). Models.dev defines the provider —
   // baseURL and catalog — so it needs only the key.
   // promptCache off: the router is unverified for opencode's promptCacheKey.

@@ -26,6 +26,7 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 | `xai`                   | Models.dev           |      12 | `xai/grok-4.3`                                                  |
 | `xiaomi-token-plan-sgp` | Models.dev           |       9 | `xiaomi-token-plan-sgp/mimo-v2.5-pro`                           |
 | `fireworks-ai`          | Models.dev           |      34 | `fireworks-ai/accounts/fireworks/models/deepseek-v4-flash-0731` |
+| `mistral`               | Models.dev           |      26 | `mistral/mistral-large-4`                                       |
 | `tokenrouter`           | Models.dev           |       2 | `tokenrouter/z-ai/glm-5.3-free`                                 |
 | `poolside`              | Models.dev           |       3 | `poolside/laguna-s-2.1`                                         |
 | `opencode`              | CLI snapshot         |      80 | `opencode/deepseek-v4.1-flash`                                  |
@@ -773,6 +774,37 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `fireworks-ai/accounts/fireworks/routers/kimi-latest`
 - `fireworks-ai/accounts/fireworks/routers/minimax-latest`
 - `fireworks-ai/accounts/fireworks/routers/qwen-max-latest`
+
+### `mistral`
+
+26 model IDs. Default: `mistral/mistral-large-4`.
+
+- `mistral/codestral-2508`
+- `mistral/codestral-latest`
+- `mistral/deepseek-v4-1-flash-1017`
+- `mistral/glm-5-2`
+- `mistral/magistral-medium-latest`
+- `mistral/ministral-14b-2512`
+- `mistral/ministral-14b-latest`
+- `mistral/ministral-3b-2512`
+- `mistral/ministral-3b-latest`
+- `mistral/ministral-8b-2512`
+- `mistral/ministral-8b-latest`
+- `mistral/mistral-embed`
+- `mistral/mistral-large-2512`
+- `mistral/mistral-large-4` **(default)**
+- `mistral/mistral-large-latest`
+- `mistral/mistral-medium-2604`
+- `mistral/mistral-medium-latest`
+- `mistral/mistral-small-2603`
+- `mistral/mistral-small-latest`
+- `mistral/voxtral-mini-latest`
+- `mistral/voxtral-mini-tts-latest`
+- `mistral/voxtral-small-2507`
+- `mistral/voxtral-small-latest`
+- `mistral/zai-glm-5-2`
+- `mistral/zai-glm-5-3`
+- `mistral/zai-glm-5-3-flash`
 
 ### `tokenrouter`
 

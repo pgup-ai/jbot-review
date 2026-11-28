@@ -76,6 +76,7 @@ const PROVIDER_KEY_ENV: Record<string, string> = {
   xai: 'XAI_API_KEY',
   'xiaomi-token-plan-sgp': 'XIAOMI_API_KEY',
   'fireworks-ai': 'FIREWORKS_API_KEY',
+  mistral: 'MISTRAL_API_KEY',
 };
 
 /** Server-process env vars that activate the run's catalog providers. */
@@ -238,8 +239,15 @@ function mergeProvider(providers: Record<string, ProviderEntry>, entry: ModelEnt
     };
     return;
   }
-  if (Object.keys(settings).length === 0) return;
-  providers[entry.providerID] = { ...existing, settings: { ...existing?.settings, ...settings } };
+  if (entry.promptCache) {
+    const { compatibility: _, ...rest } = existing ?? {};
+    providers[entry.providerID] = { ...rest, settings: { ...existing?.settings, ...settings } };
+    return;
+  }
+  // Some adapters (Mistral) send promptCacheKey unless the capability is explicitly false;
+  // a sibling model that wants the key keeps it, as setCacheKey did before.
+  if (existing?.settings?.setCacheKey) return;
+  providers[entry.providerID] = { ...existing, compatibility: { supportsPromptCacheKey: false } };
 }
 
 export function buildConfig(input: OpencodeConfigInput): Record<string, any> {

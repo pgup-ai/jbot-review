@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { cliBackendForProvider } from '../src/shared/backend-selection.ts';
-import { PROVIDERS } from '../src/shared/config.ts';
+import { PROVIDERS, modelSupportsPromptCache } from '../src/shared/config.ts';
 import { isPoolsideProvider } from '../src/shared/poolside.ts';
 import {
   CLOSED_BOOK_AGENT,
@@ -44,7 +44,7 @@ describe('permissionRules', () => {
 });
 
 describe('buildConfig', () => {
-  it('defines the jbot agents and no providers for a catalog model without options', () => {
+  it('defines the jbot agents and turns off the cache key for a model with prompt cache off', () => {
     const config = buildConfig({
       models: [{ providerID: 'openai', modelID: 'gpt-5', apiKey: 'k', promptCache: false }],
       reviewerSystem: 'Review only.',
@@ -73,22 +73,27 @@ describe('buildConfig', () => {
       [config.agents[VERIFY_AGENT].system, config.agents[VERIFY_AGENT].steps],
       ['Review only.', 6],
     );
-    assert.equal(config.providers, undefined);
-    const cached = buildConfig({
-      models: [
-        {
-          providerID: 'openai',
-          modelID: 'gpt-5',
-          apiKey: 'k',
-          promptCache: true,
-          modelOptions: { reasoningEffort: 'medium' },
-          verificationModelOptions: { reasoningEffort: 'low' },
-        },
-      ],
-      reviewerSystem: 's',
+    // Mistral's adapter sends promptCacheKey unless the capability is explicitly false.
+    assert.deepEqual(config.providers, {
+      openai: { compatibility: { supportsPromptCacheKey: false } },
     });
-    // options never go through config: they travel per session
-    assert.deepEqual(cached.providers, { openai: { settings: { setCacheKey: true } } });
+    const on = {
+      providerID: 'openai',
+      modelID: 'gpt-5',
+      apiKey: 'k',
+      promptCache: true,
+      modelOptions: { reasoningEffort: 'medium' },
+      verificationModelOptions: { reasoningEffort: 'low' },
+    };
+    const off = { providerID: 'openai', modelID: 'gpt-5-mini', apiKey: 'k', promptCache: false };
+    // options never go through config: they travel per session; a sibling that wants the key keeps it
+    for (const models of [
+      [on, off],
+      [off, on],
+    ])
+      assert.deepEqual(buildConfig({ models, reviewerSystem: 's' }).providers, {
+        openai: { settings: { setCacheKey: true } },
+      });
   });
 });
 
@@ -157,6 +162,13 @@ describe('providerKeyVariables', () => {
         ]),
       /OPENCODE_API_KEY/,
     );
+  });
+
+  it('activates mistral from MISTRAL_API_KEY with prompt cache off (unverified endpoint)', () => {
+    assert.deepEqual(providerKeyVariables([{ providerID: 'mistral', apiKey: 'm' }]), {
+      MISTRAL_API_KEY: 'm',
+    });
+    assert.equal(modelSupportsPromptCache('mistral', 'mistral-large-4'), false);
   });
 });
 
