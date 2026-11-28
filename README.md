@@ -354,7 +354,8 @@ concurrency within the provider's limits.
 See the generated [model ID catalog](./MODEL_CATALOG.md) for every current
 Models.dev ID and the model IDs exposed by each supported CLI. Refresh it with
 `npm run models:update`; account-scoped CLI sections require those CLIs to be
-authenticated locally. The generator uses the npm versions pinned in the
+authenticated locally, and the `vibe` section reads its catalog with an exported
+`MISTRAL_API_KEY`. The generator uses the npm versions pinned in the
 Docker image; Cursor comes from its vendor-installed binary, while Devin has no
 enumerable catalog command and is documented as that explicit boundary.
 

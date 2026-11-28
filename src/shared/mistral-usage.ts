@@ -11,6 +11,9 @@ import {
 // model catalog the Vibe CLI loads, both readable with a standard key; any
 // failure or drift reads as "unavailable".
 const MISTRAL_API_URL = 'https://api.mistral.ai/v1';
+const VIBE_MODEL_CATALOG_PATH = 'model-catalog?surface=vibe-code';
+/** The catalog the Vibe CLI loads; models:update publishes it and the key pick gates on it. */
+export const VIBE_MODEL_CATALOG_URL = `${MISTRAL_API_URL}/${VIBE_MODEL_CATALOG_PATH}`;
 const MISTRAL_USAGE_TIMEOUT_MS = 4_000;
 
 /**
@@ -122,7 +125,7 @@ async function probeMistralKey(
   const [budget, subscription, catalog] = await Promise.all([
     fetchMistral(key, 'billing/budget'),
     fetchMistral(key, 'billing/subscription'),
-    pot === 'vibe' && modelID ? fetchMistral(key, 'model-catalog?surface=vibe-code') : undefined,
+    pot === 'vibe' && modelID ? fetchMistral(key, VIBE_MODEL_CATALOG_PATH) : undefined,
   ]);
   // The budget's own flag covers only Vibe; the subscription names each pot's.
   const payg = isNonArrayRecord(subscription)

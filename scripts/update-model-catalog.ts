@@ -12,7 +12,8 @@ import {
 } from '../src/shared/commandcode.ts';
 import { PROVIDERS } from '../src/shared/config.ts';
 import { parseDimModelList } from '../src/shared/dim.ts';
-import { firstVibeKey } from '../src/shared/vibe.ts';
+import { VIBE_MODEL_CATALOG_URL } from '../src/shared/mistral-usage.ts';
+import { splitKeyList } from '../src/shared/text.ts';
 import { startOpencode, type OpencodeRuntime } from '../src/shared/opencode-server.ts';
 import { parseCursorModelList, parseKiloModelList, parseModelName } from '@symma/protocol';
 
@@ -257,12 +258,12 @@ async function listOpencodeModels(): Promise<Record<'opencode' | 'opencode-go', 
   }
 }
 
-const VIBE_MODEL_CATALOG_URL = 'https://api.mistral.ai/v1/model-catalog?surface=vibe-code';
-
 // The catalog `vibe` itself loads; it is account-scoped, so it needs MISTRAL_API_KEY.
 async function loadVibeModels(): Promise<string[]> {
+  const [key] = splitKeyList(process.env.MISTRAL_API_KEY ?? '');
+  if (!key) throw new Error('Export MISTRAL_API_KEY to refresh the vibe section.');
   const response = await fetch(VIBE_MODEL_CATALOG_URL, {
-    headers: { Authorization: `Bearer ${firstVibeKey(process.env.MISTRAL_API_KEY ?? '')}` },
+    headers: { Authorization: `Bearer ${key}` },
     signal: AbortSignal.timeout(COMMAND_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`Vibe model catalog returned HTTP ${response.status}.`);
