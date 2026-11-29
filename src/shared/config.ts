@@ -150,7 +150,6 @@ export function mainReviewModelOptions(
   return reasoningEffort ? { ...modelOptions, reasoningEffort } : modelOptions;
 }
 
-/** The main options once the diff size is known; an explicit model-options input stands. */
 /**
  * A pin lets its compliance effort through by value, so every other session's
  * options (explicit main, a verifier derived below `high`) are re-pinned here.
@@ -168,6 +167,7 @@ export function pinnedModelOptions<T extends Record<string, unknown> | undefined
     : modelOptions;
 }
 
+/** The main options once the diff size is known; an explicit model-options input stands, re-pinned. */
 export function sizedModelOptions(
   providerID: string,
   modelID: string,
