@@ -749,7 +749,8 @@ export function supportedModelOptions(
   const effort = modelOptions.reasoningEffort;
   // A single-tier ladder pins the effort, `none` and an omitted one included.
   if (supported.length === 1)
-    return effort === supported[0] || effort === config.complianceReasoningEffort
+    return effort === supported[0] ||
+      (effort !== undefined && effort === config.complianceReasoningEffort)
       ? modelOptions
       : { ...modelOptions, reasoningEffort: supported[0] };
   if (typeof effort !== 'string' || supported.includes(effort)) return modelOptions;

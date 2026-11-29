@@ -83,6 +83,14 @@ describe('GLM 5.3 effort pin', () => {
         supportedModelOptions(provider, model, { reasoningEffort: 'medium' }, 'down'),
         { reasoningEffort: 'high' },
       );
+    // A pin without a compliance effort still fills an omitted one.
+    assert.deepEqual(
+      supportedModelOptions('opencode-go', 'deepseek-v4.1-flash', { temperature: 0 }),
+      {
+        temperature: 0,
+        reasoningEffort: 'low',
+      },
+    );
     // An explicit main `low` is re-pinned before any session sees it.
     assert.deepEqual(
       sizedModelOptions('vibe', 'zai-glm-5-3', 0, { reasoningEffort: 'low', temperature: 0 }, true),

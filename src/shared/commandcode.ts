@@ -218,7 +218,7 @@ export function commandCodeReasoningEffort(
   if (!entry?.tiers.length) return undefined;
   // A single-tier ladder pins the effort, `none` and an omitted one included.
   if (entry.tiers.length === 1)
-    return effort === entry.compliance ? entry.compliance : entry.tiers[0];
+    return effort !== undefined && effort === entry.compliance ? entry.compliance : entry.tiers[0];
   if (typeof effort !== 'string') return undefined;
   if (entry.tiers.includes(effort)) return effort;
   return explicit ? clampReasoningEffort(effort, entry.tiers) : entry.fallback;
