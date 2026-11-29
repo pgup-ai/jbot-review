@@ -122,11 +122,12 @@ describe('pickMistralApiKey', () => {
     );
   });
 
-  it('picks the key with the most API allowance left', () => {
+  it('picks the key with the largest share of its API allowance left, across currencies', () => {
     const picked = pickMistralApiKey(
       [
-        { key: 'key-aaaa', budget: budget(60), payg: true },
-        { key: 'key-bbbb', budget: budget(10, 'EUR'), payg: false },
+        // $27.96 left beats €25.50 as a bare number, but €25.50 is the whole allowance.
+        { key: 'key-aaaa', budget: { usedPercent: 6.8, limit: 30, currency: 'USD' }, payg: true },
+        { key: 'key-bbbb', budget: { usedPercent: 0, limit: 25.5, currency: 'EUR' }, payg: false },
         { key: 'key-cccc', payg: false },
       ],
       NOW,
@@ -134,7 +135,21 @@ describe('pickMistralApiKey', () => {
     assert.equal(picked.key, 'key-bbbb');
     assert.match(
       picked.reason,
-      /^picked 2\/3 \(…bbbb, API allowance 10% used \(27\.00 of 30 EUR left/,
+      /^picked 2\/3 \(…bbbb, API allowance 0% used \(25\.50 of 25\.5 EUR left/,
+    );
+    // Equal shares in one currency go to the larger balance, whatever the list order
+    // (at 2% used, left / limit would round the $10 share above the $300 one).
+    const usedTwo = (limit: number) => ({ usedPercent: 2, limit, currency: 'USD' });
+    assert.equal(
+      pickMistralApiKey(
+        [
+          { key: 'key-smal', budget: usedTwo(10), payg: false },
+          { key: 'key-bigg', budget: usedTwo(300), payg: false },
+        ],
+        NOW,
+        'vibe',
+      ).key,
+      'key-bigg',
     );
   });
 
