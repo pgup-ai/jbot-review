@@ -147,9 +147,10 @@ async function probeMistralKey(
  * whose plan can run the model. Shares, not amounts: keys bill in USD or EUR, and
  * a share compares across currencies without an exchange rate. A spent allowance
  * refuses requests unless pay-as-you-go bills on, so after the open keys come
- * pay-as-you-go keys, then keys whose budget or pay-as-you-go could not be read. Only when every key is known to refuse does
- * it throw a rejection rather than send one: no plan can run the model, or every
- * allowance is spent with pay-as-you-go off.
+ * pay-as-you-go keys, then keys whose budget or pay-as-you-go could not be read.
+ * Only when every key is known to refuse does it throw a rejection rather than
+ * send one: no plan can run the model, or every allowance is spent with
+ * pay-as-you-go off.
  */
 export function pickMistralApiKey(
   probes: readonly MistralKeyProbe[],
