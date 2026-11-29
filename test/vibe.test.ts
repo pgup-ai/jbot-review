@@ -48,6 +48,14 @@ describe('vibe backend', () => {
       '--model',
       'deepseek-v4-1-flash-1017',
     ]);
+    assert.equal(args[args.indexOf('--thinking') + 1], 'low');
+    const glm = buildVibeCliArgs({
+      model: 'vibe/zai-glm-5-3',
+      promptFile: '/t/prompt.md',
+      outputDir: '/t/out',
+      timeLimitSeconds: 600,
+    });
+    assert.equal(glm[glm.indexOf('--thinking') + 1], 'high');
     assert.ok(args.includes('--auto-approve'));
     const tools = args.flatMap((arg, i) => (args[i - 1] === '--enabled-tools' ? [arg] : []));
     assert.deepEqual(tools, ['bash', 'read_file']);

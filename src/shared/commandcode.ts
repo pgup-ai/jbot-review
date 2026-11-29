@@ -194,9 +194,10 @@ const COMMANDCODE_MODEL_EFFORTS: Record<string, { tiers: readonly string[]; fall
   'xiaomi/mimo-v2.6-flash': { tiers: [] },
   'xiaomi/mimo-v2.6-pro': { tiers: [] },
   'xiaomi/mimo-v2.6-pro-ultraspeed': { tiers: [] },
-  'z-ai/glm-5.3-flash': { tiers: ['low', 'high', 'max'], fallback: 'low' },
-  'z-ai/glm-5.3-flashx': { tiers: ['low', 'high', 'max'], fallback: 'low' },
-  'zai-org/glm-5.3': { tiers: ['low', 'high', 'max'], fallback: 'low' },
+  // GLM 5.3 is pinned to `high` in every role, as in config.ts.
+  'z-ai/glm-5.3-flash': { tiers: ['high'], fallback: 'high' },
+  'z-ai/glm-5.3-flashx': { tiers: ['high'], fallback: 'high' },
+  'zai-org/glm-5.3': { tiers: ['high'], fallback: 'high' },
 };
 
 /**

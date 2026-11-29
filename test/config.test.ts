@@ -96,6 +96,20 @@ describe('xiaomi-token-plan-sgp (native Models.dev provider)', () => {
       });
   });
 
+  it('pins GLM 5.3 to high on every route, a lowered verifier included', () => {
+    for (const [provider, model] of [
+      ['opencode-go', 'glm-5.3-flash'],
+      ['opencode', 'glm-5.3-free'],
+      ['zai-coding-plan', 'glm-5.3'],
+      ['tokenrouter', 'z-ai/glm-5.3-free'],
+      ['mistral', 'zai-glm-5-3'],
+      ['vibe', 'zai-glm-5-3-flash'],
+    ] as const)
+      assert.deepEqual(supportedModelOptions(provider, model, { reasoningEffort: 'low' }, 'down'), {
+        reasoningEffort: 'high',
+      });
+  });
+
   it('clamps a reasoning effort the model would reject to the nearest tier', () => {
     // The provider 400s non-retryably on unsupported efforts; ties resolve UP
     // so a ladder without `medium` cannot quietly reinstate a lower tier.

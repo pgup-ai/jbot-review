@@ -249,6 +249,10 @@ const GLM_PROMPT_CACHE_UNSUPPORTED_MODELS = {
   'glm-5': { promptCache: false },
 } satisfies Record<string, ModelConfig>;
 
+// GLM 5.3 runs at `high` in every role on every route: two paired runs on one PR found
+// 4–5 known issues at high vs 1–2 at low, and Mistral rejects `medium` for it.
+const GLM_5_3 = { reasoningEfforts: ['high'] } satisfies ModelConfig;
+
 /**
  * Models whose declared efforts are the only ones that work. The Zen stealth
  * models hard-400 on anything else ("[1210] This model always engages in
@@ -268,6 +272,8 @@ const EFFORT_RESTRICTED_MODELS = {
   'deepseek-v4-pro': { reasoningEfforts: ['low'] },
   // hy4 reasons the same at every effort but `none`, so the verifier rounds down to `low`.
   'hy4-flash': { reasoningEfforts: ['none', 'low', 'high'] },
+  'glm-5.3': GLM_5_3,
+  'glm-5.3-flash': GLM_5_3,
 } satisfies Record<string, ModelConfig>;
 
 // "only `"auto"` is supported for `tool_choice`" (opencode-go and Zen free, 2026-09-24; 1.2 on opencode-go, 2026-09-25).
@@ -363,7 +369,11 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     defaultModel: 'zai-coding-plan/glm-5.2',
     keyEnv: 'ZAI_API_KEY',
     keyInput: 'zai-api-key',
-    models: GLM_PROMPT_CACHE_UNSUPPORTED_MODELS,
+    models: {
+      ...GLM_PROMPT_CACHE_UNSUPPORTED_MODELS,
+      'glm-5.3': GLM_5_3,
+      'glm-5.3-flash': GLM_5_3,
+    },
   },
   // Models.dev split Kimi For Coding by sign-up domain — global is kimi.ai, cn
   // is kimi.com — and a key works only on the domain that issued it. Neither
@@ -409,6 +419,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     keyEnv: 'MISTRAL_API_KEY',
     keyInput: 'mistral-api-key',
     promptCache: false,
+    models: { 'zai-glm-5-3': GLM_5_3, 'zai-glm-5-3-flash': GLM_5_3 },
   },
   // TokenRouter (openai-compatible router). Models.dev defines the provider —
   // baseURL and catalog — so it needs only the key.
@@ -427,8 +438,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
       },
     },
     promptCache: false,
-    // glm-5.3 declares low/high/max only (Models.dev reasoning_options).
-    models: { 'z-ai/glm-5.3': { reasoningEfforts: ['low', 'high', 'max'] } },
+    models: { 'z-ai/glm-5.3': GLM_5_3 },
   },
   devin: {
     defaultModel: 'devin/default',
@@ -542,6 +552,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     defaultModel: 'vibe/deepseek-v4-1-flash-1017',
     keyEnv: 'MISTRAL_API_KEY',
     keyInput: 'mistral-api-key',
+    models: { 'zai-glm-5-3': GLM_5_3, 'zai-glm-5-3-flash': GLM_5_3 },
   },
   // Laguna S 2.1 works through Poolside's chat-completions endpoint when
   // named explicitly, despite being absent from its advertised model catalog.

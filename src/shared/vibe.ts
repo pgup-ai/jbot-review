@@ -20,6 +20,7 @@ import {
   type PromptTokenUsage,
   type TokenUsageRecorder,
 } from './opencode.ts';
+import { supportedModelOptions } from './config.ts';
 import { safeDirectoryGitConfig } from './git.ts';
 import { IncompleteReviewError } from './types.ts';
 import { splitKeyList } from './text.ts';
@@ -68,7 +69,12 @@ export function buildVibeCliArgs(input: {
     '--model',
     parseModelName(input.model).modelID,
     '--thinking',
-    'low',
+    // `low` unless the model pins an effort (GLM 5.3 rejects `medium`, runs at `high`).
+    String(
+      supportedModelOptions(VIBE_PROVIDER_ID, parseModelName(input.model).modelID, {
+        reasoningEffort: 'low',
+      })?.reasoningEffort ?? 'low',
+    ),
     // Vibe has no read-only mode and searches through bash: the smallest set that can explore.
     '--auto-approve',
     '--enabled-tools',

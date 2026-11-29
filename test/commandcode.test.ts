@@ -154,9 +154,10 @@ describe('CommandCode CLI provider helpers', () => {
         'high',
       );
     }
-    // The GLM 5.3 family declares no medium, so mains take the low fallback.
+    // The GLM 5.3 family is pinned to high, explicit requests included.
     for (const glm of ['z-ai/glm-5.3-flash', 'z-ai/glm-5.3-flashx', 'zai-org/glm-5.3']) {
-      assert.equal(effortOf(`commandcode/${glm}`, { reasoningEffort: 'medium' }), 'low');
+      assert.equal(effortOf(`commandcode/${glm}`, { reasoningEffort: 'medium' }), 'high');
+      assert.equal(effortOf(`commandcode/${glm}`, { reasoningEffort: 'low' }, true), 'high');
     }
     // Models that declare medium get it for mains and low for aux sessions.
     for (const model of [
