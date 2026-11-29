@@ -58,6 +58,20 @@ describe('vibeModelAccess', () => {
     assert.equal(vibeModelAccess(catalog, 'not-in-catalog'), false);
     assert.equal(vibeModelAccess(undefined, 'mistral-medium'), undefined);
   });
+
+  it('closes an open id that a gated SKU claims as an alias', () => {
+    const catalog = {
+      models: [
+        { id: 'zai-glm-5-3-flash', aliases: [], requires: null },
+        {
+          id: 'zai-glm-5-3-flash-vibe-free',
+          aliases: ['zai-glm-5-3-flash'],
+          requires: { kind: 'higher_plan' },
+        },
+      ],
+    };
+    assert.equal(vibeModelAccess(catalog, 'zai-glm-5-3-flash'), false);
+  });
 });
 
 describe('pickMistralApiKey', () => {

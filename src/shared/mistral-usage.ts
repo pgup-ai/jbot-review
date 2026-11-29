@@ -55,18 +55,20 @@ export function parseMistralBudget(
 }
 
 /**
- * Whether the key's plan may run `modelID` through Vibe: its catalog lists the
- * model with `requires: null` (a Free plan sees DS v4.1 Flash as `higher_plan`).
- * A model the catalog does not list cannot run; an unreadable catalog is unknown.
+ * Whether the key's plan may run `modelID` through Vibe: every catalog entry
+ * naming it, by id or alias, has `requires: null` (a Free plan sees DS v4.1 Flash
+ * as `higher_plan`). Vibe resolves an id a gated SKU lists as an alias to that
+ * SKU even when an open entry has the same id. A model the catalog does not list
+ * cannot run; an unreadable catalog is unknown.
  */
 export function vibeModelAccess(payload: unknown, modelID: string): boolean | undefined {
   if (!isNonArrayRecord(payload) || !Array.isArray(payload.models)) return undefined;
-  const entry = payload.models.find(
-    (model: unknown) =>
+  const entries = payload.models.filter(
+    (model: unknown): model is Record<string, unknown> =>
       isNonArrayRecord(model) &&
       (model.id === modelID || (Array.isArray(model.aliases) && model.aliases.includes(modelID))),
   );
-  return isNonArrayRecord(entry) && entry.requires == null;
+  return entries.length > 0 && entries.every((model) => model.requires == null);
 }
 
 function left(budget: MistralBudget): number {
