@@ -20,7 +20,7 @@ function findingLine(finding: Finding): string {
  * listed flat with their full bodies (they are uncommon and self-contained).
  */
 export const ORPHANED_FINDINGS_HEADING = '### Findings (outside the diff)';
-export const ADVISORY_FINDINGS_HEADING = '### Unverified concerns';
+export const ADVISORY_FINDINGS_HEADING = '<summary>Unverified concerns (';
 
 export function renderOrphanedSection(orphaned: Finding[]): string[] {
   if (orphaned.length === 0) return [];
@@ -41,7 +41,7 @@ export function renderUnverifiedSection(
   if (!findings.length) return [];
   const lines = [
     '<details>',
-    `<summary>Unverified concerns (${findings.length})</summary>`,
+    `${ADVISORY_FINDINGS_HEADING}${findings.length})</summary>`,
     '',
     'Unconfirmed hypotheses, not posted as inline findings. Excluded from severity counts.',
     '',
