@@ -459,7 +459,8 @@ export async function listPriorJbotThreads(
       // Before the disposition gates: outcomes cover skip/resolve-only threads too.
       // A bot's 👍 is not a human outcome — mirrors the [bot] exclusion in humanReplies.
       const isHuman = (comment: (typeof comments)[number]) =>
-        comment.author?.login !== viewerLogin && !comment.author?.login?.endsWith('[bot]');
+        !isViewerActor(comment.author?.login, viewerLogin) &&
+        !comment.author?.login?.endsWith('[bot]');
       const count = (content: string) =>
         topLevel.reactionGroups
           ?.find((group) => group.content === content)
@@ -1190,18 +1191,20 @@ export function isBotAddressedReply(
   body: string | undefined,
   viewerLogin: string,
 ): boolean {
-  // Match the bot's own identity like isJbotFinding/removeOwnPrReaction do: on
-  // GitHub Actions the viewer is `github-actions` but replies are authored as
-  // `github-actions[bot]`. The alias only matches the bot's Actions identity,
-  // never a human, so marker forgery by a PR author is still rejected.
+  // The Actions alias in isViewerActor never matches a human, so marker forgery
+  // by a PR author is still rejected.
   const isBot = isViewerActor(authorLogin, viewerLogin);
   return isBot && hasInternalMarker(body, ADDRESSED_MARKER);
 }
 
+// REST and GraphQL disagree on the Actions bot's login (`github-actions[bot]` vs
+// `github-actions`), on both the viewer and the author. No human can own either.
+const ACTIONS_LOGINS = new Set(['github-actions', 'github-actions[bot]']);
+
 function isViewerActor(authorLogin: string | undefined, viewerLogin: string): boolean {
   return (
     authorLogin === viewerLogin ||
-    (authorLogin === 'github-actions[bot]' && viewerLogin === 'github-actions')
+    (ACTIONS_LOGINS.has(authorLogin ?? '') && ACTIONS_LOGINS.has(viewerLogin))
   );
 }
 
@@ -1288,19 +1291,20 @@ export function selectResolvedJbotReviewsToFinalize(
 }
 
 /**
- * Prior clean reviews a newly posted review supersedes. Findings-bearing and
- * incomplete-coverage reviews stay visible.
+ * Prior clean reviews a newly posted review supersedes, including ones holding
+ * only unverified concerns that their baseline marked for recheck. Reviews with
+ * graded findings and incomplete-coverage reviews stay visible.
  */
 export function selectSupersededCleanJbotReviews(
   reviews: readonly JbotReviewGroup[],
+  rechecksUnverified: (body: string) => boolean,
 ): JbotReviewGroup[] {
   return reviews.filter(
     (review) =>
       !review.isMinimized &&
       review.threads.length === 0 &&
       parseExpectedThreadCount(review.body) === 0 &&
-      // Outside-the-diff findings live only in the body, behind a nonzero total.
-      (parseReviewFindingCount(review.body) ?? 0) === 0 &&
+      isUngradedOrRechecked(review.body, rechecksUnverified) &&
       Boolean(completedReviewHead(review.body) ?? completedReviewHead(review.body, 'incremental')),
   );
 }
@@ -1344,12 +1348,29 @@ export function compactJbotReviewBody(body: string, threadCount: number): string
   );
 }
 
-function parseReviewFindingCount(body: string): number | undefined {
+/** The summary table's counts: Total, P0, P1, P2, P3, nit, then Unverified when present. */
+function parseSummaryCounts(body: string): number[] | undefined {
   const lines = body.split('\n');
   const headerIndex = lines.findIndex((line) => /^\|\s*Total\s*\|\s*P0\s*\|/i.test(line));
-  if (headerIndex < 0) return undefined;
-  const count = lines[headerIndex + 2]?.match(/^\|\s*(\d+)\s*\|/)?.[1];
-  return count === undefined ? undefined : Number.parseInt(count, 10);
+  const row = headerIndex < 0 ? undefined : lines[headerIndex + 2];
+  if (!row || !/^\|\s*\d+\s*\|/.test(row)) return undefined;
+  return row
+    .split('|')
+    .slice(1, -1)
+    .map((cell) => Number.parseInt(cell.trim(), 10));
+}
+
+function parseReviewFindingCount(body: string): number | undefined {
+  return parseSummaryCounts(body)?.[0];
+}
+
+function isUngradedOrRechecked(body: string, rechecksUnverified: (body: string) => boolean) {
+  const counts = parseSummaryCounts(body);
+  if (!counts) return true;
+  // Outside-the-diff findings live only in the body, behind a nonzero severity count.
+  if (counts.slice(1, 6).some((count) => count > 0)) return false;
+  // A concern outside the PR records no recheck, so no later review revisits it.
+  return !counts[6] || rechecksUnverified(body);
 }
 
 /** Records how many threads this review expected, so finalization has a target that can be met. */

@@ -444,28 +444,42 @@ describe('superseded clean review selection', () => {
       threads: [],
       ...overrides,
     });
-    const selected = selectSupersededCleanJbotReviews([
-      review({ id: 1 }),
-      review({ id: 2, isMinimized: true }),
-      review({
-        id: 3,
-        body: `${REVIEW_BODY}\n<!-- jbot-review:threads:1 -->`,
-        threads: [{ id: 't3', isResolved: false }],
-      }),
-      // Outside-the-diff finding: no thread, but the body still carries it.
-      review({ id: 4, body: `${REVIEW_BODY}\n<!-- jbot-review:threads:0 -->` }),
-      // Legacy body without the thread-count marker.
-      review({ id: 5, body: '## J-Bot Code Review\n\n✅ _No new findings._' }),
-      review({
-        id: 6,
-        body: clean.replace(/completed-head:[0-9a-f]+/, 'incomplete'),
-      }),
-      review({ id: 7, body: clean.replace('completed-head', 'incremental-head') }),
-    ]);
+    const unverifiedOnly = clean.replace(
+      '✅ _No new findings._',
+      [
+        '| Total | P0 | P1 | P2 | P3 | nit | Unverified |',
+        '| ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+        '| 2 | 0 | 0 | 0 | 0 | 0 | 2 |',
+      ].join('\n'),
+    );
+    const selected = selectSupersededCleanJbotReviews(
+      [
+        review({ id: 1 }),
+        review({ id: 2, isMinimized: true }),
+        review({
+          id: 3,
+          body: `${REVIEW_BODY}\n<!-- jbot-review:threads:1 -->`,
+          threads: [{ id: 't3', isResolved: false }],
+        }),
+        // Outside-the-diff finding: no thread, but the body still carries it.
+        review({ id: 4, body: `${REVIEW_BODY}\n<!-- jbot-review:threads:0 -->` }),
+        // Legacy body without the thread-count marker.
+        review({ id: 5, body: '## J-Bot Code Review\n\n✅ _No new findings._' }),
+        review({
+          id: 6,
+          body: clean.replace(/completed-head:[0-9a-f]+/, 'incomplete'),
+        }),
+        review({ id: 7, body: clean.replace('completed-head', 'incremental-head') }),
+        review({ id: 8, body: `rechecked\n${unverifiedOnly}` }),
+        // Unverified concern outside the PR: no recheck baseline, so it stays.
+        review({ id: 9, body: unverifiedOnly }),
+      ],
+      (body) => body.includes('rechecked'),
+    );
 
     assert.deepEqual(
       selected.map((item) => item.id),
-      [1, 7],
+      [1, 7, 8],
     );
   });
 });
@@ -602,10 +616,9 @@ describe('resolved review finalization', () => {
     assert.match(query, /classifier: OUTDATED/);
   });
 
-  it('reads summary minimization while grouping direct and linked threads', async () => {
+  function summaryOctokit(viewer: string, graphqlAuthor: string, minimized: unknown[] = []) {
     const listReviews = {};
     const listReviewComments = {};
-    let minimizationVariables: unknown;
     const octokit = {
       rest: { pulls: { listReviews, listReviewComments } },
       paginate: async (endpoint: unknown) => {
@@ -655,11 +668,11 @@ describe('resolved review finalization', () => {
       },
       graphql: async (query: string, variables: unknown) => {
         if (query.includes('JbotReviewMinimization')) {
-          minimizationVariables = variables;
+          minimized.push(variables);
           return { nodes: [{ id: 'PRR_77', isMinimized: true }] };
         }
         return {
-          viewer: { login: 'github-actions' },
+          viewer: { login: viewer },
           repository: {
             pullRequest: {
               reviewThreads: {
@@ -678,13 +691,13 @@ describe('resolved review finalization', () => {
                           databaseId: 100,
                           body: 'finding\n\n<!-- jbot-review:finding -->',
                           url: 'https://github.com/acme/widget/pull/1#discussion_r100',
-                          author: { login: 'github-actions[bot]' },
+                          author: { login: graphqlAuthor },
                         },
                         {
                           databaseId: 101,
                           body: '✅ Addressed.\n\n<!-- jbot-review:addressed -->',
                           url: 'https://github.com/acme/widget/pull/1#discussion_r101',
-                          author: { login: 'github-actions[bot]' },
+                          author: { login: graphqlAuthor },
                         },
                       ],
                     },
@@ -701,13 +714,13 @@ describe('resolved review finalization', () => {
                           databaseId: 200,
                           body: 'file finding\n\n<!-- jbot-review:finding -->',
                           url: 'https://github.com/acme/widget/pull/1#discussion_r200',
-                          author: { login: 'github-actions[bot]' },
+                          author: { login: graphqlAuthor },
                         },
                         {
                           databaseId: 201,
                           body: '✅ Addressed.\n\n<!-- jbot-review:addressed -->',
                           url: 'https://github.com/acme/widget/pull/1#discussion_r201',
-                          author: { login: 'github-actions[bot]' },
+                          author: { login: graphqlAuthor },
                         },
                       ],
                     },
@@ -719,6 +732,12 @@ describe('resolved review finalization', () => {
         };
       },
     };
+    return octokit;
+  }
+
+  it('reads summary minimization while grouping direct and linked threads', async () => {
+    const minimized: unknown[] = [];
+    const octokit = summaryOctokit('github-actions', 'github-actions[bot]', minimized);
 
     const result = await listPriorJbotThreads(octokit as unknown as Octokit, 'acme', 'widget', 1);
 
@@ -737,7 +756,7 @@ describe('resolved review finalization', () => {
         { threadId: 'PRRT_file', addressed: true, resolved: true, humanReplies: 0 },
       ],
     );
-    assert.deepEqual(minimizationVariables, { ids: ['PRR_77'] });
+    assert.deepEqual(minimized, [{ ids: ['PRR_77'] }]);
     assert.deepEqual(result.reviewGroups, [
       {
         id: 77,
@@ -750,6 +769,23 @@ describe('resolved review finalization', () => {
         ],
       },
     ]);
+    assert.deepEqual(
+      selectResolvedJbotReviewsToFinalize(result.reviewGroups, []).map((review) => review.id),
+      [77],
+    );
+  });
+  it('recognizes Actions threads when the GraphQL viewer is github-actions[bot]', async () => {
+    const octokit = summaryOctokit('github-actions[bot]', 'github-actions');
+
+    const result = await listPriorJbotThreads(octokit as unknown as Octokit, 'acme', 'widget', 1);
+
+    assert.deepEqual(
+      result.outcomes.map(({ threadId, humanReplies }) => ({ threadId, humanReplies })),
+      [
+        { threadId: 'PRRT_resolved', humanReplies: 0 },
+        { threadId: 'PRRT_file', humanReplies: 0 },
+      ],
+    );
     assert.deepEqual(
       selectResolvedJbotReviewsToFinalize(result.reviewGroups, []).map((review) => review.id),
       [77],
