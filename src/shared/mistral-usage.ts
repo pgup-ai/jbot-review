@@ -143,13 +143,13 @@ async function probeMistralKey(
 }
 
 /**
- * The key with the most allowance left in `pot` wins, among keys whose plan can
- * run the model. A spent allowance refuses requests unless pay-as-you-go bills
- * on, so after the open keys come pay-as-you-go keys, then keys whose budget or
- * pay-as-you-go could not be read. Only when every key is known to refuse does
+ * The key with the largest share of its `pot` allowance left wins, among keys
+ * whose plan can run the model. Shares, not amounts: keys bill in USD or EUR, and
+ * a share compares across currencies without an exchange rate. A spent allowance
+ * refuses requests unless pay-as-you-go bills on, so after the open keys come
+ * pay-as-you-go keys, then keys whose budget or pay-as-you-go could not be read. Only when every key is known to refuse does
  * it throw a rejection rather than send one: no plan can run the model, or every
  * allowance is spent with pay-as-you-go off.
- * Amounts in different currencies compare as-is.
  */
 export function pickMistralApiKey(
   probes: readonly MistralKeyProbe[],
@@ -163,8 +163,8 @@ export function pickMistralApiKey(
     );
   const reachable = runnable.filter((probe): probe is ReadProbe => probe.budget !== undefined);
   const open = reachable.filter((probe) => left(probe.budget) > 0);
-  const best = (pool: ReadProbe[]) =>
-    pool.reduce((a, b) => (left(b.budget) > left(a.budget) ? b : a));
+  const share = ({ budget }: ReadProbe) => left(budget) / budget.limit;
+  const best = (pool: ReadProbe[]) => pool.reduce((a, b) => (share(b) > share(a) ? b : a));
   const picked = (probe: MistralKeyProbe, prefix: string) => ({
     key: probe.key,
     reason:
