@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseMistralBudget, pickMistralApiKey } from '../src/shared/mistral-usage.ts';
+import {
+  parseMistralBudget,
+  pickMistralApiKey,
+  vibeModelAccess,
+} from '../src/shared/mistral-usage.ts';
+import { classifyProviderRejection } from '../src/shared/model-fallback.ts';
 
 const NOW = Date.parse('2026-11-28T00:00:00Z');
 const budget = (usedPercent: number, currency = 'USD') => ({ usedPercent, limit: 30, currency });
@@ -32,10 +37,77 @@ describe('parseMistralBudget', () => {
       parseMistralBudget({ vibe_budget: { usage_percentage: 0, initial_budget: 300 } }),
       undefined,
     );
+    // The Vibe pot reads its own block.
+    assert.deepEqual(
+      parseMistralBudget({ vibe_budget: { usage_percentage: 10, initial_budget: 300 } }, 'vibe'),
+      { usedPercent: 10, limit: 300, currency: 'USD' },
+    );
+  });
+});
+
+describe('vibeModelAccess', () => {
+  it('opens a model only when the plan catalog lists it without a requirement', () => {
+    const catalog = {
+      models: [
+        { id: 'mistral-medium-latest', aliases: ['mistral-medium'], requires: null },
+        { id: 'deepseek-v4-1-flash-1017', requires: { kind: 'higher_plan' } },
+      ],
+    };
+    assert.equal(vibeModelAccess(catalog, 'mistral-medium'), true);
+    assert.equal(vibeModelAccess(catalog, 'deepseek-v4-1-flash-1017'), false);
+    assert.equal(vibeModelAccess(catalog, 'not-in-catalog'), false);
+    assert.equal(vibeModelAccess(undefined, 'mistral-medium'), undefined);
   });
 });
 
 describe('pickMistralApiKey', () => {
+  it('ranks Vibe keys by Vibe allowance among plans that can run the model', () => {
+    const big = { usedPercent: 0, limit: 300, currency: 'USD' };
+    const picked = pickMistralApiKey(
+      [
+        { key: 'key-free', budget: { ...big, limit: 10 }, payg: false, canRun: false },
+        { key: 'key-proo', budget: { ...big, usedPercent: 99 }, payg: false, canRun: true },
+      ],
+      NOW,
+      'vibe',
+    );
+    // The Free key has more left ($10 vs $3) but its plan cannot run the model.
+    assert.equal(picked.key, 'key-proo');
+    assert.match(picked.reason, /Vibe allowance 99% used/);
+    let error: unknown;
+    try {
+      pickMistralApiKey([{ key: 'key-free', budget: big, canRun: false }], NOW, 'vibe');
+    } catch (thrown) {
+      error = thrown;
+    }
+    // A pool moves past the model rather than failing the run.
+    assert.equal(classifyProviderRejection(error), 'plan');
+    const thrown = (pick: () => unknown) => {
+      try {
+        pick();
+      } catch (caught) {
+        return caught;
+      }
+    };
+    const spent = {
+      key: 'key-proo',
+      budget: { ...big, usedPercent: 100 },
+      payg: false,
+      canRun: true,
+    };
+    const locked = { key: 'key-free', budget: { ...big, limit: 10 }, payg: false, canRun: false };
+    // Spent among the plans that can run it: only this model is out, a locked key may serve another.
+    assert.equal(
+      classifyProviderRejection(thrown(() => pickMistralApiKey([locked, spent], NOW, 'vibe'))),
+      'plan',
+    );
+    // Every key could run it and all are spent: the account is out.
+    assert.equal(
+      classifyProviderRejection(thrown(() => pickMistralApiKey([spent], NOW, 'vibe'))),
+      'credits',
+    );
+  });
+
   it('picks the key with the most API allowance left', () => {
     const picked = pickMistralApiKey(
       [

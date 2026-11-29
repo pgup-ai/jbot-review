@@ -106,6 +106,18 @@ import {
   type DimRuntime,
 } from './dim.ts';
 import {
+  VIBE_PROVIDER_ID,
+  VIBE_TELEMETRY_CAPABILITY,
+  firstVibeKey,
+  removeVibeHome,
+  runVibeAddressedPriorCommentsCheck,
+  runVibeChangesSinceLastReview,
+  runVibeFindingVerification,
+  runVibeGuidelineComplianceCheck,
+  runVibeReview,
+  type VibeRuntime,
+} from './vibe.ts';
+import {
   createDshBackend,
   dshCandidate,
   resolveSdkEngine,
@@ -651,6 +663,8 @@ function createClineBackend(
     abortSessionsByLabel: (label) => processes.abort(label),
     observability: CLINE_TELEMETRY_CAPABILITY,
     canReadWorkspace: true,
+    // Plan mode, but Cline approves its shell and write tools too.
+    writesWorkspace: true,
     runReview: (model, prContext, guidelines, log, options) =>
       processes.run(options?.label ?? 'review', () =>
         runClineReview(model, prContext, guidelines, log, { ...options, runtime }),
@@ -828,6 +842,70 @@ function createDimBackend(
         timeoutMs,
         onTokenUsage,
         runtime,
+      ),
+  };
+}
+
+function createVibeBackend(
+  workspace: string,
+  runtime: VibeRuntime,
+): ReviewBackend & { stop(): Promise<void> } {
+  const processes = createCliProcessScope();
+  return {
+    name: VIBE_PROVIDER_ID,
+    observability: VIBE_TELEMETRY_CAPABILITY,
+    writesWorkspace: true,
+    stop: processes.stop,
+    abortSessionsByLabel: (label) => processes.abort(label),
+    runReview: (model, prContext, guidelines, log, options) =>
+      processes.run(options?.label ?? 'review', () =>
+        runVibeReview(workspace, model, prContext, guidelines, log, { ...options, runtime }),
+      ),
+    runAddressedPriorCommentsCheck: (model, prContext, log, timeoutMs, onTokenUsage) =>
+      processes.run('addressed-prior-comments', () =>
+        runVibeAddressedPriorCommentsCheck(workspace, model, prContext, log, {
+          timeoutMs,
+          onTokenUsage,
+          runtime,
+        }),
+      ),
+    runGuidelineComplianceCheck: (model, prContext, guidelines, log, timeoutMs, onTokenUsage) =>
+      processes.run('guideline-compliance', () =>
+        runVibeGuidelineComplianceCheck(workspace, model, prContext, guidelines, log, {
+          timeoutMs,
+          onTokenUsage,
+          runtime,
+        }),
+      ),
+    runFindingVerification: (
+      model,
+      prContext,
+      findings,
+      log,
+      timeoutMs,
+      onTokenUsage,
+      _options,
+      _mode,
+      proof,
+    ) =>
+      processes.run('finding-verification', () =>
+        runVibeFindingVerification(
+          workspace,
+          model,
+          prContext,
+          findings,
+          log,
+          { timeoutMs, onTokenUsage, runtime },
+          proof,
+        ),
+      ),
+    runChangesSinceLastReview: (model, deltaContext, log, timeoutMs, onTokenUsage) =>
+      processes.run('changes-since-last-review', () =>
+        runVibeChangesSinceLastReview(workspace, model, deltaContext, log, {
+          timeoutMs,
+          onTokenUsage,
+          runtime,
+        }),
       ),
   };
 }
@@ -1600,18 +1678,32 @@ async function runReviewPipeline(params: {
     (error: unknown): never => {
       const rejection = classifyProviderRejection(error);
       if (!rejection) throw error;
-      const rejected = [...new Set([model, auxModel])].filter(
+      const drawn = [...new Set([model, auxModel])].filter(
         (role) => parseModelName(role).providerID === rejectedProviderID,
       );
+      // Credits are the account's, so they take the provider's every drawn model;
+      // a plan, region or privacy refusal names only the model that was probed.
+      const rejected = rejection === 'credits' ? drawn : drawn.slice(0, 1);
       throw new ModelRejectedError(
         (error as Error).message,
         rejected.map((role) => ({ model: role, rejection })),
       );
     };
+  // Only the main role's pick can throw (an auxiliary one fails open), so a
+  // rejection here names the main provider.
   const { apiKey, auxApiKey } = await resolveApiKeyLists(
-    { providerID, apiKey: rawApiKey, auxProviderID, auxApiKey: options.auxApiKey ?? '' },
+    {
+      providerID,
+      apiKey: rawApiKey,
+      auxProviderID,
+      // A shared provider's workflow passes no aux list; the aux role still
+      // needs its own pick when its model differs (Vibe plans gate models).
+      auxApiKey: options.auxApiKey || (auxProviderID === providerID ? rawApiKey : ''),
+      modelID,
+      auxModelID,
+    },
     log,
-  ).catch(rejectProvider('mistral'));
+  ).catch(rejectProvider(providerID));
   const backendSelection = selectReviewBackends({
     providerID,
     modelID,
@@ -2207,6 +2299,7 @@ async function runReviewPipeline(params: {
   let kiloBackend: ReviewBackend | undefined;
   let qoderBackend: ReviewBackend | undefined;
   let dimBackend: ReviewBackend | undefined;
+  let vibeBackend: ReturnType<typeof createVibeBackend> | undefined;
   let devinHome: string | undefined;
   const cleanupDevinHome = (): void => {
     if (!devinHome) return;
@@ -2251,10 +2344,21 @@ async function runReviewPipeline(params: {
     rmSync(dimHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     dimHome = undefined;
   };
+  let vibeHome: string | undefined;
+  const cleanupVibeHome = (): void => {
+    if (!vibeHome) return;
+    removeVibeHome(vibeHome);
+    vibeHome = undefined;
+  };
   // Multiple CLI homes can be live at once (e.g. main=codex, aux=commandcode), so
   // clean every one at every downstream failure/exit point.
   const cleanupCliHomes = async (): Promise<void> => {
-    await Promise.all([commandCodeBackend?.stop(), devinBackend?.stop(), clineBackend?.stop()]);
+    await Promise.all([
+      commandCodeBackend?.stop(),
+      devinBackend?.stop(),
+      clineBackend?.stop(),
+      vibeBackend?.stop(),
+    ]);
     // Independently: force only suppresses a missing path, so one failed
     // removal would otherwise leave the remaining credential homes on disk.
     for (const cleanup of [
@@ -2265,6 +2369,7 @@ async function runReviewPipeline(params: {
       cleanupClineHome,
       cleanupGrokHome,
       cleanupDimHome,
+      cleanupVibeHome,
     ]) {
       try {
         cleanup();
@@ -2506,6 +2611,27 @@ async function runReviewPipeline(params: {
     dimBackend = createDimBackend(workspace, runtime, backendToolTelemetry);
   }
 
+  if (mainCliBackend === VIBE_PROVIDER_ID || auxCliBackend === VIBE_PROVIDER_ID) {
+    let runtime: VibeRuntime;
+    try {
+      // Each Vibe role runs on its own model's pick; a fallback model takes the main key.
+      const keys = new Map<string, string>();
+      if (auxCliBackend === VIBE_PROVIDER_ID) keys.set(auxModel, firstVibeKey(auxApiKey));
+      if (mainCliBackend === VIBE_PROVIDER_ID) keys.set(model, firstVibeKey(apiKey));
+      const fallbackKey = keys.get(model) ?? [...keys.values()][0];
+      vibeHome = mkdtempSync(join(tmpdir(), 'jbot-vibe-home-'));
+      guardCliHomes();
+      runtime = { parent: vibeHome, apiKeyFor: (role) => keys.get(role) ?? fallbackKey };
+    } catch (error) {
+      await cleanupCliHomes();
+      throw error;
+    }
+    log(
+      'Vibe CLI sessions run with auto-approved bash/read_file in an untrusted checkout (repo AGENTS.md and .vibe config ignored); usage bills the Vibe allowance.',
+    );
+    vibeBackend = createVibeBackend(workspace, runtime);
+  }
+
   // Both SDK roles on one engine but different providers: the aux provider gets
   // its own entry in that engine's credential map, so it MUST have its own key.
   // Falling back to the main key would hand the main provider's secret to a
@@ -2662,6 +2788,7 @@ async function runReviewPipeline(params: {
     [KILO_PROVIDER_ID]: kiloBackend,
     [QODER_PROVIDER_ID]: qoderBackend,
     [DIM_PROVIDER_ID]: dimBackend,
+    [VIBE_PROVIDER_ID]: vibeBackend,
   };
   // The gateway serves these providers instead of a local CLI; their local
   // construction above is skipped for the same reason.

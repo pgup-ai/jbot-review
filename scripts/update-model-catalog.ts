@@ -12,6 +12,8 @@ import {
 } from '../src/shared/commandcode.ts';
 import { PROVIDERS } from '../src/shared/config.ts';
 import { parseDimModelList } from '../src/shared/dim.ts';
+import { VIBE_MODEL_CATALOG_URL } from '../src/shared/mistral-usage.ts';
+import { splitKeyList } from '../src/shared/text.ts';
 import { startOpencode, type OpencodeRuntime } from '../src/shared/opencode-server.ts';
 import { parseCursorModelList, parseKiloModelList, parseModelName } from '@symma/protocol';
 
@@ -256,6 +258,19 @@ async function listOpencodeModels(): Promise<Record<'opencode' | 'opencode-go', 
   }
 }
 
+// The catalog `vibe` itself loads; it is account-scoped, so it needs MISTRAL_API_KEY.
+async function loadVibeModels(): Promise<string[]> {
+  const [key] = splitKeyList(process.env.MISTRAL_API_KEY ?? '');
+  if (!key) throw new Error('Export MISTRAL_API_KEY to refresh the vibe section.');
+  const response = await fetch(VIBE_MODEL_CATALOG_URL, {
+    headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(COMMAND_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`Vibe model catalog returned HTTP ${response.status}.`);
+  const { models } = (await response.json()) as { models?: Array<{ id?: unknown }> };
+  return (models ?? []).flatMap((model) => (typeof model.id === 'string' ? [model.id] : []));
+}
+
 async function loadRuntimeCatalogs(): Promise<Record<string, RuntimeCatalog>> {
   const commandCodeModels = parseCommandCodeModelList(
     npmCliOutput('command-code', 'command-code', COMMANDCODE_MODEL_LIST_ARGS),
@@ -276,6 +291,7 @@ async function loadRuntimeCatalogs(): Promise<Record<string, RuntimeCatalog>> {
       DIMCODE_DISABLE_AUTOUPDATE: '1',
     }),
   );
+  const vibeModels = await loadVibeModels();
   const { opencode: opencodeModels, 'opencode-go': opencodeGoModels } = await listOpencodeModels();
   const { models: clineModels, llmsVersion } = await loadClineModels();
   const { clinePass: clinePassModels, free: clineFreeModels } = await loadClineRecommendedModels();
@@ -306,6 +322,7 @@ async function loadRuntimeCatalogs(): Promise<Record<string, RuntimeCatalog>> {
     grok: grokModels,
     kilo: kiloModels,
     dim: dimModels,
+    vibe: vibeModels,
   })) {
     if (models.length === 0) throw new Error(`${providerID} returned no model IDs.`);
   }
@@ -404,6 +421,15 @@ async function loadRuntimeCatalogs(): Promise<Record<string, RuntimeCatalog>> {
         dimModels.map((model) => `dim/${model}`),
       ),
     },
+    vibe: {
+      discovery: `\`GET ${VIBE_MODEL_CATALOG_URL}\` (export \`MISTRAL_API_KEY\`)`,
+      source: 'Mistral Vibe model catalog, the list `vibe` itself loads',
+      note: "Runs the Mistral Vibe CLI (`vibe -p`) on `MISTRAL_API_KEY`; usage bills the account's Vibe allowance, not its API allowance.",
+      models: withDefault(
+        'vibe',
+        vibeModels.map((model) => `vibe/${model}`),
+      ),
+    },
     kilo: {
       discovery: '`kilo models --pure`',
       source: `${npmSource('@kilocode/cli')} live catalog`,
@@ -490,7 +516,7 @@ async function main(): Promise<void> {
     '',
     "The Models.dev sections contain every advertised model ID for J-Bot's public providers plus any explicitly configured unlisted IDs. Choose a text-capable model appropriate for code review. CLI sections are exact snapshots from the source named in each section: public/package catalogs where available and the authenticated account otherwise.",
     '',
-    'Refreshing CLI sections requires the Docker-pinned npm packages plus valid local authentication for account-scoped CLIs. The script reads credentials through each CLI and never writes them to the catalog.',
+    'Refreshing CLI sections requires the Docker-pinned npm packages plus valid local authentication for account-scoped CLIs; the vibe section instead reads the Mistral API from an exported MISTRAL_API_KEY. The script reads credentials through each CLI or that variable and never writes them to the catalog.',
     '',
     '## Provider index',
     '',

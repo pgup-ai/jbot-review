@@ -18,6 +18,7 @@ import { KILO_PROVIDER_ID, isKiloProvider } from '@symma/protocol';
 import { dshServesModel, type DshCatalog } from './dsh.ts';
 import { isPoolsideProvider } from './poolside.ts';
 import { QODER_PROVIDER_ID, isQoderProvider } from './qoder.ts';
+import { VIBE_PROVIDER_ID, isVibeProvider } from './vibe.ts';
 
 export type CliBackendID =
   | typeof DEVIN_PROVIDER_ID
@@ -28,7 +29,8 @@ export type CliBackendID =
   | typeof GROK_PROVIDER_ID
   | typeof KILO_PROVIDER_ID
   | typeof QODER_PROVIDER_ID
-  | typeof DIM_PROVIDER_ID;
+  | typeof DIM_PROVIDER_ID
+  | typeof VIBE_PROVIDER_ID;
 
 export interface ReviewBackendSelectionInput {
   providerID: string;
@@ -158,6 +160,7 @@ export function cliBackendForProvider(providerID: string): CliBackendID | undefi
   if (isKiloProvider(providerID)) return KILO_PROVIDER_ID;
   if (isQoderProvider(providerID)) return QODER_PROVIDER_ID;
   if (isDimProvider(providerID)) return DIM_PROVIDER_ID;
+  if (isVibeProvider(providerID)) return VIBE_PROVIDER_ID;
   return undefined;
 }
 

@@ -13,6 +13,16 @@ const GIT_DIFF_MAX_BUFFER = 64 * 1024 * 1024;
 export type GitConfigCommand = (args: string[]) => Promise<string>;
 
 /**
+ * A `~/.gitconfig` marking `workspace` safe, for a CLI run under a temp HOME: the
+ * Action's own safe.directory entry lives under the process HOME, so git there
+ * refuses a checkout owned by another uid. Double-quoted: `#`, `;` and whitespace
+ * are literal only inside quotes.
+ */
+export function safeDirectoryGitConfig(workspace: string): string {
+  return `[safe]\n\tdirectory = "${workspace.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n')}"\n`;
+}
+
+/**
  * Marks `workspace` a safe git directory so git commands (including the ones
  * opencode runs itself inside bash) don't refuse with "dubious ownership" when
  * the checkout is owned by a different uid than the runner — the case in the

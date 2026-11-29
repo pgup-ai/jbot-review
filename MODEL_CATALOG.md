@@ -8,7 +8,7 @@ J-Bot model values use `provider/model-id`. You may pass either the full value s
 
 The Models.dev sections contain every advertised model ID for J-Bot's public providers plus any explicitly configured unlisted IDs. Choose a text-capable model appropriate for code review. CLI sections are exact snapshots from the source named in each section: public/package catalogs where available and the authenticated account otherwise.
 
-Refreshing CLI sections requires the Docker-pinned npm packages plus valid local authentication for account-scoped CLIs. The script reads credentials through each CLI and never writes them to the catalog.
+Refreshing CLI sections requires the Docker-pinned npm packages plus valid local authentication for account-scoped CLIs; the vibe section instead reads the Mistral API from an exported MISTRAL_API_KEY. The script reads credentials through each CLI or that variable and never writes them to the catalog.
 
 ## Provider index
 
@@ -41,6 +41,7 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 | `cline-pass`            | CLI snapshot         |      15 | `cline-pass/default`                                            |
 | `kilo`                  | CLI snapshot         |     323 | `kilo/kilo-auto/free`                                           |
 | `dim`                   | CLI snapshot         |       4 | `dim/dimcode-api-oauth/deepseek-v4-flash`                       |
+| `vibe`                  | CLI snapshot         |       6 | `vibe/deepseek-v4-1-flash-1017`                                 |
 | `openai-compatible`     | Custom endpoint      | dynamic | required                                                        |
 
 ## Models.dev providers
@@ -2051,6 +2052,21 @@ The CLI does not expose a complete list.
 - `dim/dimcode-api-oauth/deepseek-v4-pro`
 - `dim/dimcode-api-oauth/glm-5.2`
 - `dim/dimcode-api-oauth/seed-2.0-mini`
+
+### `vibe`
+
+- Source: Mistral Vibe model catalog, the list `vibe` itself loads.
+- Refresh/list: `GET https://api.mistral.ai/v1/model-catalog?surface=vibe-code` (export `MISTRAL_API_KEY`).
+- Note: Runs the Mistral Vibe CLI (`vibe -p`) on `MISTRAL_API_KEY`; usage bills the account's Vibe allowance, not its API allowance.
+
+6 J-Bot model values:
+
+- `vibe/deepseek-v4-1-flash-1017` **(default)**
+- `vibe/mistral-large-4-0`
+- `vibe/mistral-medium-latest`
+- `vibe/zai-glm-5-3`
+- `vibe/zai-glm-5-3-flash`
+- `vibe/zai-glm-5-3-flash-vibe-free`
 
 ## Custom providers
 

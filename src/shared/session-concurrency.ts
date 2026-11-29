@@ -17,6 +17,8 @@ export interface ReviewBackend {
   name: string;
   observability?: BackendTelemetryCapability;
   canReadWorkspace?: boolean;
+  /** Its tools can modify the checkout, so its workspace access is not read-only. */
+  writesWorkspace?: boolean;
   supportsGuidelineSweep?: boolean;
   runReview(
     model: string,
@@ -251,6 +253,7 @@ export function limitReviewBackendSessions(
     name: backend.name,
     observability: backend.observability,
     canReadWorkspace: backend.canReadWorkspace,
+    writesWorkspace: backend.writesWorkspace,
     supportsGuidelineSweep: backend.supportsGuidelineSweep,
     abortSessionsByLabel: (label, log) => {
       let queued = 0;

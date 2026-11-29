@@ -6,7 +6,7 @@ import type { ReviewBackend } from './session-concurrency.ts';
  * A permanent rejection re-buys the same refusal on every retry, so the session
  * moves to another pool model. Rate limits, outages and timeouts keep their retries.
  */
-export type ProviderRejection = 'privacy-setting' | 'credits' | 'region';
+export type ProviderRejection = 'privacy-setting' | 'credits' | 'region' | 'plan';
 
 export interface ModelRejection {
   model: string;
@@ -24,6 +24,8 @@ export function classifyProviderRejection(error: unknown): ProviderRejection | u
   if (/insufficient credits|credits exhausted|credit balance is too low/i.test(message))
     return 'credits';
   if (/not available in your region|geographic use policy/i.test(message)) return 'region';
+  // Per model: Vibe's own refusal, or jbot's key pick when no key that can run it has allowance left.
+  if (/requires a plan upgrade/i.test(message)) return 'plan';
   return undefined;
 }
 

@@ -172,6 +172,7 @@ describe('limitReviewBackendSessions', () => {
     const backend = {
       ...makeBackend(),
       canReadWorkspace: true,
+      writesWorkspace: true,
       abortSessionsByLabel: (label: string) => {
         aborted.push(label);
         return 1;
@@ -186,6 +187,7 @@ describe('limitReviewBackendSessions', () => {
     });
 
     assert.equal(limited.canReadWorkspace, true);
+    assert.equal(limited.writesWorkspace, true);
     limited.abortSessionsByLabel?.('review-frontend', () => {});
     assert.equal(
       limited.finalizeSessionsByLabel?.('review-frontend', () => {}, 60_000),

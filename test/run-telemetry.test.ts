@@ -224,6 +224,10 @@ test('effective effort follows the backend contract rather than claiming every r
     'read-only',
   );
   assert.equal(
+    roleTelemetry({ name: 'vibe', writesWorkspace: true }, 'vibe/a').workspaceAccess,
+    'read-write',
+  );
+  assert.equal(
     roleTelemetry({ name: 'opencode', observability: 'enforceable' }, 'opencode/a').workspaceAccess,
     'read-only',
   );

@@ -42,6 +42,7 @@ import { withCredentialEnvWithheld } from '../shared/opencode.ts';
 import { resolveOpencodeBin } from '../shared/opencode-server.ts';
 import { GROK_CLI_BIN, GROK_PROVIDER_ID } from '../shared/grok.ts';
 import { DIM_CLI_BIN, DIM_PROVIDER_ID } from '../shared/dim.ts';
+import { VIBE_CLI_BIN, VIBE_PROVIDER_ID } from '../shared/vibe.ts';
 import { KILO_CLI_BIN, KILO_PROVIDER_ID, parseModelName } from '@symma/protocol';
 import {
   pickReviewModels,
@@ -350,6 +351,7 @@ const CLI_BINS: Record<CliBackendID, string | null> = {
   // The Agent SDK resolves its bundled, overridden, or global runtime itself.
   [QODER_PROVIDER_ID]: null,
   [DIM_PROVIDER_ID]: DIM_CLI_BIN,
+  [VIBE_PROVIDER_ID]: VIBE_CLI_BIN,
 };
 
 // Install hints mirror the Dockerfile's installer lines — the source of truth
@@ -362,6 +364,7 @@ const INSTALL_HINTS: Record<string, string> = {
   [GROK_CLI_BIN]: 'npm i -g @xai-official/grok',
   [KILO_CLI_BIN]: 'npm i -g @kilocode/cli',
   [DIM_CLI_BIN]: 'npm i -g dimcode',
+  [VIBE_CLI_BIN]: 'uv tool install --python 3.14 mistral-vibe==3.1.5',
   [CURSOR_CLI_BIN]: 'curl -fsSL https://cursor.com/install | sh',
   [DEVIN_CLI_BIN]: 'curl -fsSL https://static.devin.ai/cli/3000.14.30821/setup.sh | bash',
 };

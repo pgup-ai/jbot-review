@@ -98,6 +98,15 @@ RUN npm install -g dimcode@0.3.15 \
   && npm cache clean --force \
   && DIMCODE_DISABLE_AUTOUPDATE=1 dim version
 
+# Mistral Vibe CLI (vibe provider). uv provisions the Python 3.14 Vibe's README
+# pins; tool and interpreter live under /opt so the binary works for the
+# per-session HOME jbot sets.
+COPY --from=ghcr.io/astral-sh/uv:0.12.1@sha256:cf4eedcaa81655197f625739489effcbe71b61ceb1506f332c3facae5deceded /uv /usr/local/bin/uv
+RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_INSTALL_DIR=/opt/uv/python \
+    uv tool install --python 3.14 mistral-vibe==3.1.5 \
+  && rm -rf /root/.cache/uv \
+  && vibe --version
+
 # Cursor CLI (optional cursor provider); installer saved to disk, not piped to bash
 # (auditable). Dedup: cursor bundles its own Node — when majors match, symlink it to
 # the system node; fail the build if a future cursor bundles a different major.

@@ -1,0 +1,213 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import {
+  buildVibeCliArgs,
+  firstVibeKey,
+  parseVibeStream,
+  vibeExitError,
+  VibeTimeLimitError,
+  removeVibeHome,
+  runVibeGuidelineComplianceCheck,
+  runVibeReview,
+  vibeEnv,
+  vibeExportUsage,
+  vibeGenerationMs,
+} from '../src/shared/vibe.ts';
+import { selectReviewBackends } from '../src/shared/backend-selection.ts';
+import { modelSupportsPromptCache } from '../src/shared/config.ts';
+import { classifyMainShardFailure } from '../src/shared/retry-policy.ts';
+import { IncompleteReviewError } from '../src/shared/types.ts';
+
+describe('vibe backend', () => {
+  it('routes vibe models to the Vibe CLI with the Mistral key and no prompt cache', () => {
+    const selection = selectReviewBackends({
+      providerID: 'vibe',
+      modelID: 'deepseek-v4-1-flash-1017',
+      apiKey: 'mistral-key',
+      auxProviderID: 'vibe',
+      auxModelID: 'deepseek-v4-1-flash-1017',
+      auxApiKey: '',
+    });
+    assert.equal(selection.mainCliBackend, 'vibe');
+    assert.equal(selection.needsOpencode, false);
+    assert.equal(modelSupportsPromptCache('vibe', 'deepseek-v4-1-flash-1017'), false);
+  });
+
+  it('runs the catalog model headless with auto-approved bash/read_file only', () => {
+    const args = buildVibeCliArgs({
+      model: 'vibe/deepseek-v4-1-flash-1017',
+      promptFile: '/t/prompt.md',
+      outputDir: '/t/out',
+      timeLimitSeconds: 600,
+    });
+    assert.deepEqual(args.slice(args.indexOf('--model'), args.indexOf('--model') + 2), [
+      '--model',
+      'deepseek-v4-1-flash-1017',
+    ]);
+    assert.ok(args.includes('--auto-approve'));
+    const tools = args.flatMap((arg, i) => (args[i - 1] === '--enabled-tools' ? [arg] : []));
+    assert.deepEqual(tools, ['bash', 'read_file']);
+  });
+
+  it('isolates VIBE_HOME so the checkout stays untrusted and no host env leaks', () => {
+    const ambient = process.env.OPENAI_API_KEY;
+    process.env.OPENAI_API_KEY = 'leak';
+    let env: NodeJS.ProcessEnv;
+    try {
+      env = vibeEnv('/tmp/h', 'mistral-key');
+    } finally {
+      if (ambient === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = ambient;
+    }
+    assert.equal(env.VIBE_HOME, '/tmp/h/.vibe');
+    assert.equal(env.MISTRAL_API_KEY, 'mistral-key');
+    assert.equal(env.OPENAI_API_KEY, undefined);
+  });
+
+  it('takes the last assistant message from the streaming NDJSON', () => {
+    const stdout = [
+      JSON.stringify({ type: 'message', role: 'user', content: [{ type: 'text', text: 'q' }] }),
+      JSON.stringify({
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'text', text: 'draft' }],
+      }),
+      JSON.stringify({ type: 'effect', title: 'bash' }),
+      'not json',
+      JSON.stringify({
+        type: 'message',
+        role: 'assistant',
+        content: [
+          { type: 'text', text: '{"findings":' },
+          { type: 'text', text: '[]}' },
+        ],
+      }),
+    ].join('\n');
+    assert.equal(parseVibeStream(stdout), '{"findings":[]}');
+    const toolOnlyLast = JSON.stringify({ type: 'message', role: 'assistant', content: [] });
+    assert.equal(parseVibeStream(`${stdout}\n${toolOnlyLast}`), '');
+  });
+
+  it('counts model time between the prompt, tool calls and answer, excluding tool runs', () => {
+    const entry = (fields: object) => JSON.stringify(fields);
+    // Shape of a real run: prompt, a bash call at +1704 ms running 104 ms, answer at +2356 ms.
+    const stdout = [
+      entry({ type: 'message', role: 'user', createdAt: 1000, updatedAt: 1000 }),
+      entry({ type: 'effect', createdAt: 2704, updatedAt: 2808 }),
+      entry({ type: 'message', role: 'assistant', createdAt: 3356, updatedAt: 3356 }),
+    ].join('\n');
+    assert.equal(vibeGenerationMs(stdout), 1704 + 548);
+    // Overlapping tool calls count their union once.
+    const parallel = [
+      entry({ type: 'message', role: 'user', createdAt: 0, updatedAt: 0 }),
+      entry({ type: 'effect', createdAt: 100, updatedAt: 500 }),
+      entry({ type: 'effect', createdAt: 200, updatedAt: 300 }),
+      entry({ type: 'message', role: 'assistant', createdAt: 700, updatedAt: 700 }),
+    ].join('\n');
+    assert.equal(vibeGenerationMs(parallel), 100 + 200);
+    // A message streamed over a span is generation, not excluded like a tool run.
+    const streamed = [
+      entry({ type: 'message', role: 'user', createdAt: 0, updatedAt: 0 }),
+      entry({ type: 'message', role: 'assistant', createdAt: 400, updatedAt: 1000 }),
+    ].join('\n');
+    assert.equal(vibeGenerationMs(streamed), 1000);
+    assert.equal(vibeGenerationMs('not json'), undefined);
+  });
+
+  it('reports uncached input separately from cache reads', () => {
+    const usage = vibeExportUsage(
+      JSON.stringify({
+        usage: { input_tokens: 15334, output_tokens: 60, cached_input_tokens: 8960 },
+      }),
+    );
+    assert.deepEqual(usage, {
+      input: 6374,
+      output: 60,
+      reasoning: 0,
+      cacheRead: 8960,
+      cacheWrite: 0,
+    });
+  });
+
+  it('removes a home whose plugin files Vibe made read-only', () => {
+    const home = mkdtempSync(join(tmpdir(), 'jbot-vibe-test-'));
+    const plugin = join(home, '.vibe', 'plugins', 'p');
+    mkdirSync(plugin, { recursive: true });
+    writeFileSync(join(plugin, 'plugin.json'), '{}');
+    chmodSync(join(plugin, 'plugin.json'), 0o444);
+    chmodSync(plugin, 0o555);
+    removeVibeHome(home);
+    assert.equal(existsSync(home), false);
+  });
+
+  it('keeps streamed text only when Vibe stops at its deadline, and reads that as a timeout', () => {
+    const deadline = vibeExitError('review', 3, 'deadline', 'stderr', '{"findings":[]}');
+    assert.ok(deadline instanceof VibeTimeLimitError);
+    assert.equal(deadline.text, '{"findings":[]}');
+    assert.equal(classifyMainShardFailure(deadline).failureClass, 'timeout');
+    const refusal = vibeExitError('review', 3, 'refusal', 'declined', '');
+    assert.ok(!(refusal instanceof VibeTimeLimitError));
+    assert.match(refusal.message, /exited 3 \(refusal\): declined/);
+  });
+
+  it('returns what Vibe streamed before its deadline as a partial review', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jbot-vibe-fake-'));
+    const bin = join(dir, 'bin');
+    mkdirSync(bin);
+    const answer = JSON.stringify({
+      findings: [{ path: 'a.ts', line: 1, severity: 'P1', title: 't', body: 'b' }],
+    });
+    const line = JSON.stringify({
+      type: 'message',
+      role: 'assistant',
+      content: [{ type: 'text', text: answer }],
+    });
+    // Stands in for the CLI: streams one answer, records a deadline, exits 3 like Vibe.
+    writeFileSync(
+      join(bin, 'vibe'),
+      [
+        '#!/bin/sh',
+        'while [ $# -gt 0 ]; do [ "$1" = --output-dir ] && out="$2"; shift; done',
+        'mkdir -p "$out"',
+        `printf '%s\\n' '{"outcome":"deadline","usage":{}}' > "$out/export.json"`,
+        `printf '%s\\n' '${line}'`,
+        'exit 3',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      const result = await runVibeReview(dir, 'vibe/m', 'ctx', '', () => {}, {
+        runtime: { parent: dir, apiKeyFor: () => 'k' },
+        timeoutMs: 60_000,
+      });
+      assert.equal(result.partial, true);
+      assert.deepEqual(
+        result.findings.map(({ path: file, title }) => [file, title]),
+        [['a.ts', 't']],
+      );
+      // The guideline pass keeps them too, as the IncompleteReviewError its caller reads.
+      await assert.rejects(
+        runVibeGuidelineComplianceCheck(dir, 'vibe/m', 'ctx', 'rules', () => {}, {
+          runtime: { parent: dir, apiKeyFor: () => 'k' },
+          timeoutMs: 60_000,
+        }),
+        (error: unknown) =>
+          error instanceof IncompleteReviewError && error.findings[0]?.title === 't',
+      );
+    } finally {
+      process.env.PATH = path;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('uses the first key of a comma-separated pool and rejects an empty one', () => {
+    assert.equal(firstVibeKey(' , k1, k2'), 'k1');
+    assert.throws(() => firstVibeKey(' , '), /Missing Mistral API key/);
+  });
+});

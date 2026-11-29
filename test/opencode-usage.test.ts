@@ -324,17 +324,49 @@ describe('opencode Go plan usage', () => {
 });
 
 describe('resolveRoleKeys', () => {
+  it('shares one pick only between roles drawing on the same pool', async () => {
+    const calls: string[] = [];
+    const select = async (providerID: string, raw: string) => {
+      calls.push(providerID);
+      return raw.split(',')[0];
+    };
+    const pool = (providerID: string, modelID?: string) =>
+      providerID === 'vibe' ? `vibe:${modelID}` : 'api';
+    const keys = 'k1,k2';
+    await resolveRoleKeys(
+      { providerID: 'vibe', apiKey: keys, auxProviderID: 'mistral', auxApiKey: keys, modelID: 'a' },
+      pool,
+      select,
+      () => {},
+    );
+    await resolveRoleKeys(
+      {
+        providerID: 'vibe',
+        apiKey: keys,
+        auxProviderID: 'vibe',
+        auxApiKey: keys,
+        modelID: 'a',
+        auxModelID: 'a',
+      },
+      pool,
+      select,
+      () => {},
+    );
+    // Different pots pick twice; the same pot and model picks once.
+    assert.deepEqual(calls, ['vibe', 'mistral', 'vibe']);
+  });
+
   it('fails an auxiliary pick open but lets a main pick reject', async () => {
     const select = async (providerID: string, raw: string) => {
       if (providerID === 'spent') throw new Error('credits exhausted.');
       return raw;
     };
-    const handles = () => false;
+    const pool = () => undefined;
     const logs: string[] = [];
     assert.deepEqual(
       await resolveRoleKeys(
         { providerID: 'ok', apiKey: 'main', auxProviderID: 'spent', auxApiKey: 'a1, a2' },
-        handles,
+        pool,
         select,
         (msg) => logs.push(msg),
       ),
@@ -346,7 +378,7 @@ describe('resolveRoleKeys', () => {
       (
         await resolveRoleKeys(
           { providerID: 'ok', apiKey: 'main', auxProviderID: 'x', auxApiKey: 'b1' },
-          handles,
+          pool,
           async (providerID, raw) => (providerID === 'x' ? Promise.reject(null) : raw),
           () => {},
         )
@@ -356,7 +388,7 @@ describe('resolveRoleKeys', () => {
     await assert.rejects(
       resolveRoleKeys(
         { providerID: 'spent', apiKey: 'm', auxProviderID: 'ok', auxApiKey: 'a' },
-        handles,
+        pool,
         select,
         () => {},
       ),
