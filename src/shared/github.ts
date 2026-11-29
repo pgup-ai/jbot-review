@@ -1290,8 +1290,9 @@ export function selectResolvedJbotReviewsToFinalize(
 }
 
 /**
- * Prior clean reviews a newly posted review supersedes. Findings-bearing and
- * incomplete-coverage reviews stay visible.
+ * Prior clean reviews a newly posted review supersedes, including ones holding
+ * only unverified concerns: the next completed run re-checks those files.
+ * Reviews with graded findings and incomplete-coverage reviews stay visible.
  */
 export function selectSupersededCleanJbotReviews(
   reviews: readonly JbotReviewGroup[],
@@ -1301,8 +1302,8 @@ export function selectSupersededCleanJbotReviews(
       !review.isMinimized &&
       review.threads.length === 0 &&
       parseExpectedThreadCount(review.body) === 0 &&
-      // Outside-the-diff findings live only in the body, behind a nonzero total.
-      (parseReviewFindingCount(review.body) ?? 0) === 0 &&
+      // Outside-the-diff findings live only in the body, behind a nonzero severity count.
+      (parseSeverityTotals(review.body)?.every((count) => count === 0) ?? true) &&
       Boolean(completedReviewHead(review.body) ?? completedReviewHead(review.body, 'incremental')),
   );
 }
@@ -1346,12 +1347,25 @@ export function compactJbotReviewBody(body: string, threadCount: number): string
   );
 }
 
-function parseReviewFindingCount(body: string): number | undefined {
+/** The summary table's counts: Total, P0, P1, P2, P3, nit, then Unverified when present. */
+function parseSummaryCounts(body: string): number[] | undefined {
   const lines = body.split('\n');
   const headerIndex = lines.findIndex((line) => /^\|\s*Total\s*\|\s*P0\s*\|/i.test(line));
-  if (headerIndex < 0) return undefined;
-  const count = lines[headerIndex + 2]?.match(/^\|\s*(\d+)\s*\|/)?.[1];
-  return count === undefined ? undefined : Number.parseInt(count, 10);
+  const row = headerIndex < 0 ? undefined : lines[headerIndex + 2];
+  if (!row || !/^\|\s*\d+\s*\|/.test(row)) return undefined;
+  return row
+    .split('|')
+    .slice(1, -1)
+    .map((cell) => Number.parseInt(cell.trim(), 10));
+}
+
+function parseReviewFindingCount(body: string): number | undefined {
+  return parseSummaryCounts(body)?.[0];
+}
+
+/** Graded findings by severity (P0..nit), excluding unverified concerns. */
+function parseSeverityTotals(body: string): number[] | undefined {
+  return parseSummaryCounts(body)?.slice(1, 6);
 }
 
 /** Records how many threads this review expected, so finalization has a target that can be met. */

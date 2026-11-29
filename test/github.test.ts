@@ -461,11 +461,22 @@ describe('superseded clean review selection', () => {
         body: clean.replace(/completed-head:[0-9a-f]+/, 'incomplete'),
       }),
       review({ id: 7, body: clean.replace('completed-head', 'incremental-head') }),
+      review({
+        id: 8,
+        body: clean.replace(
+          '✅ _No new findings._',
+          [
+            '| Total | P0 | P1 | P2 | P3 | nit | Unverified |',
+            '| ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+            '| 2 | 0 | 0 | 0 | 0 | 0 | 2 |',
+          ].join('\n'),
+        ),
+      }),
     ]);
 
     assert.deepEqual(
       selected.map((item) => item.id),
-      [1, 7],
+      [1, 7, 8],
     );
   });
 });
