@@ -19,6 +19,7 @@ import {
   resolvePoolCredentials,
   resolveProviderBaseURL,
   resolveProviderCredential,
+  pinnedModelOptions,
   sizedModelOptions,
   verificationModelOptions,
   resolvePromptCachePolicy,
@@ -90,6 +91,15 @@ describe('GLM 5.3 effort pin', () => {
         temperature: 0,
         reasoningEffort: 'low',
       },
+    );
+    // A verifier derived from a `low` main lands on the pin, not compliance's `low`.
+    assert.deepEqual(
+      pinnedModelOptions(
+        'vibe',
+        'zai-glm-5-3',
+        verificationModelOptions({ reasoningEffort: 'low' }, { reasoningEffort: 'high' }),
+      ),
+      { reasoningEffort: 'high' },
     );
     // An explicit main `low` is re-pinned before any session sees it.
     assert.deepEqual(

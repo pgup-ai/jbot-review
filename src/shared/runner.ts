@@ -71,6 +71,7 @@ import {
   auxModelOptionsFor,
   mainReviewModelOptions,
   complianceModelOptions,
+  pinnedModelOptions,
   reportsFindings,
   defaultModelOptions,
   modelSupportsAgenticTools,
@@ -1810,7 +1811,11 @@ async function runReviewPipeline(params: {
   // means the aux entry already delivers it, so no per-session override (and
   // no opencode alias entry) is needed; the verifier's own tier rounds down
   // on ladders that lack it.
-  const verifyModelOptions = verificationModelOptions(resolvedMainOptions, auxModelOptions);
+  const verifyModelOptions = pinnedModelOptions(
+    auxProviderID,
+    auxModelID,
+    verificationModelOptions(resolvedMainOptions, auxModelOptions),
+  );
   const verifierNeedsOwnOptions =
     verifyModelOptions !== undefined && verifyModelOptions !== auxModelOptions;
   const verifierSessionOptions = verifierNeedsOwnOptions

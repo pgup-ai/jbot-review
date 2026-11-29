@@ -27,7 +27,7 @@ import {
   parseEnvBoolean,
   parseEnvGuidelineWiden,
   resolvePoolCredentials,
-  sizedModelOptions,
+  pinnedModelOptions,
   supportedModelOptions,
 } from '../shared/config.ts';
 import {
@@ -654,7 +654,7 @@ async function review(
     supportedModelOptions(
       providerID,
       modelID,
-      sizedModelOptions(providerID, modelID, 0, configuredModelOptions, true),
+      pinnedModelOptions(providerID, modelID, configuredModelOptions),
     ) ?? {};
   if (arenaRunState) {
     arenaRunState.backend = selection.mainCliBackend ?? selection.mainSdkEngine ?? 'opencode';

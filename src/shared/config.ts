@@ -151,6 +151,23 @@ export function mainReviewModelOptions(
 }
 
 /** The main options once the diff size is known; an explicit model-options input stands. */
+/**
+ * A pin lets its compliance effort through by value, so every other session's
+ * options (explicit main, a verifier derived below `high`) are re-pinned here.
+ */
+export function pinnedModelOptions<T extends Record<string, unknown> | undefined>(
+  providerID: string,
+  modelID: string,
+  modelOptions: T,
+): T {
+  const config = modelConfigFor(providerID, modelID);
+  return modelOptions &&
+    config?.complianceReasoningEffort !== undefined &&
+    modelOptions.reasoningEffort === config.complianceReasoningEffort
+    ? { ...modelOptions, reasoningEffort: config.reasoningEfforts?.[0] }
+    : modelOptions;
+}
+
 export function sizedModelOptions(
   providerID: string,
   modelID: string,
@@ -158,14 +175,7 @@ export function sizedModelOptions(
   modelOptions: Record<string, unknown>,
   explicit: boolean | undefined,
 ): Record<string, unknown> {
-  if (explicit) {
-    // A pin lets its compliance effort through, so an explicit main request for it is re-pinned here.
-    const config = modelConfigFor(providerID, modelID);
-    return config?.complianceReasoningEffort !== undefined &&
-      modelOptions.reasoningEffort === config.complianceReasoningEffort
-      ? { ...modelOptions, reasoningEffort: config.reasoningEfforts?.[0] }
-      : modelOptions;
-  }
+  if (explicit) return pinnedModelOptions(providerID, modelID, modelOptions);
   const sized = defaultModelOptions(providerID, modelID, patchBytes);
   return sized.reasoningEffort === modelOptions.reasoningEffort ? modelOptions : sized;
 }
