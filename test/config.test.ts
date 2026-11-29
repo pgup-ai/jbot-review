@@ -63,6 +63,32 @@ describe('tokenrouter (native Models.dev provider)', () => {
   });
 });
 
+describe('GLM 5.3 effort pin', () => {
+  it('pins GLM 5.3 to high on every route, a lowered verifier included', () => {
+    for (const [provider, model] of [
+      ['opencode-go', 'glm-5.3-flash'],
+      ['opencode', 'glm-5.3-free'],
+      ['zai-coding-plan', 'glm-5.3'],
+      ['tokenrouter', 'z-ai/glm-5.3-free'],
+      ['zai-coding-plan', 'glm-5.3-highspeed'],
+      ['openrouter', 'z-ai/glm-5.3-flashx'],
+      ['nvidia', 'z-ai/glm-5.3'],
+      ['fireworks-ai', 'accounts/fireworks/models/glm-5p3-flash'],
+      ['mistral', 'zai-glm-5-3'],
+      ['vibe', 'zai-glm-5-3-flash'],
+      ['vibe', 'zai-glm-5-3-flash-vibe-free'],
+    ] as const)
+      assert.deepEqual(supportedModelOptions(provider, model, { reasoningEffort: 'low' }, 'down'), {
+        reasoningEffort: 'high',
+      });
+    // Explicit options that omit the effort still get the pin.
+    assert.deepEqual(supportedModelOptions('opencode-go', 'glm-5.3', { temperature: 0 }), {
+      temperature: 0,
+      reasoningEffort: 'high',
+    });
+  });
+});
+
 describe('xiaomi-token-plan-sgp (native Models.dev provider)', () => {
   it('registers the Singapore Token Plan provider with no custom def', () => {
     const p = PROVIDERS['xiaomi-token-plan-sgp'];
@@ -94,30 +120,6 @@ describe('xiaomi-token-plan-sgp (native Models.dev provider)', () => {
       assert.deepEqual(supportedModelOptions(provider, model, options, ties), {
         reasoningEffort: 'low',
       });
-  });
-
-  it('pins GLM 5.3 to high on every route, a lowered verifier included', () => {
-    for (const [provider, model] of [
-      ['opencode-go', 'glm-5.3-flash'],
-      ['opencode', 'glm-5.3-free'],
-      ['zai-coding-plan', 'glm-5.3'],
-      ['tokenrouter', 'z-ai/glm-5.3-free'],
-      ['zai-coding-plan', 'glm-5.3-highspeed'],
-      ['openrouter', 'z-ai/glm-5.3-flashx'],
-      ['nvidia', 'z-ai/glm-5.3'],
-      ['fireworks-ai', 'accounts/fireworks/models/glm-5p3-flash'],
-      ['mistral', 'zai-glm-5-3'],
-      ['vibe', 'zai-glm-5-3-flash'],
-      ['vibe', 'zai-glm-5-3-flash-vibe-free'],
-    ] as const)
-      assert.deepEqual(supportedModelOptions(provider, model, { reasoningEffort: 'low' }, 'down'), {
-        reasoningEffort: 'high',
-      });
-    // Explicit options that omit the effort still get the pin.
-    assert.deepEqual(supportedModelOptions('opencode-go', 'glm-5.3', { temperature: 0 }), {
-      temperature: 0,
-      reasoningEffort: 'high',
-    });
   });
 
   it('clamps a reasoning effort the model would reject to the nearest tier', () => {
