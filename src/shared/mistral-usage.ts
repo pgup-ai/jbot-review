@@ -164,7 +164,8 @@ export function pickMistralApiKey(
     );
   const reachable = runnable.filter((probe): probe is ReadProbe => probe.budget !== undefined);
   const open = reachable.filter((probe) => left(probe.budget) > 0);
-  const share = ({ budget }: ReadProbe) => left(budget) / budget.limit;
+  // From the percentage alone: left / limit rounds differently per limit and splits equal shares.
+  const share = ({ budget }: ReadProbe) => 1 - budget.usedPercent / 100;
   // Equal shares in one currency go to the deeper balance; amounts never compare across currencies.
   const deeper = (a: ReadProbe, b: ReadProbe) =>
     share(b) === share(a) &&

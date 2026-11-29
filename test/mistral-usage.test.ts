@@ -137,13 +137,14 @@ describe('pickMistralApiKey', () => {
       picked.reason,
       /^picked 2\/3 \(…bbbb, API allowance 0% used \(25\.50 of 25\.5 EUR left/,
     );
-    // Equal shares in one currency go to the larger balance, whatever the list order.
-    const fresh = (limit: number) => ({ usedPercent: 0, limit, currency: 'USD' });
+    // Equal shares in one currency go to the larger balance, whatever the list order
+    // (at 2% used, left / limit would round the $10 share above the $300 one).
+    const usedTwo = (limit: number) => ({ usedPercent: 2, limit, currency: 'USD' });
     assert.equal(
       pickMistralApiKey(
         [
-          { key: 'key-smal', budget: fresh(10), payg: false },
-          { key: 'key-bigg', budget: fresh(300), payg: false },
+          { key: 'key-smal', budget: usedTwo(10), payg: false },
+          { key: 'key-bigg', budget: usedTwo(300), payg: false },
         ],
         NOW,
         'vibe',
