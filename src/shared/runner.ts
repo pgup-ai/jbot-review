@@ -71,6 +71,7 @@ import {
   auxModelOptionsFor,
   mainReviewModelOptions,
   complianceModelOptions,
+  pinnedModelOptions,
   reportsFindings,
   defaultModelOptions,
   modelSupportsAgenticTools,
@@ -870,9 +871,18 @@ function createVibeBackend(
           runtime,
         }),
       ),
-    runGuidelineComplianceCheck: (model, prContext, guidelines, log, timeoutMs, onTokenUsage) =>
+    runGuidelineComplianceCheck: (
+      model,
+      prContext,
+      guidelines,
+      log,
+      timeoutMs,
+      onTokenUsage,
+      modelOptions,
+    ) =>
       processes.run('guideline-compliance', () =>
         runVibeGuidelineComplianceCheck(workspace, model, prContext, guidelines, log, {
+          modelOptions,
           timeoutMs,
           onTokenUsage,
           runtime,
@@ -885,7 +895,7 @@ function createVibeBackend(
       log,
       timeoutMs,
       onTokenUsage,
-      _options,
+      modelOptions,
       _mode,
       proof,
     ) =>
@@ -896,7 +906,7 @@ function createVibeBackend(
           prContext,
           findings,
           log,
-          { timeoutMs, onTokenUsage, runtime },
+          { modelOptions, timeoutMs, onTokenUsage, runtime },
           proof,
         ),
       ),
@@ -1801,7 +1811,11 @@ async function runReviewPipeline(params: {
   // means the aux entry already delivers it, so no per-session override (and
   // no opencode alias entry) is needed; the verifier's own tier rounds down
   // on ladders that lack it.
-  const verifyModelOptions = verificationModelOptions(resolvedMainOptions, auxModelOptions);
+  const verifyModelOptions = pinnedModelOptions(
+    auxProviderID,
+    auxModelID,
+    verificationModelOptions(resolvedMainOptions, auxModelOptions),
+  );
   const verifierNeedsOwnOptions =
     verifyModelOptions !== undefined && verifyModelOptions !== auxModelOptions;
   const verifierSessionOptions = verifierNeedsOwnOptions

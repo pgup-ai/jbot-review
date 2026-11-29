@@ -10,9 +10,10 @@ import { sanitizeFinding, type Finding } from './types.ts';
  * re-bills every shard — including the ones that succeeded. Reuse is
  * exact-content only (same head, model, byte-identical patches), so the union
  * of shards still covers the full diff and invariant 1 is untouched. Bump
- * FINGERPRINT_VERSION when the prompt contract makes old outputs incomparable.
+ * FINGERPRINT_VERSION when the prompt contract or an effort pin (which the
+ * recorded, un-clamped options cannot show) makes old outputs incomparable.
  */
-const FINGERPRINT_VERSION = 1;
+const FINGERPRINT_VERSION = 2;
 
 export interface CachedShardResult {
   summary: string;

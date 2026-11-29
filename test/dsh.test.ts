@@ -135,12 +135,16 @@ describe('dsh engine', () => {
   });
 
   it('passes pi-ai thinking levels through and leaves the rest to the provider', () => {
-    const GLM = 'opencode-go/glm-5.3-flash';
-    assert.equal(dshReasoningEffort(GLM, { reasoningEffort: 'low' }), 'low');
-    assert.equal(dshReasoningEffort(GLM, { reasoningEffort: 'xhigh' }), 'xhigh');
-    assert.equal(dshReasoningEffort(GLM, { reasoningEffort: 'none' }), 'off');
+    const QWEN = 'opencode-go/qwen3.8-flash';
+    assert.equal(dshReasoningEffort(QWEN, { reasoningEffort: 'low' }), 'low');
+    assert.equal(dshReasoningEffort(QWEN, { reasoningEffort: 'xhigh' }), 'xhigh');
+    assert.equal(dshReasoningEffort(QWEN, { reasoningEffort: 'none' }), 'off');
     for (const reasoningEffort of [undefined, 'default', 'turbo', 3])
-      assert.equal(dshReasoningEffort(GLM, { reasoningEffort }), undefined);
+      assert.equal(dshReasoningEffort(QWEN, { reasoningEffort }), undefined);
+    assert.equal(
+      dshReasoningEffort('opencode-go/glm-5.3-flash', { reasoningEffort: 'medium' }),
+      'high',
+    );
   });
 
   it('pins DeepSeek to low, an explicit none included', () => {

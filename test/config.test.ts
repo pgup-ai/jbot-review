@@ -19,6 +19,7 @@ import {
   resolvePoolCredentials,
   resolveProviderBaseURL,
   resolveProviderCredential,
+  pinnedModelOptions,
   sizedModelOptions,
   verificationModelOptions,
   resolvePromptCachePolicy,
@@ -60,6 +61,76 @@ describe('tokenrouter (native Models.dev provider)', () => {
       supportedModelOptions('tokenrouter', 'z-ai/glm-5.3-free', { reasoningEffort: 'medium' }),
       { reasoningEffort: 'high' },
     );
+  });
+});
+
+describe('GLM 5.3 effort pin', () => {
+  it('pins GLM 5.3 to high on every route, a lowered verifier included', () => {
+    for (const [provider, model] of [
+      ['opencode-go', 'glm-5.3-flash'],
+      ['opencode', 'glm-5.3-free'],
+      ['zai-coding-plan', 'glm-5.3'],
+      ['tokenrouter', 'z-ai/glm-5.3-free'],
+      ['zai-coding-plan', 'glm-5.3-highspeed'],
+      ['openrouter', 'z-ai/glm-5.3-flashx'],
+      ['nvidia', 'z-ai/glm-5.3'],
+      ['fireworks-ai', 'accounts/fireworks/models/glm-5p3-flash'],
+      ['mistral', 'zai-glm-5-3'],
+      ['vibe', 'zai-glm-5-3-flash'],
+      ['vibe', 'zai-glm-5-3-flash-vibe-free'],
+    ] as const)
+      // The verifier's one-tier-lower `medium` still lands on the pin.
+      assert.deepEqual(
+        supportedModelOptions(provider, model, { reasoningEffort: 'medium' }, 'down'),
+        { reasoningEffort: 'high' },
+      );
+    // A pin without a compliance effort still fills an omitted one.
+    assert.deepEqual(
+      supportedModelOptions('opencode-go', 'deepseek-v4.1-flash', { temperature: 0 }),
+      {
+        temperature: 0,
+        reasoningEffort: 'low',
+      },
+    );
+    // Vibe's DeepSeek verifier under a `high` GLM main stays at `low`.
+    assert.deepEqual(
+      supportedModelOptions(
+        'vibe',
+        'deepseek-v4-1-flash-1017',
+        verificationModelOptions({ reasoningEffort: 'high' }, undefined),
+        'down',
+      ),
+      { reasoningEffort: 'low' },
+    );
+    // A verifier derived from a `low` main lands on the pin, not compliance's `low`.
+    assert.deepEqual(
+      pinnedModelOptions(
+        'vibe',
+        'zai-glm-5-3',
+        verificationModelOptions({ reasoningEffort: 'low' }, { reasoningEffort: 'high' }),
+      ),
+      { reasoningEffort: 'high' },
+    );
+    // An explicit main `low` is re-pinned before any session sees it.
+    assert.deepEqual(
+      sizedModelOptions('vibe', 'zai-glm-5-3', 0, { reasoningEffort: 'low', temperature: 0 }, true),
+      { reasoningEffort: 'high', temperature: 0 },
+    );
+    // Defaults start at high; compliance's `low` is the one effort let through.
+    assert.deepEqual(defaultModelOptions('vibe', 'zai-glm-5-3'), { reasoningEffort: 'high' });
+    assert.deepEqual(
+      supportedModelOptions(
+        'mistral',
+        'zai-glm-5-3',
+        complianceModelOptions({ reasoningEffort: 'high' }, undefined),
+      ),
+      { reasoningEffort: 'low' },
+    );
+    // Explicit options that omit the effort still get the pin.
+    assert.deepEqual(supportedModelOptions('opencode-go', 'glm-5.3', { temperature: 0 }), {
+      temperature: 0,
+      reasoningEffort: 'high',
+    });
   });
 });
 

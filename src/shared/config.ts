@@ -150,7 +150,24 @@ export function mainReviewModelOptions(
   return reasoningEffort ? { ...modelOptions, reasoningEffort } : modelOptions;
 }
 
-/** The main options once the diff size is known; an explicit model-options input stands. */
+/**
+ * A pin lets its compliance effort through by value, so every other session's
+ * options (explicit main, a verifier derived below `high`) are re-pinned here.
+ */
+export function pinnedModelOptions<T extends Record<string, unknown> | undefined>(
+  providerID: string,
+  modelID: string,
+  modelOptions: T,
+): T {
+  const config = modelConfigFor(providerID, modelID);
+  return modelOptions &&
+    config?.complianceReasoningEffort !== undefined &&
+    modelOptions.reasoningEffort === config.complianceReasoningEffort
+    ? { ...modelOptions, reasoningEffort: config.reasoningEfforts?.[0] }
+    : modelOptions;
+}
+
+/** The main options once the diff size is known; an explicit model-options input stands, re-pinned. */
 export function sizedModelOptions(
   providerID: string,
   modelID: string,
@@ -158,7 +175,7 @@ export function sizedModelOptions(
   modelOptions: Record<string, unknown>,
   explicit: boolean | undefined,
 ): Record<string, unknown> {
-  if (explicit) return modelOptions;
+  if (explicit) return pinnedModelOptions(providerID, modelID, modelOptions);
   const sized = defaultModelOptions(providerID, modelID, patchBytes);
   return sized.reasoningEffort === modelOptions.reasoningEffort ? modelOptions : sized;
 }
@@ -239,6 +256,8 @@ export interface ModelConfig {
   forcedToolChoice?: boolean;
   /** Effort when no model-options input is given, for a model that barely reasons at `low`. */
   defaultReasoningEffort?: string;
+  /** The one effort a single-tier ladder lets through, so guideline compliance can stay cheap. */
+  complianceReasoningEffort?: string;
   /** The default for diffs over LARGE_DIFF_PATCH_BYTES, when the usual one runs past the finder cap. */
   largeDiffReasoningEffort?: string;
 }
@@ -248,6 +267,15 @@ const GLM_PROMPT_CACHE_UNSUPPORTED_MODELS = {
   'glm-5.2': { promptCache: false },
   'glm-5': { promptCache: false },
 } satisfies Record<string, ModelConfig>;
+
+// GLM 5.3 runs at `high` on every route and in every role but guideline compliance
+// (`low`): two paired runs on one PR found 4–5 known issues at high vs 1–2 at low,
+// and Mistral rejects `medium` for it.
+const GLM_5_3 = {
+  reasoningEfforts: ['high'],
+  defaultReasoningEffort: 'high',
+  complianceReasoningEffort: 'low',
+} satisfies ModelConfig;
 
 /**
  * Models whose declared efforts are the only ones that work. The Zen stealth
@@ -268,6 +296,8 @@ const EFFORT_RESTRICTED_MODELS = {
   'deepseek-v4-pro': { reasoningEfforts: ['low'] },
   // hy4 reasons the same at every effort but `none`, so the verifier rounds down to `low`.
   'hy4-flash': { reasoningEfforts: ['none', 'low', 'high'] },
+  'glm-5.3': GLM_5_3,
+  'glm-5.3-flash': GLM_5_3,
 } satisfies Record<string, ModelConfig>;
 
 // "only `"auto"` is supported for `tool_choice`" (opencode-go and Zen free, 2026-09-24; 1.2 on opencode-go, 2026-09-25).
@@ -348,6 +378,11 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     defaultModel: 'openrouter/openai/gpt-4o-mini',
     keyEnv: 'OPENROUTER_API_KEY',
     keyInput: 'openrouter-api-key',
+    models: {
+      'z-ai/glm-5.3': GLM_5_3,
+      'z-ai/glm-5.3-flash': GLM_5_3,
+      'z-ai/glm-5.3-flashx': GLM_5_3,
+    },
   },
   nvidia: {
     defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
@@ -357,13 +392,22 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     // Kimi K3 accepts only low/high/max effort.
     promptCache: false,
     sessionConcurrency: 1,
-    models: { 'moonshotai/kimi-k3': { reasoningEfforts: ['low', 'high', 'max'] } },
+    models: {
+      'moonshotai/kimi-k3': { reasoningEfforts: ['low', 'high', 'max'] },
+      'z-ai/glm-5.3': GLM_5_3,
+      'z-ai/glm-5.3-flash': GLM_5_3,
+    },
   },
   'zai-coding-plan': {
     defaultModel: 'zai-coding-plan/glm-5.2',
     keyEnv: 'ZAI_API_KEY',
     keyInput: 'zai-api-key',
-    models: GLM_PROMPT_CACHE_UNSUPPORTED_MODELS,
+    models: {
+      ...GLM_PROMPT_CACHE_UNSUPPORTED_MODELS,
+      'glm-5.3': GLM_5_3,
+      'glm-5.3-flash': GLM_5_3,
+      'glm-5.3-highspeed': GLM_5_3,
+    },
   },
   // Models.dev split Kimi For Coding by sign-up domain — global is kimi.ai, cn
   // is kimi.com — and a key works only on the domain that issued it. Neither
@@ -402,6 +446,11 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     keyInput: 'fireworks-api-key',
     // Fireworks rejects opencode's promptCacheKey with a non-retryable 400 for every model.
     promptCache: false,
+    models: {
+      'accounts/fireworks/models/glm-5p3': GLM_5_3,
+      'accounts/fireworks/models/glm-5p3-flash': GLM_5_3,
+      'accounts/fireworks/routers/glm-5p3-fast': GLM_5_3,
+    },
   },
   // promptCache off: the endpoint is unverified for opencode's promptCacheKey.
   mistral: {
@@ -409,6 +458,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     keyEnv: 'MISTRAL_API_KEY',
     keyInput: 'mistral-api-key',
     promptCache: false,
+    models: { 'zai-glm-5-3': GLM_5_3, 'zai-glm-5-3-flash': GLM_5_3 },
   },
   // TokenRouter (openai-compatible router). Models.dev defines the provider —
   // baseURL and catalog — so it needs only the key.
@@ -427,8 +477,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
       },
     },
     promptCache: false,
-    // glm-5.3 declares low/high/max only (Models.dev reasoning_options).
-    models: { 'z-ai/glm-5.3': { reasoningEfforts: ['low', 'high', 'max'] } },
+    models: { 'z-ai/glm-5.3': GLM_5_3 },
   },
   devin: {
     defaultModel: 'devin/default',
@@ -446,6 +495,9 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     models: {
       // CommandCode CLI is not driven through opencode, so prompt-cache options do not apply.
       default: { promptCache: false },
+      'z-ai/glm-5.3-flash': GLM_5_3,
+      'z-ai/glm-5.3-flashx': GLM_5_3,
+      'zai-org/glm-5.3': GLM_5_3,
       // The same model as opencode's space-bunny; see DEEP_DEFAULT_MODELS. At high, a
       // 10 KB diff took 8 min and a 31 KB one ran past the 24.5-min finder cap.
       'stealth/space-bunny-alpha': {
@@ -542,6 +594,14 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     defaultModel: 'vibe/deepseek-v4-1-flash-1017',
     keyEnv: 'MISTRAL_API_KEY',
     keyInput: 'mistral-api-key',
+    // `-free` normalizes away, so the vibe-free SKU keys as `…-vibe`.
+    models: {
+      // Vibe forwards each session's effort, so DeepSeek needs the same `low` pin here.
+      'deepseek-v4-1-flash-1017': { reasoningEfforts: ['low'] },
+      'zai-glm-5-3': GLM_5_3,
+      'zai-glm-5-3-flash': GLM_5_3,
+      'zai-glm-5-3-flash-vibe': GLM_5_3,
+    },
   },
   // Laguna S 2.1 works through Poolside's chat-completions endpoint when
   // named explicitly, despite being absent from its advertised model catalog.
@@ -695,13 +755,19 @@ export function supportedModelOptions(
   modelOptions?: Record<string, unknown>,
   ties: 'up' | 'down' = 'up',
 ): Record<string, unknown> | undefined {
-  const supported = modelConfigFor(providerID, modelID)?.reasoningEfforts;
-  const effort = modelOptions?.reasoningEffort;
-  if (!supported || typeof effort !== 'string' || supported.includes(effort)) return modelOptions;
-  // A single-tier ladder pins the effort, `none` included.
-  const clamped =
-    supported.length === 1 ? supported[0] : clampReasoningEffort(effort, supported, ties);
-  const { reasoningEffort: _dropped, ...rest } = modelOptions!;
+  const config = modelConfigFor(providerID, modelID);
+  const supported = config?.reasoningEfforts;
+  if (!supported || !modelOptions) return modelOptions;
+  const effort = modelOptions.reasoningEffort;
+  // A single-tier ladder pins the effort, `none` and an omitted one included.
+  if (supported.length === 1)
+    return effort === supported[0] ||
+      (effort !== undefined && effort === config.complianceReasoningEffort)
+      ? modelOptions
+      : { ...modelOptions, reasoningEffort: supported[0] };
+  if (typeof effort !== 'string' || supported.includes(effort)) return modelOptions;
+  const clamped = clampReasoningEffort(effort, supported, ties);
+  const { reasoningEffort: _dropped, ...rest } = modelOptions;
   return clamped ? { ...rest, reasoningEffort: clamped } : rest;
 }
 

@@ -27,6 +27,7 @@ import {
   parseEnvBoolean,
   parseEnvGuidelineWiden,
   resolvePoolCredentials,
+  pinnedModelOptions,
   supportedModelOptions,
 } from '../shared/config.ts';
 import {
@@ -648,8 +649,13 @@ async function review(
   const configuredModelOptions = comparison
     ? (comparison.reviewConfig.modelOptions ?? defaultModelOptions(provider, modelID))
     : parseEnvJsonObject('JBOT_MODEL_OPTIONS', defaultModelOptions(provider, modelID));
+  // Recorded as the run resolves it: an explicit main `low` on a pinned model is re-pinned.
   const resolvedModelOptions =
-    supportedModelOptions(providerID, modelID, configuredModelOptions) ?? {};
+    supportedModelOptions(
+      providerID,
+      modelID,
+      pinnedModelOptions(providerID, modelID, configuredModelOptions),
+    ) ?? {};
   if (arenaRunState) {
     arenaRunState.backend = selection.mainCliBackend ?? selection.mainSdkEngine ?? 'opencode';
     arenaRunState.sdkEngine = selection.mainCliBackend
