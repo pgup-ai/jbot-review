@@ -178,7 +178,10 @@ export function buildCommandCodeCliArgs(input: CommandCodeCliArgsInput): string[
 
 // The CLI rejects efforts outside its model catalog. Unsupported built-in
 // defaults use the lowest supported tier; empty tiers mean no effort control.
-const COMMANDCODE_MODEL_EFFORTS: Record<string, { tiers: readonly string[]; fallback?: string }> = {
+const COMMANDCODE_MODEL_EFFORTS: Record<
+  string,
+  { tiers: readonly string[]; fallback?: string; compliance?: string }
+> = {
   'deepseek/deepseek-v4-flash': { tiers: ['high', 'max'], fallback: 'high' },
   'deepseek/deepseek-v4.1-flash': { tiers: ['low', 'high', 'max'], fallback: 'low' },
   'deepseek/deepseek-v4.1-flash-fast': { tiers: ['low', 'high', 'max'], fallback: 'low' },
@@ -194,10 +197,10 @@ const COMMANDCODE_MODEL_EFFORTS: Record<string, { tiers: readonly string[]; fall
   'xiaomi/mimo-v2.6-flash': { tiers: [] },
   'xiaomi/mimo-v2.6-pro': { tiers: [] },
   'xiaomi/mimo-v2.6-pro-ultraspeed': { tiers: [] },
-  // GLM 5.3 is pinned to `high` in every role, as in config.ts.
-  'z-ai/glm-5.3-flash': { tiers: ['high'] },
-  'z-ai/glm-5.3-flashx': { tiers: ['high'] },
-  'zai-org/glm-5.3': { tiers: ['high'] },
+  // GLM 5.3 is pinned to `high` in every role but compliance, as in config.ts.
+  'z-ai/glm-5.3-flash': { tiers: ['high'], compliance: 'low' },
+  'z-ai/glm-5.3-flashx': { tiers: ['high'], compliance: 'low' },
+  'zai-org/glm-5.3': { tiers: ['high'], compliance: 'low' },
 };
 
 /**
@@ -214,7 +217,8 @@ export function commandCodeReasoningEffort(
   const entry = COMMANDCODE_MODEL_EFFORTS[modelID];
   if (!entry?.tiers.length) return undefined;
   // A single-tier ladder pins the effort, `none` and an omitted one included.
-  if (entry.tiers.length === 1) return entry.tiers[0];
+  if (entry.tiers.length === 1)
+    return effort === entry.compliance ? entry.compliance : entry.tiers[0];
   if (typeof effort !== 'string') return undefined;
   if (entry.tiers.includes(effort)) return effort;
   return explicit ? clampReasoningEffort(effort, entry.tiers) : entry.fallback;

@@ -142,7 +142,7 @@ describe('dsh engine', () => {
     for (const reasoningEffort of [undefined, 'default', 'turbo', 3])
       assert.equal(dshReasoningEffort(QWEN, { reasoningEffort }), undefined);
     assert.equal(
-      dshReasoningEffort('opencode-go/glm-5.3-flash', { reasoningEffort: 'low' }),
+      dshReasoningEffort('opencode-go/glm-5.3-flash', { reasoningEffort: 'medium' }),
       'high',
     );
   });

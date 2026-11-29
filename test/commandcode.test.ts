@@ -154,10 +154,11 @@ describe('CommandCode CLI provider helpers', () => {
         'high',
       );
     }
-    // The GLM 5.3 family is pinned to high, explicit requests included.
+    // The GLM 5.3 family is pinned to high, explicit requests included; only compliance's low passes.
     for (const glm of ['z-ai/glm-5.3-flash', 'z-ai/glm-5.3-flashx', 'zai-org/glm-5.3']) {
       assert.equal(effortOf(`commandcode/${glm}`, { reasoningEffort: 'medium' }), 'high');
-      assert.equal(effortOf(`commandcode/${glm}`, { reasoningEffort: 'low' }, true), 'high');
+      assert.equal(effortOf(`commandcode/${glm}`, { reasoningEffort: 'max' }, true), 'high');
+      assert.equal(effortOf(`commandcode/${glm}`, { reasoningEffort: 'low' }, true), 'low');
       assert.equal(effortOf(`commandcode/${glm}`, { reasoningEffort: 'none' }, true), 'high');
       assert.equal(effortOf(`commandcode/${glm}`, { temperature: 0 }, true), 'high');
     }

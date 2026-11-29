@@ -20,7 +20,7 @@ import {
   type PromptTokenUsage,
   type TokenUsageRecorder,
 } from './opencode.ts';
-import { supportedModelOptions } from './config.ts';
+import { defaultModelOptions, supportedModelOptions } from './config.ts';
 import { safeDirectoryGitConfig } from './git.ts';
 import { IncompleteReviewError } from './types.ts';
 import { splitKeyList } from './text.ts';
@@ -59,21 +59,25 @@ export function firstVibeKey(credential: string): string {
 
 export function buildVibeCliArgs(input: {
   model: string;
+  modelOptions?: Record<string, unknown>;
   promptFile: string;
   outputDir: string;
   timeLimitSeconds: number;
 }): string[] {
+  const { modelID } = parseModelName(input.model);
   return [
     '--prompt-file',
     input.promptFile,
     '--model',
-    parseModelName(input.model).modelID,
+    modelID,
     '--thinking',
-    // `low` unless the model pins an effort (GLM 5.3 rejects `medium`, runs at `high`).
+    // The session's own effort, else the model default; a pinned model holds its tier.
     String(
-      supportedModelOptions(VIBE_PROVIDER_ID, parseModelName(input.model).modelID, {
-        reasoningEffort: 'low',
-      })?.reasoningEffort ?? 'low',
+      supportedModelOptions(
+        VIBE_PROVIDER_ID,
+        modelID,
+        input.modelOptions ?? defaultModelOptions(VIBE_PROVIDER_ID, modelID),
+      )?.reasoningEffort ?? 'low',
     ),
     // Vibe has no read-only mode and searches through bash: the smallest set that can explore.
     '--auto-approve',
@@ -229,6 +233,8 @@ export function removeVibeHome(path: string): void {
 }
 
 type VibeOptions = {
+  /** This session's model options (compliance and verification set their own). */
+  modelOptions?: Record<string, unknown>;
   timeoutMs?: number;
   deadlineAt?: number;
   onTokenUsage?: TokenUsageRecorder;
@@ -396,6 +402,7 @@ async function runVibePrompt(
     VIBE_CLI_BIN,
     buildVibeCliArgs({
       model,
+      modelOptions: options.modelOptions,
       promptFile,
       outputDir,
       timeLimitSeconds: Math.max(1, Math.ceil((budgetMs - VIBE_WRAP_UP_MS) / 1000)),

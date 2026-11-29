@@ -239,6 +239,8 @@ export interface ModelConfig {
   forcedToolChoice?: boolean;
   /** Effort when no model-options input is given, for a model that barely reasons at `low`. */
   defaultReasoningEffort?: string;
+  /** The one effort a single-tier ladder lets through, so guideline compliance can stay cheap. */
+  complianceReasoningEffort?: string;
   /** The default for diffs over LARGE_DIFF_PATCH_BYTES, when the usual one runs past the finder cap. */
   largeDiffReasoningEffort?: string;
 }
@@ -249,9 +251,14 @@ const GLM_PROMPT_CACHE_UNSUPPORTED_MODELS = {
   'glm-5': { promptCache: false },
 } satisfies Record<string, ModelConfig>;
 
-// GLM 5.3 runs at `high` in every role on every route: two paired runs on one PR found
-// 4–5 known issues at high vs 1–2 at low, and Mistral rejects `medium` for it.
-const GLM_5_3 = { reasoningEfforts: ['high'] } satisfies ModelConfig;
+// GLM 5.3 runs at `high` on every route and in every role but guideline compliance
+// (`low`): two paired runs on one PR found 4–5 known issues at high vs 1–2 at low,
+// and Mistral rejects `medium` for it.
+const GLM_5_3 = {
+  reasoningEfforts: ['high'],
+  defaultReasoningEffort: 'high',
+  complianceReasoningEffort: 'low',
+} satisfies ModelConfig;
 
 /**
  * Models whose declared efforts are the only ones that work. The Zen stealth
@@ -471,6 +478,9 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     models: {
       // CommandCode CLI is not driven through opencode, so prompt-cache options do not apply.
       default: { promptCache: false },
+      'z-ai/glm-5.3-flash': GLM_5_3,
+      'z-ai/glm-5.3-flashx': GLM_5_3,
+      'zai-org/glm-5.3': GLM_5_3,
       // The same model as opencode's space-bunny; see DEEP_DEFAULT_MODELS. At high, a
       // 10 KB diff took 8 min and a 31 KB one ran past the 24.5-min finder cap.
       'stealth/space-bunny-alpha': {
@@ -726,12 +736,13 @@ export function supportedModelOptions(
   modelOptions?: Record<string, unknown>,
   ties: 'up' | 'down' = 'up',
 ): Record<string, unknown> | undefined {
-  const supported = modelConfigFor(providerID, modelID)?.reasoningEfforts;
+  const config = modelConfigFor(providerID, modelID);
+  const supported = config?.reasoningEfforts;
   if (!supported || !modelOptions) return modelOptions;
   const effort = modelOptions.reasoningEffort;
   // A single-tier ladder pins the effort, `none` and an omitted one included.
   if (supported.length === 1)
-    return effort === supported[0]
+    return effort === supported[0] || effort === config.complianceReasoningEffort
       ? modelOptions
       : { ...modelOptions, reasoningEffort: supported[0] };
   if (typeof effort !== 'string' || supported.includes(effort)) return modelOptions;

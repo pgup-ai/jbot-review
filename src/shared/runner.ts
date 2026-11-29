@@ -870,9 +870,18 @@ function createVibeBackend(
           runtime,
         }),
       ),
-    runGuidelineComplianceCheck: (model, prContext, guidelines, log, timeoutMs, onTokenUsage) =>
+    runGuidelineComplianceCheck: (
+      model,
+      prContext,
+      guidelines,
+      log,
+      timeoutMs,
+      onTokenUsage,
+      modelOptions,
+    ) =>
       processes.run('guideline-compliance', () =>
         runVibeGuidelineComplianceCheck(workspace, model, prContext, guidelines, log, {
+          modelOptions,
           timeoutMs,
           onTokenUsage,
           runtime,
@@ -885,7 +894,7 @@ function createVibeBackend(
       log,
       timeoutMs,
       onTokenUsage,
-      _options,
+      modelOptions,
       _mode,
       proof,
     ) =>
@@ -896,7 +905,7 @@ function createVibeBackend(
           prContext,
           findings,
           log,
-          { timeoutMs, onTokenUsage, runtime },
+          { modelOptions, timeoutMs, onTokenUsage, runtime },
           proof,
         ),
       ),

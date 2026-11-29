@@ -78,9 +78,21 @@ describe('GLM 5.3 effort pin', () => {
       ['vibe', 'zai-glm-5-3-flash'],
       ['vibe', 'zai-glm-5-3-flash-vibe-free'],
     ] as const)
-      assert.deepEqual(supportedModelOptions(provider, model, { reasoningEffort: 'low' }, 'down'), {
-        reasoningEffort: 'high',
-      });
+      // The verifier's one-tier-lower `medium` still lands on the pin.
+      assert.deepEqual(
+        supportedModelOptions(provider, model, { reasoningEffort: 'medium' }, 'down'),
+        { reasoningEffort: 'high' },
+      );
+    // Defaults start at high; compliance's `low` is the one effort let through.
+    assert.deepEqual(defaultModelOptions('vibe', 'zai-glm-5-3'), { reasoningEffort: 'high' });
+    assert.deepEqual(
+      supportedModelOptions(
+        'mistral',
+        'zai-glm-5-3',
+        complianceModelOptions({ reasoningEffort: 'high' }, undefined),
+      ),
+      { reasoningEffort: 'low' },
+    );
     // Explicit options that omit the effort still get the pin.
     assert.deepEqual(supportedModelOptions('opencode-go', 'glm-5.3', { temperature: 0 }), {
       temperature: 0,
