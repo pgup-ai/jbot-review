@@ -459,7 +459,8 @@ export async function listPriorJbotThreads(
       // Before the disposition gates: outcomes cover skip/resolve-only threads too.
       // A bot's 👍 is not a human outcome — mirrors the [bot] exclusion in humanReplies.
       const isHuman = (comment: (typeof comments)[number]) =>
-        comment.author?.login !== viewerLogin && !comment.author?.login?.endsWith('[bot]');
+        !isViewerActor(comment.author?.login, viewerLogin) &&
+        !comment.author?.login?.endsWith('[bot]');
       const count = (content: string) =>
         topLevel.reactionGroups
           ?.find((group) => group.content === content)
@@ -1291,19 +1292,19 @@ export function selectResolvedJbotReviewsToFinalize(
 
 /**
  * Prior clean reviews a newly posted review supersedes, including ones holding
- * only unverified concerns: the next completed run re-checks those files.
- * Reviews with graded findings and incomplete-coverage reviews stay visible.
+ * only unverified concerns that their baseline marked for recheck. Reviews with
+ * graded findings and incomplete-coverage reviews stay visible.
  */
 export function selectSupersededCleanJbotReviews(
   reviews: readonly JbotReviewGroup[],
+  rechecksUnverified: (body: string) => boolean,
 ): JbotReviewGroup[] {
   return reviews.filter(
     (review) =>
       !review.isMinimized &&
       review.threads.length === 0 &&
       parseExpectedThreadCount(review.body) === 0 &&
-      // Outside-the-diff findings live only in the body, behind a nonzero severity count.
-      (parseSeverityTotals(review.body)?.every((count) => count === 0) ?? true) &&
+      isUngradedOrRechecked(review.body, rechecksUnverified) &&
       Boolean(completedReviewHead(review.body) ?? completedReviewHead(review.body, 'incremental')),
   );
 }
@@ -1363,9 +1364,13 @@ function parseReviewFindingCount(body: string): number | undefined {
   return parseSummaryCounts(body)?.[0];
 }
 
-/** Graded findings by severity (P0..nit), excluding unverified concerns. */
-function parseSeverityTotals(body: string): number[] | undefined {
-  return parseSummaryCounts(body)?.slice(1, 6);
+function isUngradedOrRechecked(body: string, rechecksUnverified: (body: string) => boolean) {
+  const counts = parseSummaryCounts(body);
+  if (!counts) return true;
+  // Outside-the-diff findings live only in the body, behind a nonzero severity count.
+  if (counts.slice(1, 6).some((count) => count > 0)) return false;
+  // A concern outside the PR records no recheck, so no later review revisits it.
+  return !counts[6] || rechecksUnverified(body);
 }
 
 /** Records how many threads this review expected, so finalization has a target that can be met. */

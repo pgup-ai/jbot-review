@@ -6292,7 +6292,10 @@ async function minimizeSupersededCleanReviews(
   reviews: readonly JbotReviewGroup[],
   log: (msg: string) => void,
 ): Promise<void> {
-  for (const review of selectSupersededCleanJbotReviews(reviews)) {
+  for (const review of selectSupersededCleanJbotReviews(
+    reviews,
+    (body) => (reviewBaseline(body)?.recheck?.length ?? 0) > 0,
+  )) {
     try {
       await minimizePullRequestReview(octokit, review.nodeId, 'OUTDATED');
       log(`Minimized superseded clean jbot-review ${review.id}.`);

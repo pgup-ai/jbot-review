@@ -444,35 +444,38 @@ describe('superseded clean review selection', () => {
       threads: [],
       ...overrides,
     });
-    const selected = selectSupersededCleanJbotReviews([
-      review({ id: 1 }),
-      review({ id: 2, isMinimized: true }),
-      review({
-        id: 3,
-        body: `${REVIEW_BODY}\n<!-- jbot-review:threads:1 -->`,
-        threads: [{ id: 't3', isResolved: false }],
-      }),
-      // Outside-the-diff finding: no thread, but the body still carries it.
-      review({ id: 4, body: `${REVIEW_BODY}\n<!-- jbot-review:threads:0 -->` }),
-      // Legacy body without the thread-count marker.
-      review({ id: 5, body: '## J-Bot Code Review\n\n✅ _No new findings._' }),
-      review({
-        id: 6,
-        body: clean.replace(/completed-head:[0-9a-f]+/, 'incomplete'),
-      }),
-      review({ id: 7, body: clean.replace('completed-head', 'incremental-head') }),
-      review({
-        id: 8,
-        body: clean.replace(
-          '✅ _No new findings._',
-          [
-            '| Total | P0 | P1 | P2 | P3 | nit | Unverified |',
-            '| ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
-            '| 2 | 0 | 0 | 0 | 0 | 0 | 2 |',
-          ].join('\n'),
-        ),
-      }),
-    ]);
+    const unverifiedOnly = clean.replace(
+      '✅ _No new findings._',
+      [
+        '| Total | P0 | P1 | P2 | P3 | nit | Unverified |',
+        '| ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+        '| 2 | 0 | 0 | 0 | 0 | 0 | 2 |',
+      ].join('\n'),
+    );
+    const selected = selectSupersededCleanJbotReviews(
+      [
+        review({ id: 1 }),
+        review({ id: 2, isMinimized: true }),
+        review({
+          id: 3,
+          body: `${REVIEW_BODY}\n<!-- jbot-review:threads:1 -->`,
+          threads: [{ id: 't3', isResolved: false }],
+        }),
+        // Outside-the-diff finding: no thread, but the body still carries it.
+        review({ id: 4, body: `${REVIEW_BODY}\n<!-- jbot-review:threads:0 -->` }),
+        // Legacy body without the thread-count marker.
+        review({ id: 5, body: '## J-Bot Code Review\n\n✅ _No new findings._' }),
+        review({
+          id: 6,
+          body: clean.replace(/completed-head:[0-9a-f]+/, 'incomplete'),
+        }),
+        review({ id: 7, body: clean.replace('completed-head', 'incremental-head') }),
+        review({ id: 8, body: `rechecked\n${unverifiedOnly}` }),
+        // Unverified concern outside the PR: no recheck baseline, so it stays.
+        review({ id: 9, body: unverifiedOnly }),
+      ],
+      (body) => body.includes('rechecked'),
+    );
 
     assert.deepEqual(
       selected.map((item) => item.id),
@@ -777,8 +780,11 @@ describe('resolved review finalization', () => {
     const result = await listPriorJbotThreads(octokit as unknown as Octokit, 'acme', 'widget', 1);
 
     assert.deepEqual(
-      result.outcomes.map(({ threadId }) => threadId),
-      ['PRRT_resolved', 'PRRT_file'],
+      result.outcomes.map(({ threadId, humanReplies }) => ({ threadId, humanReplies })),
+      [
+        { threadId: 'PRRT_resolved', humanReplies: 0 },
+        { threadId: 'PRRT_file', humanReplies: 0 },
+      ],
     );
     assert.deepEqual(
       selectResolvedJbotReviewsToFinalize(result.reviewGroups, []).map((review) => review.id),
