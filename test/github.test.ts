@@ -602,10 +602,9 @@ describe('resolved review finalization', () => {
     assert.match(query, /classifier: OUTDATED/);
   });
 
-  it('reads summary minimization while grouping direct and linked threads', async () => {
+  function summaryOctokit(viewer: string, graphqlAuthor: string, minimized: unknown[] = []) {
     const listReviews = {};
     const listReviewComments = {};
-    let minimizationVariables: unknown;
     const octokit = {
       rest: { pulls: { listReviews, listReviewComments } },
       paginate: async (endpoint: unknown) => {
@@ -655,11 +654,11 @@ describe('resolved review finalization', () => {
       },
       graphql: async (query: string, variables: unknown) => {
         if (query.includes('JbotReviewMinimization')) {
-          minimizationVariables = variables;
+          minimized.push(variables);
           return { nodes: [{ id: 'PRR_77', isMinimized: true }] };
         }
         return {
-          viewer: { login: 'github-actions' },
+          viewer: { login: viewer },
           repository: {
             pullRequest: {
               reviewThreads: {
@@ -678,13 +677,13 @@ describe('resolved review finalization', () => {
                           databaseId: 100,
                           body: 'finding\n\n<!-- jbot-review:finding -->',
                           url: 'https://github.com/acme/widget/pull/1#discussion_r100',
-                          author: { login: 'github-actions[bot]' },
+                          author: { login: graphqlAuthor },
                         },
                         {
                           databaseId: 101,
                           body: '✅ Addressed.\n\n<!-- jbot-review:addressed -->',
                           url: 'https://github.com/acme/widget/pull/1#discussion_r101',
-                          author: { login: 'github-actions[bot]' },
+                          author: { login: graphqlAuthor },
                         },
                       ],
                     },
@@ -701,13 +700,13 @@ describe('resolved review finalization', () => {
                           databaseId: 200,
                           body: 'file finding\n\n<!-- jbot-review:finding -->',
                           url: 'https://github.com/acme/widget/pull/1#discussion_r200',
-                          author: { login: 'github-actions[bot]' },
+                          author: { login: graphqlAuthor },
                         },
                         {
                           databaseId: 201,
                           body: '✅ Addressed.\n\n<!-- jbot-review:addressed -->',
                           url: 'https://github.com/acme/widget/pull/1#discussion_r201',
-                          author: { login: 'github-actions[bot]' },
+                          author: { login: graphqlAuthor },
                         },
                       ],
                     },
@@ -719,6 +718,12 @@ describe('resolved review finalization', () => {
         };
       },
     };
+    return octokit;
+  }
+
+  it('reads summary minimization while grouping direct and linked threads', async () => {
+    const minimized: unknown[] = [];
+    const octokit = summaryOctokit('github-actions', 'github-actions[bot]', minimized);
 
     const result = await listPriorJbotThreads(octokit as unknown as Octokit, 'acme', 'widget', 1);
 
@@ -737,7 +742,7 @@ describe('resolved review finalization', () => {
         { threadId: 'PRRT_file', addressed: true, resolved: true, humanReplies: 0 },
       ],
     );
-    assert.deepEqual(minimizationVariables, { ids: ['PRR_77'] });
+    assert.deepEqual(minimized, [{ ids: ['PRR_77'] }]);
     assert.deepEqual(result.reviewGroups, [
       {
         id: 77,
@@ -750,6 +755,20 @@ describe('resolved review finalization', () => {
         ],
       },
     ]);
+    assert.deepEqual(
+      selectResolvedJbotReviewsToFinalize(result.reviewGroups, []).map((review) => review.id),
+      [77],
+    );
+  });
+  it('recognizes Actions threads when the GraphQL viewer is github-actions[bot]', async () => {
+    const octokit = summaryOctokit('github-actions[bot]', 'github-actions');
+
+    const result = await listPriorJbotThreads(octokit as unknown as Octokit, 'acme', 'widget', 1);
+
+    assert.deepEqual(
+      result.outcomes.map(({ threadId }) => threadId),
+      ['PRRT_resolved', 'PRRT_file'],
+    );
     assert.deepEqual(
       selectResolvedJbotReviewsToFinalize(result.reviewGroups, []).map((review) => review.id),
       [77],

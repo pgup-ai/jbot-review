@@ -1190,18 +1190,20 @@ export function isBotAddressedReply(
   body: string | undefined,
   viewerLogin: string,
 ): boolean {
-  // Match the bot's own identity like isJbotFinding/removeOwnPrReaction do: on
-  // GitHub Actions the viewer is `github-actions` but replies are authored as
-  // `github-actions[bot]`. The alias only matches the bot's Actions identity,
-  // never a human, so marker forgery by a PR author is still rejected.
+  // The Actions alias in isViewerActor never matches a human, so marker forgery
+  // by a PR author is still rejected.
   const isBot = isViewerActor(authorLogin, viewerLogin);
   return isBot && hasInternalMarker(body, ADDRESSED_MARKER);
 }
 
+// REST and GraphQL disagree on the Actions bot's login (`github-actions[bot]` vs
+// `github-actions`), on both the viewer and the author. No human can own either.
+const ACTIONS_LOGINS = new Set(['github-actions', 'github-actions[bot]']);
+
 function isViewerActor(authorLogin: string | undefined, viewerLogin: string): boolean {
   return (
     authorLogin === viewerLogin ||
-    (authorLogin === 'github-actions[bot]' && viewerLogin === 'github-actions')
+    (ACTIONS_LOGINS.has(authorLogin ?? '') && ACTIONS_LOGINS.has(viewerLogin))
   );
 }
 
