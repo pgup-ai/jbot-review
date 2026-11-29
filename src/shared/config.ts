@@ -158,7 +158,14 @@ export function sizedModelOptions(
   modelOptions: Record<string, unknown>,
   explicit: boolean | undefined,
 ): Record<string, unknown> {
-  if (explicit) return modelOptions;
+  if (explicit) {
+    // A pin lets its compliance effort through, so an explicit main request for it is re-pinned here.
+    const config = modelConfigFor(providerID, modelID);
+    return config?.complianceReasoningEffort !== undefined &&
+      modelOptions.reasoningEffort === config.complianceReasoningEffort
+      ? { ...modelOptions, reasoningEffort: config.reasoningEfforts?.[0] }
+      : modelOptions;
+  }
   const sized = defaultModelOptions(providerID, modelID, patchBytes);
   return sized.reasoningEffort === modelOptions.reasoningEffort ? modelOptions : sized;
 }

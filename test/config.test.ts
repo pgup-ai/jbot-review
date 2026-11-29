@@ -83,6 +83,11 @@ describe('GLM 5.3 effort pin', () => {
         supportedModelOptions(provider, model, { reasoningEffort: 'medium' }, 'down'),
         { reasoningEffort: 'high' },
       );
+    // An explicit main `low` is re-pinned before any session sees it.
+    assert.deepEqual(
+      sizedModelOptions('vibe', 'zai-glm-5-3', 0, { reasoningEffort: 'low', temperature: 0 }, true),
+      { reasoningEffort: 'high', temperature: 0 },
+    );
     // Defaults start at high; compliance's `low` is the one effort let through.
     assert.deepEqual(defaultModelOptions('vibe', 'zai-glm-5-3'), { reasoningEffort: 'high' });
     assert.deepEqual(
