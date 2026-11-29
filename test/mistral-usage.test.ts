@@ -125,7 +125,7 @@ describe('pickMistralApiKey', () => {
   it('picks the key with the largest share of its API allowance left, across currencies', () => {
     const picked = pickMistralApiKey(
       [
-        // $27.95 left beats €25.50 as a bare number, but €25.50 is the whole allowance.
+        // $27.96 left beats €25.50 as a bare number, but €25.50 is the whole allowance.
         { key: 'key-aaaa', budget: { usedPercent: 6.8, limit: 30, currency: 'USD' }, payg: true },
         { key: 'key-bbbb', budget: { usedPercent: 0, limit: 25.5, currency: 'EUR' }, payg: false },
         { key: 'key-cccc', payg: false },
