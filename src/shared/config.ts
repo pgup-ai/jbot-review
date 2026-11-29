@@ -596,6 +596,8 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     keyInput: 'mistral-api-key',
     // `-free` normalizes away, so the vibe-free SKU keys as `…-vibe`.
     models: {
+      // Vibe forwards each session's effort, so DeepSeek needs the same `low` pin here.
+      'deepseek-v4-1-flash-1017': { reasoningEfforts: ['low'] },
       'zai-glm-5-3': GLM_5_3,
       'zai-glm-5-3-flash': GLM_5_3,
       'zai-glm-5-3-flash-vibe': GLM_5_3,

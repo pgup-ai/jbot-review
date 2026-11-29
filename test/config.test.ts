@@ -92,6 +92,16 @@ describe('GLM 5.3 effort pin', () => {
         reasoningEffort: 'low',
       },
     );
+    // Vibe's DeepSeek verifier under a `high` GLM main stays at `low`.
+    assert.deepEqual(
+      supportedModelOptions(
+        'vibe',
+        'deepseek-v4-1-flash-1017',
+        verificationModelOptions({ reasoningEffort: 'high' }, undefined),
+        'down',
+      ),
+      { reasoningEffort: 'low' },
+    );
     // A verifier derived from a `low` main lands on the pin, not compliance's `low`.
     assert.deepEqual(
       pinnedModelOptions(
