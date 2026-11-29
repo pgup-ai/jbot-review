@@ -195,9 +195,9 @@ const COMMANDCODE_MODEL_EFFORTS: Record<string, { tiers: readonly string[]; fall
   'xiaomi/mimo-v2.6-pro': { tiers: [] },
   'xiaomi/mimo-v2.6-pro-ultraspeed': { tiers: [] },
   // GLM 5.3 is pinned to `high` in every role, as in config.ts.
-  'z-ai/glm-5.3-flash': { tiers: ['high'], fallback: 'high' },
-  'z-ai/glm-5.3-flashx': { tiers: ['high'], fallback: 'high' },
-  'zai-org/glm-5.3': { tiers: ['high'], fallback: 'high' },
+  'z-ai/glm-5.3-flash': { tiers: ['high'] },
+  'z-ai/glm-5.3-flashx': { tiers: ['high'] },
+  'zai-org/glm-5.3': { tiers: ['high'] },
 };
 
 /**
@@ -212,7 +212,10 @@ export function commandCodeReasoningEffort(
   const { modelID } = parseModelName(model);
   const effort = modelOptions?.reasoningEffort;
   const entry = COMMANDCODE_MODEL_EFFORTS[modelID];
-  if (typeof effort !== 'string' || !entry?.tiers.length) return undefined;
+  if (!entry?.tiers.length) return undefined;
+  // A single-tier ladder pins the effort, `none` and an omitted one included.
+  if (entry.tiers.length === 1) return entry.tiers[0];
+  if (typeof effort !== 'string') return undefined;
   if (entry.tiers.includes(effort)) return effort;
   return explicit ? clampReasoningEffort(effort, entry.tiers) : entry.fallback;
 }

@@ -102,12 +102,22 @@ describe('xiaomi-token-plan-sgp (native Models.dev provider)', () => {
       ['opencode', 'glm-5.3-free'],
       ['zai-coding-plan', 'glm-5.3'],
       ['tokenrouter', 'z-ai/glm-5.3-free'],
+      ['zai-coding-plan', 'glm-5.3-highspeed'],
+      ['openrouter', 'z-ai/glm-5.3-flashx'],
+      ['nvidia', 'z-ai/glm-5.3'],
+      ['fireworks-ai', 'accounts/fireworks/models/glm-5p3-flash'],
       ['mistral', 'zai-glm-5-3'],
       ['vibe', 'zai-glm-5-3-flash'],
+      ['vibe', 'zai-glm-5-3-flash-vibe-free'],
     ] as const)
       assert.deepEqual(supportedModelOptions(provider, model, { reasoningEffort: 'low' }, 'down'), {
         reasoningEffort: 'high',
       });
+    // Explicit options that omit the effort still get the pin.
+    assert.deepEqual(supportedModelOptions('opencode-go', 'glm-5.3', { temperature: 0 }), {
+      temperature: 0,
+      reasoningEffort: 'high',
+    });
   });
 
   it('clamps a reasoning effort the model would reject to the nearest tier', () => {

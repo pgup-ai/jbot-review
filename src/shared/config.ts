@@ -354,6 +354,11 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     defaultModel: 'openrouter/openai/gpt-4o-mini',
     keyEnv: 'OPENROUTER_API_KEY',
     keyInput: 'openrouter-api-key',
+    models: {
+      'z-ai/glm-5.3': GLM_5_3,
+      'z-ai/glm-5.3-flash': GLM_5_3,
+      'z-ai/glm-5.3-flashx': GLM_5_3,
+    },
   },
   nvidia: {
     defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
@@ -363,7 +368,11 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     // Kimi K3 accepts only low/high/max effort.
     promptCache: false,
     sessionConcurrency: 1,
-    models: { 'moonshotai/kimi-k3': { reasoningEfforts: ['low', 'high', 'max'] } },
+    models: {
+      'moonshotai/kimi-k3': { reasoningEfforts: ['low', 'high', 'max'] },
+      'z-ai/glm-5.3': GLM_5_3,
+      'z-ai/glm-5.3-flash': GLM_5_3,
+    },
   },
   'zai-coding-plan': {
     defaultModel: 'zai-coding-plan/glm-5.2',
@@ -373,6 +382,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
       ...GLM_PROMPT_CACHE_UNSUPPORTED_MODELS,
       'glm-5.3': GLM_5_3,
       'glm-5.3-flash': GLM_5_3,
+      'glm-5.3-highspeed': GLM_5_3,
     },
   },
   // Models.dev split Kimi For Coding by sign-up domain — global is kimi.ai, cn
@@ -412,6 +422,11 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     keyInput: 'fireworks-api-key',
     // Fireworks rejects opencode's promptCacheKey with a non-retryable 400 for every model.
     promptCache: false,
+    models: {
+      'accounts/fireworks/models/glm-5p3': GLM_5_3,
+      'accounts/fireworks/models/glm-5p3-flash': GLM_5_3,
+      'accounts/fireworks/routers/glm-5p3-fast': GLM_5_3,
+    },
   },
   // promptCache off: the endpoint is unverified for opencode's promptCacheKey.
   mistral: {
@@ -552,7 +567,12 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     defaultModel: 'vibe/deepseek-v4-1-flash-1017',
     keyEnv: 'MISTRAL_API_KEY',
     keyInput: 'mistral-api-key',
-    models: { 'zai-glm-5-3': GLM_5_3, 'zai-glm-5-3-flash': GLM_5_3 },
+    // `-free` normalizes away, so the vibe-free SKU keys as `…-vibe`.
+    models: {
+      'zai-glm-5-3': GLM_5_3,
+      'zai-glm-5-3-flash': GLM_5_3,
+      'zai-glm-5-3-flash-vibe': GLM_5_3,
+    },
   },
   // Laguna S 2.1 works through Poolside's chat-completions endpoint when
   // named explicitly, despite being absent from its advertised model catalog.
@@ -707,12 +727,16 @@ export function supportedModelOptions(
   ties: 'up' | 'down' = 'up',
 ): Record<string, unknown> | undefined {
   const supported = modelConfigFor(providerID, modelID)?.reasoningEfforts;
-  const effort = modelOptions?.reasoningEffort;
-  if (!supported || typeof effort !== 'string' || supported.includes(effort)) return modelOptions;
-  // A single-tier ladder pins the effort, `none` included.
-  const clamped =
-    supported.length === 1 ? supported[0] : clampReasoningEffort(effort, supported, ties);
-  const { reasoningEffort: _dropped, ...rest } = modelOptions!;
+  if (!supported || !modelOptions) return modelOptions;
+  const effort = modelOptions.reasoningEffort;
+  // A single-tier ladder pins the effort, `none` and an omitted one included.
+  if (supported.length === 1)
+    return effort === supported[0]
+      ? modelOptions
+      : { ...modelOptions, reasoningEffort: supported[0] };
+  if (typeof effort !== 'string' || supported.includes(effort)) return modelOptions;
+  const clamped = clampReasoningEffort(effort, supported, ties);
+  const { reasoningEffort: _dropped, ...rest } = modelOptions;
   return clamped ? { ...rest, reasoningEffort: clamped } : rest;
 }
 

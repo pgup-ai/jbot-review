@@ -158,6 +158,8 @@ describe('CommandCode CLI provider helpers', () => {
     for (const glm of ['z-ai/glm-5.3-flash', 'z-ai/glm-5.3-flashx', 'zai-org/glm-5.3']) {
       assert.equal(effortOf(`commandcode/${glm}`, { reasoningEffort: 'medium' }), 'high');
       assert.equal(effortOf(`commandcode/${glm}`, { reasoningEffort: 'low' }, true), 'high');
+      assert.equal(effortOf(`commandcode/${glm}`, { reasoningEffort: 'none' }, true), 'high');
+      assert.equal(effortOf(`commandcode/${glm}`, { temperature: 0 }, true), 'high');
     }
     // Models that declare medium get it for mains and low for aux sessions.
     for (const model of [
