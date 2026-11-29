@@ -165,7 +165,13 @@ export function pickMistralApiKey(
   const reachable = runnable.filter((probe): probe is ReadProbe => probe.budget !== undefined);
   const open = reachable.filter((probe) => left(probe.budget) > 0);
   const share = ({ budget }: ReadProbe) => left(budget) / budget.limit;
-  const best = (pool: ReadProbe[]) => pool.reduce((a, b) => (share(b) > share(a) ? b : a));
+  // Equal shares in one currency go to the deeper balance; amounts never compare across currencies.
+  const deeper = (a: ReadProbe, b: ReadProbe) =>
+    share(b) === share(a) &&
+    b.budget.currency === a.budget.currency &&
+    left(b.budget) > left(a.budget);
+  const best = (pool: ReadProbe[]) =>
+    pool.reduce((a, b) => (share(b) > share(a) || deeper(a, b) ? b : a));
   const picked = (probe: MistralKeyProbe, prefix: string) => ({
     key: probe.key,
     reason:

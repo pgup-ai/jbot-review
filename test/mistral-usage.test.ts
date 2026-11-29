@@ -137,6 +137,19 @@ describe('pickMistralApiKey', () => {
       picked.reason,
       /^picked 2\/3 \(…bbbb, API allowance 0% used \(25\.50 of 25\.5 EUR left/,
     );
+    // Equal shares in one currency go to the larger balance, whatever the list order.
+    const fresh = (limit: number) => ({ usedPercent: 0, limit, currency: 'USD' });
+    assert.equal(
+      pickMistralApiKey(
+        [
+          { key: 'key-smal', budget: fresh(10), payg: false },
+          { key: 'key-bigg', budget: fresh(300), payg: false },
+        ],
+        NOW,
+        'vibe',
+      ).key,
+      'key-bigg',
+    );
   });
 
   it('once every readable allowance is spent, prefers pay-as-you-go, then unknown usage', () => {
