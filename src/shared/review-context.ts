@@ -1287,22 +1287,20 @@ export function splitRoutedSections(
   source = doc.text,
   absent = 'not found',
 ): GuidelineDoc[] {
-  const { sections, found, missing } = routedRuleSections(source.replace(/\r\n/g, '\n'), rules);
-  let rest = doc.text.replace(/\r\n/g, '\n');
-  for (const { text } of sections) {
-    // The whole-file cap can cut a cited section: drop the cut copy from its heading
-    // on, keeping the notice that later text was not loaded. Only text the section
-    // starts with is that copy; a fenced example of its heading is not.
-    const cut = `\n${rest}`.lastIndexOf(`\n${text.split('\n', 1)[0]}\n`);
-    const notice = rest.match(/\n\[Guidance truncated[^\n]*\]$/)?.[0] ?? '';
-    const copy = cut < 0 ? '' : rest.slice(cut, rest.length - notice.length).trimEnd();
-    rest = rest.includes(text)
-      ? rest.replace(text, '')
-      : copy && text.startsWith(copy)
-        ? rest.slice(0, cut) + notice
-        : rest;
-  }
-  rest = rest.replace(/\n{3,}/g, '\n\n').trim();
+  const full = source.replace(/\r\n/g, '\n').trimStart();
+  const { sections, found, missing } = routedRuleSections(full, rules);
+  const loaded = doc.text.replace(/\r\n/g, '\n');
+  // The loaded text is the source's opening, plus a notice when the whole-file cap cut it.
+  const notice = loaded.match(/\n\[Guidance truncated[^\n]*\]$/)?.[0] ?? '';
+  let rest = loaded.slice(0, loaded.length - notice.length).trimEnd();
+  const length = full.startsWith(rest) ? rest.length : 0;
+  // Remove each section by its place in the source, last first, so a section the cap
+  // cut loses only its loaded part and a look-alike heading elsewhere is left alone.
+  const starts = sections.map(({ text }) => ({ text, at: full.indexOf(text) }));
+  for (const { text, at } of starts.sort((x, y) => y.at - x.at))
+    if (!length) rest = rest.replace(text, '');
+    else if (at < length) rest = rest.slice(0, at) + rest.slice(Math.min(at + text.length, length));
+  rest = `${rest.replace(/\n{3,}/g, '\n\n').trim()}\n${notice}`.trim();
   const note = renderOmissionNote(
     missing.map((key) => `§${key} (${absent})`),
     doc.label,

@@ -304,6 +304,10 @@ describe('discoverGuidelineDocs with diff routing', () => {
       'NESTED body',
       '## 3. Uncited',
       'THREE body',
+      // A fenced example of a cited heading is not that section.
+      '```md',
+      '## 5. Late',
+      '```',
       '## 4. Defaults',
       'DEFAULT one',
       'DEFAULT two',
@@ -336,7 +340,7 @@ describe('discoverGuidelineDocs with diff routing', () => {
     assert.match(split[4].text, /LATE tail/);
     assert.equal(
       split[5].text,
-      '# Invariants\nintro\n\n## 3. Uncited\nTHREE body\n\n[Guidance truncated after 64 bytes to keep the review prompt bounded.]',
+      '# Invariants\nintro\n\n## 3. Uncited\nTHREE body\n```md\n## 5. Late\n```\n\n[Guidance truncated after 64 bytes to keep the review prompt bounded.]',
     );
     assert.match(
       split[6].text,
