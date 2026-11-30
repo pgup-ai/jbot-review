@@ -310,7 +310,7 @@ describe('discoverGuidelineDocs with diff routing', () => {
       label: '.pr-governance/design/INVARIANTS.md',
       relevance: 3 as const,
       // The whole-file cap cut §5 mid-section in the loaded text.
-      text: `${capped}\n## 5. Late\nLATE head\n\n[Guidance truncated]`,
+      text: `${capped}\n## 5. Late\nLATE head\n\n[Guidance truncated after 64 bytes to keep the review prompt bounded.]`,
     };
     const split = splitRoutedSections(
       doc,
@@ -329,7 +329,10 @@ describe('discoverGuidelineDocs with diff routing', () => {
     assert.match(split[1].text, /TWO body[^]*NESTED body/);
     assert.equal(split[2].text, '## 4. Defaults\nDEFAULT one\nDEFAULT two');
     assert.match(split[4].text, /LATE tail/);
-    assert.equal(split[5].text, '# Invariants\nintro\n\n## 3. Uncited\nTHREE body');
+    assert.equal(
+      split[5].text,
+      '# Invariants\nintro\n\n## 3. Uncited\nTHREE body\n\n[Guidance truncated after 64 bytes to keep the review prompt bounded.]',
+    );
     assert.match(split[6].text, /§9 \(not found\)/);
   });
 
