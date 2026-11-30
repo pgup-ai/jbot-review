@@ -246,6 +246,11 @@ export async function listPrComments(
   });
 }
 
+interface GraphqlActor {
+  __typename?: string;
+  login: string;
+}
+
 interface ReviewThreadsResponse {
   viewer: {
     login: string;
@@ -271,9 +276,7 @@ interface ReviewThreadsResponse {
               body: string;
               url: string;
               authorAssociation?: string;
-              author?: {
-                login: string;
-              } | null;
+              author?: GraphqlActor | null;
               reactionGroups?: Array<{
                 content: string;
                 reactors: { nodes?: Array<{ __typename: string } | null> | null };
@@ -378,6 +381,7 @@ export async function listPriorJbotThreads(
                   url
                   authorAssociation
                   author {
+                    __typename
                     login
                   }
                   reactionGroups {
@@ -437,7 +441,7 @@ export async function listPriorJbotThreads(
       if (
         !isJbotFinding(
           topLevel.body,
-          topLevel.author?.login,
+          actorLogin(topLevel.author),
           viewerLogin,
           state.reviewIdByTopLevelId,
           topLevel.databaseId,
@@ -454,13 +458,13 @@ export async function listPriorJbotThreads(
       }
       const addressed =
         comments.some((comment) =>
-          isBotAddressedReply(comment.author?.login, comment.body, viewerLogin),
+          isBotAddressedReply(actorLogin(comment.author), comment.body, viewerLogin),
         ) || state.addressedTopLevelIds.has(topLevel.databaseId);
       // Before the disposition gates: outcomes cover skip/resolve-only threads too.
       // A bot's 👍 is not a human outcome — mirrors the [bot] exclusion in humanReplies.
       const isHuman = (comment: (typeof comments)[number]) =>
-        !isViewerActor(comment.author?.login, viewerLogin) &&
-        !comment.author?.login?.endsWith('[bot]');
+        !isViewerActor(actorLogin(comment.author), viewerLogin) &&
+        !actorLogin(comment.author)?.endsWith('[bot]');
       const count = (content: string) =>
         topLevel.reactionGroups
           ?.find((group) => group.content === content)
@@ -1191,21 +1195,23 @@ export function isBotAddressedReply(
   body: string | undefined,
   viewerLogin: string,
 ): boolean {
-  // The Actions alias in isViewerActor never matches a human, so marker forgery
+  // The bot alias in isViewerActor never matches a human, so marker forgery
   // by a PR author is still rejected.
   const isBot = isViewerActor(authorLogin, viewerLogin);
   return isBot && hasInternalMarker(body, ADDRESSED_MARKER);
 }
 
-// REST and GraphQL disagree on the Actions bot's login (`github-actions[bot]` vs
-// `github-actions`), on both the viewer and the author. No human can own either.
-const ACTIONS_LOGINS = new Set(['github-actions', 'github-actions[bot]']);
+/** GraphQL names a bot author without the `[bot]` suffix that REST and `viewer` give it. */
+function actorLogin(author: GraphqlActor | null | undefined): string | undefined {
+  return author?.__typename === 'Bot' && !author.login.endsWith('[bot]')
+    ? `${author.login}[bot]`
+    : author?.login;
+}
 
+// The Actions viewer can be `github-actions` while its comments are `github-actions[bot]`.
+// Only a bot's login carries `[bot]`, so the alias never matches a human.
 function isViewerActor(authorLogin: string | undefined, viewerLogin: string): boolean {
-  return (
-    authorLogin === viewerLogin ||
-    (ACTIONS_LOGINS.has(authorLogin ?? '') && ACTIONS_LOGINS.has(viewerLogin))
-  );
+  return authorLogin === viewerLogin || authorLogin === `${viewerLogin}[bot]`;
 }
 
 function findLatestJbotDecision(

@@ -409,6 +409,8 @@ describe('isBotAddressedReply', () => {
     // A PR author copying the hidden marker must NOT close the finding.
     assert.equal(isBotAddressedReply('attacker', marker, 'github-actions'), false);
     assert.equal(isBotAddressedReply('attacker', marker, 'jbot'), false);
+    // A human who took the app's bare name is not the app.
+    assert.equal(isBotAddressedReply('some-app', marker, 'some-app[bot]'), false);
     assert.equal(isBotAddressedReply('jbot', 'no marker here', 'jbot'), false);
     assert.equal(isBotAddressedReply(undefined, marker, 'jbot'), false);
   });
@@ -617,6 +619,7 @@ describe('resolved review finalization', () => {
   });
 
   function summaryOctokit(viewer: string, graphqlAuthor: string, minimized: unknown[] = []) {
+    const restLogin = graphqlAuthor.endsWith('[bot]') ? graphqlAuthor : `${graphqlAuthor}[bot]`;
     const listReviews = {};
     const listReviewComments = {};
     const octokit = {
@@ -627,7 +630,7 @@ describe('resolved review finalization', () => {
             {
               id: 77,
               node_id: 'PRR_77',
-              user: { login: 'github-actions[bot]' },
+              user: { login: restLogin },
               body: LINKED_REVIEW_BODY,
             },
           ];
@@ -636,28 +639,28 @@ describe('resolved review finalization', () => {
           return [
             {
               id: 100,
-              user: { login: 'github-actions[bot]' },
+              user: { login: restLogin },
               pull_request_review_id: 77,
               in_reply_to_id: null,
               body: 'finding\n\n<!-- jbot-review:finding -->',
             },
             {
               id: 101,
-              user: { login: 'github-actions[bot]' },
+              user: { login: restLogin },
               pull_request_review_id: 77,
               in_reply_to_id: 100,
               body: '✅ Addressed.\n\n<!-- jbot-review:addressed -->',
             },
             {
               id: 200,
-              user: { login: 'github-actions[bot]' },
+              user: { login: restLogin },
               pull_request_review_id: 88,
               in_reply_to_id: null,
               body: 'file finding\n\n<!-- jbot-review:finding -->',
             },
             {
               id: 201,
-              user: { login: 'github-actions[bot]' },
+              user: { login: restLogin },
               pull_request_review_id: 88,
               in_reply_to_id: 200,
               body: '✅ Addressed.\n\n<!-- jbot-review:addressed -->',
@@ -691,13 +694,13 @@ describe('resolved review finalization', () => {
                           databaseId: 100,
                           body: 'finding\n\n<!-- jbot-review:finding -->',
                           url: 'https://github.com/acme/widget/pull/1#discussion_r100',
-                          author: { login: graphqlAuthor },
+                          author: { __typename: 'Bot', login: graphqlAuthor },
                         },
                         {
                           databaseId: 101,
                           body: '✅ Addressed.\n\n<!-- jbot-review:addressed -->',
                           url: 'https://github.com/acme/widget/pull/1#discussion_r101',
-                          author: { login: graphqlAuthor },
+                          author: { __typename: 'Bot', login: graphqlAuthor },
                         },
                       ],
                     },
@@ -714,13 +717,13 @@ describe('resolved review finalization', () => {
                           databaseId: 200,
                           body: 'file finding\n\n<!-- jbot-review:finding -->',
                           url: 'https://github.com/acme/widget/pull/1#discussion_r200',
-                          author: { login: graphqlAuthor },
+                          author: { __typename: 'Bot', login: graphqlAuthor },
                         },
                         {
                           databaseId: 201,
                           body: '✅ Addressed.\n\n<!-- jbot-review:addressed -->',
                           url: 'https://github.com/acme/widget/pull/1#discussion_r201',
-                          author: { login: graphqlAuthor },
+                          author: { __typename: 'Bot', login: graphqlAuthor },
                         },
                       ],
                     },
@@ -774,8 +777,8 @@ describe('resolved review finalization', () => {
       [77],
     );
   });
-  it('recognizes Actions threads when the GraphQL viewer is github-actions[bot]', async () => {
-    const octokit = summaryOctokit('github-actions[bot]', 'github-actions');
+  it("recognizes an app's threads when GraphQL drops the [bot] suffix the viewer carries", async () => {
+    const octokit = summaryOctokit('review-app[bot]', 'review-app');
 
     const result = await listPriorJbotThreads(octokit as unknown as Octokit, 'acme', 'widget', 1);
 
