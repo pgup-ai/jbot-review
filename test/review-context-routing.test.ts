@@ -160,6 +160,10 @@ describe('discoverGuidelineDocs with diff routing', () => {
       docs.map((doc) => doc.label.replace(/.*\(/, '(')),
       ['(§13)', '(§13.1)', '(§16.2)'],
     );
+    assert.deepEqual(
+      docs.map((doc) => doc.ruleIds),
+      [['TS-13'], ['TS-13.1'], ['TS-16.2']],
+    );
     assert.match(docs[0].text, /NO-PESSIMISTIC-LOCKS/);
     assert.doesNotMatch(docs.map((doc) => doc.text).join('\n'), /SIBLING-RULE|x{3000}/);
   });
@@ -327,6 +331,7 @@ describe('discoverGuidelineDocs with diff routing', () => {
     );
     // A cited child stays inside its cited parent; a sub-rule brings its parent's short defaults.
     assert.match(split[1].text, /TWO body[^]*NESTED body/);
+    assert.deepEqual(split[1].ruleIds, ['INV-2', 'INV-2.1']);
     assert.equal(split[2].text, '## 4. Defaults\nDEFAULT one\nDEFAULT two');
     assert.match(split[4].text, /LATE tail/);
     assert.equal(

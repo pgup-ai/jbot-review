@@ -281,6 +281,21 @@ describe('parseFindingVerdicts', () => {
     ]);
   });
 
+  it('keeps the description quote only when the verdict declares that basis', () => {
+    const raw = JSON.stringify({
+      verdicts: [
+        { index: 0, verdict: 'refuted', basis: 'description', quote: 'Reader deploys first.' },
+        { index: 1, verdict: 'confirmed', basis: 'description' },
+        { index: 2, verdict: 'refuted', quote: 'Reader deploys first.' },
+      ],
+    });
+
+    assert.deepEqual(
+      parseFindingVerdicts(raw, 3, noLog)?.map((verdict) => verdict.description),
+      ['Reader deploys first.', '', undefined],
+    );
+  });
+
   it('skips out-of-range, duplicate, and unknown-verdict entries', () => {
     const raw = JSON.stringify({
       verdicts: [

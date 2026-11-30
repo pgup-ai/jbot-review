@@ -188,6 +188,8 @@ export interface FindingVerdict {
   reason?: string;
   finding?: Pick<Finding, 'title' | 'severity' | 'kind' | 'evidence'>;
   unavailable?: boolean;
+  /** Set when the verifier judged from the PR description: the text it quoted, or ''. */
+  description?: string;
   proof?: VerificationProof;
   support?: VerificationSupport;
   /** Driver-owned source checks; never parsed from model output. */

@@ -563,6 +563,41 @@ export function checkConfirmationEvidence(
   };
 }
 
+// The PR body or description (or a named part of it) directly followed by a statement
+// verb it is the subject of: "can list" or "; it may name" is not a requirement.
+const PR_STATEMENT_RULE =
+  /\b(?:PR|pull request)(?:['’]s)? (?:body|description)(?:['’]s(?: [\w-]+){1,3})? (?:(?:must|shall|should) (?:name|list|state|document|record|describe|explain|give|include)|names|lists|states|documents|records|describes|explains|gives|includes)\b/i;
+
+/** True when a cited rule's own text asks for something in the PR description. */
+export function citesPrStatementRule(ruleSections: string[]): boolean {
+  return ruleSections.some((section) => PR_STATEMENT_RULE.test(section));
+}
+
+/**
+ * The PR description is author text: it settles only a finding citing a rule that
+ * asks for a PR statement, drops one only when quoted verbatim, never a security or
+ * above-P2 finding, and shows nothing is missing when the verifier saw it truncated.
+ */
+export function checkDescriptionVerdict(
+  verdict: FindingVerdict,
+  finding: Pick<Finding, 'severity' | 'kind'>,
+  pr: { body: string; truncated: boolean; statementRule: boolean },
+): FindingVerdict {
+  if (verdict.description === undefined || verdict.verdict === 'uncertain') return verdict;
+  const squash = (text: string) => text.replace(/\s+/g, ' ').trim();
+  const quote = squash(verdict.description);
+  let reason: string | undefined;
+  if (!pr.statementRule)
+    reason = 'The finding cites no rule that asks for a statement in the PR description.';
+  else if (verdict.verdict === 'confirmed') {
+    if (pr.truncated) reason = 'The PR description was truncated; what it omits is unknown.';
+  } else if (finding.kind === 'security' || SEVERITY_RANK[finding.severity] < SEVERITY_RANK.P2)
+    reason = 'The PR description cannot refute a security or above-P2 finding.';
+  else if (quote.length < 8 || !squash(pr.body).includes(quote))
+    reason = 'The refutation did not quote text present in the PR description.';
+  return reason ? { index: verdict.index, verdict: 'uncertain', reason } : verdict;
+}
+
 export function requiresVerificationProof(
   finding: Pick<Finding, 'kind' | 'confidence' | 'verificationUncertain'>,
   correction?: FindingVerdict['finding'],
@@ -623,7 +658,14 @@ export function recheckReasons(verdicts: (FindingVerdict['verdict'] | undefined)
   return [...counts].map(([reason, count]) => `${reason} ${count}`).join(', ');
 }
 
-function confirmedFinding(finding: Finding, verdict: FindingVerdict): Finding {
+function confirmedFinding(target: Finding, verdict: FindingVerdict): Finding {
+  // A gap in the description shows nothing about the code, so it never blocks above P2.
+  const cap = (severity: Severity): Severity =>
+    verdict.description !== undefined && SEVERITY_RANK[severity] < SEVERITY_RANK.P2
+      ? 'P2'
+      : severity;
+  const finding: Finding =
+    cap(target.severity) === target.severity ? target : { ...target, severity: 'P2' };
   if (!isUnresolvedFinding(finding)) {
     const support = verdict.verifiedSupport;
     if (
@@ -656,7 +698,7 @@ function confirmedFinding(finding: Finding, verdict: FindingVerdict): Finding {
   return {
     ...finding,
     title: confirmed.title,
-    severity: confirmed.severity,
+    severity: cap(confirmed.severity),
     kind: confirmed.kind,
     evidence: confirmed.evidence,
     body: verdict.reason,

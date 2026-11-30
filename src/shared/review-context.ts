@@ -62,6 +62,8 @@ export interface GuidelineDoc {
   text: string;
   /** Higher = more relevant to the changed files (scoped > governance > root). */
   relevance: GuidelineRelevance;
+  /** The routed rules this document holds the section of, e.g. `TS-6` and a nested `TS-6.1`. */
+  ruleIds?: string[];
   /**
    * Path scopes a `.mdc` rule declared for itself (Cursor `globs:` frontmatter).
    * Absent for docs with no declared scope and for `alwaysApply: true` rules.
@@ -420,6 +422,7 @@ export function applicableGuidelines(
  */
 export function citedGuidelineSections(text: string, docs: GuidelineDoc[]): string[] {
   const sections = new Set<string>();
+  const cited = new Set<GuidelineDoc>();
   const pathOf = (doc: GuidelineDoc) => doc.label.replace(/ \(.*\)$/, '');
   const cites =
     /([\w./-]+\.mdc?)`?(?:\s*§\s*(?:([A-Za-z][A-Za-z0-9]*)-(\d+(?:\.\d+)*(?:-[A-Za-z0-9]+)?)|(\d+(?:\.\d+)*))|['’]s\s+|\s*[([`'"“‘]+\s*(?:#+\s+)?)/g;
@@ -458,9 +461,22 @@ export function citedGuidelineSections(text: string, docs: GuidelineDoc[]): stri
         : title && unique && selectGuidelineSections(doc.text, [title]);
       if (found) {
         sections.add(`### ${path} ${section ? `§${sectionLabel}` : `(${title})`}\n${found}`);
+        // A nested section leaves the rest of the document uncited.
+        if (found === doc.text.trim()) cited.add(doc);
         break;
       }
     }
+  }
+  // A bare `TS-20` names no file: only a routed rule section carries that ID.
+  for (const [full, id] of text.matchAll(
+    /\b([A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)*)(?:-[A-Za-z0-9]+)?\b/g,
+  )) {
+    // `INV-013-A` is an ID; `TS-20-based` is `TS-20` in a compound word.
+    const names = [full, id].map((name) => name.toUpperCase());
+    const name = names.find((name) => docs.some((doc) => doc.ruleIds?.includes(name)));
+    const doc = docs.find((doc) => name && doc.ruleIds?.includes(name));
+    // A section the finding also cited by file is already in.
+    if (doc && !cited.has(doc)) sections.add(`### ${pathOf(doc)} §${name}\n${doc.text}`);
   }
   return [...sections];
 }
@@ -1211,11 +1227,13 @@ function routedRuleSections(text: string, rules: { prefix: string; section: stri
     multiPrefix ? `${prefix}-${section}` : section;
   const extracted = uniqueRules.map(({ prefix, section }) => ({
     section,
+    ruleId: `${prefix}-${section}`,
     key: keyOf(prefix, section),
     text: extractRuleSection(text, section, prefix),
   }));
-  const found = extracted.filter((entry): entry is { section: string; key: string; text: string } =>
-    Boolean(entry.text),
+  const found = extracted.filter(
+    (entry): entry is { section: string; ruleId: string; key: string; text: string } =>
+      Boolean(entry.text),
   );
   // Cited sections not present in the source (removed, mis-numbered, or past
   // the MAX_RULE_DOC_BYTES read) — named in the omission note, never dropped
@@ -1238,7 +1256,7 @@ function routedRuleSections(text: string, rules: { prefix: string; section: stri
     const next = markdownHeadings(lines).find(({ line }) => line > 0)?.line;
     const own = lines.slice(0, next).join('\n').trim();
     if (own.includes('\n') && Buffer.byteLength(own) <= MAX_PARENT_RULE_BYTES)
-      found.push({ section: parent, key: keyOf(prefix, parent), text: own });
+      found.push({ section: parent, ruleId: id, key: keyOf(prefix, parent), text: own });
   }
   found.sort((a, b) => a.section.localeCompare(b.section, undefined, { numeric: true }));
   // A nested child (`### 6.1` under `## 6`) is already inside its selected
@@ -1253,7 +1271,7 @@ function routedRuleSections(text: string, rules: { prefix: string; section: stri
           (otherIndex < index && other.text === entry.text),
       ),
   );
-  return { sections, missing };
+  return { sections, found, missing };
 }
 
 /**
@@ -1269,7 +1287,7 @@ export function splitRoutedSections(
   source = doc.text,
   absent = 'not found',
 ): GuidelineDoc[] {
-  const { sections, missing } = routedRuleSections(source.replace(/\r\n/g, '\n'), rules);
+  const { sections, found, missing } = routedRuleSections(source.replace(/\r\n/g, '\n'), rules);
   let rest = doc.text.replace(/\r\n/g, '\n');
   for (const { text } of sections) {
     // The whole-file cap can cut a cited section: drop the cut copy from its heading
@@ -1288,7 +1306,12 @@ export function splitRoutedSections(
     doc.label,
   ).trim();
   return [
-    ...sections.map(({ key, text }) => ({ ...doc, label: `${doc.label} (§${key})`, text })),
+    ...sections.map(({ key, text }) => ({
+      ...doc,
+      label: `${doc.label} (§${key})`,
+      text,
+      ruleIds: found.filter((entry) => text.includes(entry.text)).map((entry) => entry.ruleId),
+    })),
     ...(rest ? [{ ...doc, text: rest }] : []),
     ...(note
       ? [
@@ -1525,7 +1548,7 @@ export async function discoverGuidelineDocs(
     } catch {
       return;
     }
-    const { sections: deduped, missing } = routedRuleSections(source.text, rules);
+    const { sections: deduped, found, missing } = routedRuleSections(source.text, rules);
     const sourceTruncated = source.truncated
       ? deduped
           .filter((entry) => source.text.trimEnd().endsWith(entry.text))
@@ -1606,6 +1629,9 @@ export async function discoverGuidelineDocs(
               label: `.pr-governance/${governanceRelPath} (${source.label})`,
               text: parts.join(''),
               relevance: GUIDELINE_RELEVANCE.scoped,
+              ruleIds: found
+                .filter((entry) => source.text.includes(entry.text))
+                .map((entry) => entry.ruleId),
             },
           ]
         : [];

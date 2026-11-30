@@ -4,6 +4,8 @@ import { describe, it } from 'node:test';
 import {
   anchorFindings,
   applyFindingVerdicts,
+  checkDescriptionVerdict,
+  citesPrStatementRule,
   filterFindings,
   filterReviewNoise,
   collapseRepeatedFindings,
@@ -1242,5 +1244,90 @@ describe('autoResolvableThreadIds', () => {
       'single',
       'unknown',
     ]);
+  });
+});
+
+describe('checkDescriptionVerdict', () => {
+  const body =
+    '## Summary\nAdds a status value.\n\n## Rollout\nDeploy the reader first;\nthe writer is gated by a flag.';
+  const pr = { body, truncated: false, statementRule: true };
+  const refuted = {
+    index: 0,
+    verdict: 'refuted' as const,
+    description: 'Deploy the reader first; the writer is gated by a flag.',
+  };
+  const absent = { index: 0, verdict: 'confirmed' as const, description: '' };
+
+  it('drops a rule-citing finding when the description states the required fact', () => {
+    assert.equal(checkDescriptionVerdict(refuted, finding({}), pr), refuted);
+    assert.equal(
+      checkDescriptionVerdict(
+        { ...refuted, description: 'All consumers were checked.' },
+        finding({}),
+        pr,
+      ).verdict,
+      'uncertain',
+    );
+  });
+
+  it('confirms the gap at P2 or lower when a complete description lacks the fact', () => {
+    assert.equal(checkDescriptionVerdict(absent, finding({ severity: 'P1' }), pr), absent);
+    const { findings } = applyFindingVerdicts([finding({ severity: 'P1' })], [0], [absent]);
+    assert.equal(findings[0].severity, 'P2');
+    assert.equal(isUnresolvedFinding(findings[0]), false);
+    const promoted = {
+      ...absent,
+      reason: 'The description names no deploy order.',
+      finding: {
+        title: 'No deploy order',
+        severity: 'P1' as const,
+        kind: 'docs' as const,
+        evidence: 'x',
+      },
+    };
+    const [candidate] = applyFindingVerdicts(
+      [finding({ confidence: 'low' })],
+      [0],
+      [promoted],
+    ).findings;
+    assert.deepEqual([candidate.severity, isUnresolvedFinding(candidate)], ['P2', false]);
+  });
+
+  it('treats a truncated description as unknown, never as absent', () => {
+    const truncated = { ...pr, truncated: true };
+    assert.equal(checkDescriptionVerdict(absent, finding({}), truncated).verdict, 'uncertain');
+    assert.equal(checkDescriptionVerdict(refuted, finding({}), truncated), refuted);
+  });
+
+  it('never lets the description refute a finding about code', () => {
+    for (const [target, cites] of [
+      [finding({}), false],
+      [finding({ kind: 'security' }), true],
+      [finding({ severity: 'P1' }), true],
+    ] as const)
+      assert.equal(
+        checkDescriptionVerdict(refuted, target, { ...pr, statementRule: cites }).verdict,
+        'uncertain',
+      );
+    const plain = { index: 0, verdict: 'refuted' as const };
+    assert.equal(
+      checkDescriptionVerdict(plain, finding({}), { ...pr, statementRule: false }),
+      plain,
+    );
+  });
+
+  it('accepts only a cited rule whose own text asks for a PR statement', () => {
+    assert.equal(
+      citesPrStatementRule([
+        "## 4. Rollouts\nThe PR body's Rollout section names the deploy order.",
+      ]),
+      true,
+    );
+    for (const rule of [
+      '## 7. Timeouts\nEvery outbound request sets a timeout.',
+      '## 8. Claims\nDo not rely on the PR description; it may name an order that never shipped.',
+      '## 9. Consumers\nWhile the PR description can list consumers, verify the code.',
+    ])
+      assert.equal(citesPrStatementRule([rule]), false, rule);
   });
 });

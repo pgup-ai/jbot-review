@@ -130,6 +130,8 @@ import { planReviewFanout } from './fanout.ts';
 import {
   applyFindingVerdicts,
   checkConfirmationEvidence,
+  checkDescriptionVerdict,
+  citesPrStatementRule,
   filterFindings,
   filterReviewNoise,
   collapseRepeatedFindings,
@@ -3850,6 +3852,7 @@ async function runReviewPipeline(params: {
         backend: auxBackend,
         model: auxModel,
         prContext: verifierPrContext,
+        pullBody,
         contextForTargets: verifierContextForTargets,
         promptBudget: auxPromptBudget,
         targets,
@@ -4067,6 +4070,7 @@ async function runReviewPipeline(params: {
           backend: auxBackend,
           model: auxModel,
           prContext: verifierPrContext,
+          pullBody,
           contextForTargets: verifierContextForTargets,
           promptBudget: auxPromptBudget,
           findings,
@@ -5027,6 +5031,7 @@ async function verifyFindings(params: {
   backend: ReviewBackend;
   model: string;
   prContext: string;
+  pullBody?: string;
   findings: Finding[];
   enabled: boolean;
   timeoutMs?: number;
@@ -5111,6 +5116,8 @@ type VerificationRequest = {
   workspace: string;
   model: string;
   prContext: string;
+  /** Untruncated, to check a verdict the verifier based on the description. */
+  pullBody?: string;
   targets: Finding[];
   timeoutMs?: number;
   modelOptions?: Record<string, unknown>;
@@ -5344,8 +5351,15 @@ async function verifyShard(
           : call();
       };
       const check = async (verdict: FindingVerdictList[number], suppliedOnly = false) => {
-        let result = checkConfirmationEvidence(verdict, sourceContext);
         const target = targets[verdict.index];
+        let result = checkConfirmationEvidence(verdict, sourceContext);
+        const body = params.pullBody ?? '';
+        if (target)
+          result = checkDescriptionVerdict(result, target, {
+            body,
+            truncated: truncatePrBody(body) !== body,
+            statementRule: citesPrStatementRule(extras[verdict.index].rules),
+          });
         if (params.verificationProof)
           result = await evidence!.check(result, target, suppliedOnly ? sourceContext : undefined);
         if (result.verdict === 'confirmed' && result.finding && target) {
