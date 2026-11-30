@@ -563,9 +563,10 @@ export function checkConfirmationEvidence(
   };
 }
 
-// The PR body or description as the subject of a statement verb, in one sentence.
+// The PR body or description (or a named part of it) directly followed by a statement
+// verb it is the subject of: "can list" or "; it may name" is not a requirement.
 const PR_STATEMENT_RULE =
-  /\b(?:PR|pull request)(?:['’]s)? (?:body|description)\b[^.\n]{0,80}\b(?:names?|lists?|states?|documents?|records?|describes?|explains?|gives?|includes?)\b/i;
+  /\b(?:PR|pull request)(?:['’]s)? (?:body|description)(?:['’]s(?: [\w-]+){1,3})? (?:(?:must|shall|should) (?:name|list|state|document|record|describe|explain|give|include)|names|lists|states|documents|records|describes|explains|gives|includes)\b/i;
 
 /** True when a cited rule's own text asks for something in the PR description. */
 export function citesPrStatementRule(ruleSections: string[]): boolean {

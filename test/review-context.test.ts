@@ -191,6 +191,7 @@ it('finds a routed rule section cited by its bare ID', () => {
     assert.deepEqual(citedGuidelineSections(cite, docs), [
       `### .pr-governance/design/STANDARDS.md §${id}\n${docs[0].text}`,
     ]);
+  assert.equal(citedGuidelineSections('Per STANDARDS.md §4 (TS-4).', docs).length, 1);
 });
 
 it('names the skipped sections of a cut doc in the full guidance notice', () => {

@@ -422,6 +422,7 @@ export function applicableGuidelines(
  */
 export function citedGuidelineSections(text: string, docs: GuidelineDoc[]): string[] {
   const sections = new Set<string>();
+  const cited = new Set<GuidelineDoc>();
   const pathOf = (doc: GuidelineDoc) => doc.label.replace(/ \(.*\)$/, '');
   const cites =
     /([\w./-]+\.mdc?)`?(?:\s*§\s*(?:([A-Za-z][A-Za-z0-9]*)-(\d+(?:\.\d+)*(?:-[A-Za-z0-9]+)?)|(\d+(?:\.\d+)*))|['’]s\s+|\s*[([`'"“‘]+\s*(?:#+\s+)?)/g;
@@ -460,6 +461,7 @@ export function citedGuidelineSections(text: string, docs: GuidelineDoc[]): stri
         : title && unique && selectGuidelineSections(doc.text, [title]);
       if (found) {
         sections.add(`### ${path} ${section ? `§${sectionLabel}` : `(${title})`}\n${found}`);
+        cited.add(doc);
         break;
       }
     }
@@ -469,10 +471,11 @@ export function citedGuidelineSections(text: string, docs: GuidelineDoc[]): stri
     /\b([A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)*)(?:-[A-Za-z0-9]+)?\b/g,
   )) {
     // `INV-013-A` is an ID; `TS-20-based` is `TS-20` in a compound word.
-    const cited = [full, id].map((name) => name.toUpperCase());
-    const name = cited.find((name) => docs.some((doc) => doc.ruleIds?.includes(name)));
+    const names = [full, id].map((name) => name.toUpperCase());
+    const name = names.find((name) => docs.some((doc) => doc.ruleIds?.includes(name)));
     const doc = docs.find((doc) => name && doc.ruleIds?.includes(name));
-    if (doc) sections.add(`### ${pathOf(doc)} §${name}\n${doc.text}`);
+    // A section the finding also cited by file is already in.
+    if (doc && !cited.has(doc)) sections.add(`### ${pathOf(doc)} §${name}\n${doc.text}`);
   }
   return [...sections];
 }

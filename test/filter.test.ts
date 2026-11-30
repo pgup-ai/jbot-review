@@ -1325,7 +1325,8 @@ describe('checkDescriptionVerdict', () => {
     );
     for (const rule of [
       '## 7. Timeouts\nEvery outbound request sets a timeout.',
-      '## 8. Claims\nDo not rely on the PR description. Check the code.',
+      '## 8. Claims\nDo not rely on the PR description; it may name an order that never shipped.',
+      '## 9. Consumers\nWhile the PR description can list consumers, verify the code.',
     ])
       assert.equal(citesPrStatementRule([rule]), false, rule);
   });
