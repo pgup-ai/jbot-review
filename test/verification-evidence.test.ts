@@ -1065,7 +1065,10 @@ test('ordinary verdicts keep identical prompts and model calls without support I
       },
     },
   });
-  assert.deepEqual(result, verdicts);
+  assert.deepEqual(
+    result,
+    verdicts.map((v) => (v.verdict === 'refuted' ? { ...v, refutedBy: 'tools' } : v)),
+  );
   assert.equal(calls, 1);
   assert.equal(headReads, 0);
   assert.equal(retrievals, 0);

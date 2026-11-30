@@ -194,6 +194,8 @@ export interface FindingVerdict {
   support?: VerificationSupport;
   /** Driver-owned source checks; never parsed from model output. */
   verifiedSupport?: VerifiedSupport;
+  /** Driver-owned: the verification pass a refutation came from. */
+  refutedBy?: 'tool-less' | 'tools';
 }
 
 export function parseVerificationProof(value: unknown): VerificationProof | undefined {

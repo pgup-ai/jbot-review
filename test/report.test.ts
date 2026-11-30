@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   ORPHANED_FINDINGS_HEADING,
   candidateDiagnostics,
+  refutedDiagnostics,
   describeIncompleteReason,
   describeMainCoverageGap,
   formatIncompleteCoverage,
@@ -45,6 +46,47 @@ test('candidate diagnostics retain unresolved details and distinguish verifier f
   );
   assert.equal(diagnostics.candidates.length, 3);
   assert.equal(diagnostics.candidates[0].body, candidates[0].body);
+});
+
+test('refuted diagnostics keep the candidate and verifier reason, most severe first, within the rendered byte budget', () => {
+  const dropped = [
+    { finding: f({ id: 'f1', severity: 'P3', title: 'Minor — naïve' }), reason: 'style only' },
+    {
+      finding: f({ id: 'f2', severity: 'P1', title: 'Major', body: 'Null deref.' }),
+      reason: 'guarded above',
+      refutedBy: 'tools' as const,
+    },
+  ];
+  const sessions = new Map([['f2', 'review-shard-1']]);
+  const render = (payload: unknown) => `prefix ${JSON.stringify(payload, null, 2)}\n`;
+  const parse = (text: string) => JSON.parse(text.slice('prefix '.length));
+  const all = refutedDiagnostics('a'.repeat(40), dropped, sessions, 4096, render);
+  assert.deepEqual(parse(all), {
+    schemaVersion: 1,
+    headSha: 'a'.repeat(40),
+    refuted: [
+      {
+        ...dropped[1].finding,
+        session: 'review-shard-1',
+        verifierReason: 'guarded above',
+        refutedBy: 'tools',
+      },
+      { ...dropped[0].finding, verifierReason: 'style only' },
+    ],
+    omitted: 0,
+  });
+
+  const bytes = Buffer.byteLength(all);
+  assert.ok(bytes > all.length);
+  assert.equal(refutedDiagnostics('a'.repeat(40), dropped, sessions, bytes, render), all);
+  const tight = refutedDiagnostics('a'.repeat(40), dropped, sessions, bytes - 1, render);
+  assert.ok(Buffer.byteLength(tight) < bytes);
+  assert.deepEqual(
+    parse(tight).refuted.map((record: Finding) => record.id),
+    ['f2'],
+  );
+  assert.equal(parse(tight).omitted, 1);
+  assert.equal(parse(refutedDiagnostics(undefined, dropped, sessions, 0, render)).omitted, 2);
 });
 
 test('collapsed concerns escape content, omit provider errors, and link the reviewed revision', () => {

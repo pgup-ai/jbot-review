@@ -1,6 +1,6 @@
 import { escapeHtml, formatFileList, neutralizeMarkers } from './text.ts';
 import type { Finding, Severity } from './types.ts';
-import { SEVERITY_RANK, isUnresolvedFinding } from './filter.ts';
+import { SEVERITY_RANK, isUnresolvedFinding, type VerdictApplication } from './filter.ts';
 import { formatFindingLabel, formatFindingLocation } from './github.ts';
 import { truncateUtf8WithNotice } from './prompt.ts';
 
@@ -535,4 +535,39 @@ export function candidateDiagnostics(headSha: string | undefined, findings: Find
       ...finding,
     })),
   };
+}
+
+/**
+ * Refuted candidates for run diagnostics, rendered by `render` with the most severe
+ * first: as many as keep the whole rendered text within `maxBytes`.
+ */
+export function refutedDiagnostics(
+  headSha: string | undefined,
+  dropped: VerdictApplication['dropped'],
+  sessions: Map<string, string>,
+  maxBytes: number,
+  render: (payload: unknown) => string,
+): string {
+  const records = [...dropped]
+    .sort((a, b) => SEVERITY_RANK[a.finding.severity] - SEVERITY_RANK[b.finding.severity])
+    .map(({ finding, reason, refutedBy }) => ({
+      ...finding,
+      session: finding.id === undefined ? undefined : sessions.get(finding.id),
+      verifierReason: reason,
+      refutedBy,
+    }));
+  const text = (kept: number) =>
+    render({
+      schemaVersion: 1,
+      headSha,
+      refuted: records.slice(0, kept),
+      omitted: records.length - kept,
+    });
+  let fits = 0;
+  for (let low = 1, high = records.length; low <= high;) {
+    const mid = (low + high) >> 1;
+    if (Buffer.byteLength(text(mid)) <= maxBytes) low = (fits = mid) + 1;
+    else high = mid - 1;
+  }
+  return text(fits);
 }

@@ -366,6 +366,7 @@ jobs:
           path: |
             .jbot-review/telemetry.jsonl
             .jbot-review/unverified-findings.json
+            .jbot-review/refuted-findings.json
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
