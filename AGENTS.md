@@ -127,11 +127,13 @@ cleanup pass and `jbot-review-pr-self-review` before opening or updating a PR.
    the ordered `permissions` ruleset (config-level and repeated on
    `session.create`: `edit`/`external_directory`/`question` deny, the shell
    globs from `BASH_PERMISSIONS`, plus a `subagent` deny so no child session
-   escapes the env allowlist and a `skill` deny so no skill catalog, from the
-   operator's HOME or the reviewed repo, reaches a prompt), the jbot plugin's
+   escapes the env allowlist, a `skill` deny so no skill catalog, from the
+   operator's HOME or the reviewed repo, reaches a prompt, and
+   `generate_image`/`generate_video` denies; `automations: false` in the
+   config keeps a session from scheduling prompts or shell commands), the jbot plugin's
    `context` hook (removes
    write/edit/patch/apply_patch/multiedit/question/subagent/task and the
-   webfetch/websearch/execute/image-generation tools from every request and every tool for the
+   webfetch/websearch/execute/image- and video-generation tools from every request and every tool for the
    single-shot agent, and drops the
    "Instructions from:" messages opencode's read tool injects for nested
    `AGENTS.md` files so repo text never reaches a session as instructions;

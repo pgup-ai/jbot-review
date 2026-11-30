@@ -128,11 +128,11 @@ manage PR reviews, then pass it through `thread-resolution-token`.
 All variants include the same reviewer code. Review prompts,
 model selection and finding policy are identical for supported routes.
 
-| Image tag          | Included local CLIs                            | Action entry point                       |
-| ------------------ | ---------------------------------------------- | ---------------------------------------- |
-| `latest` (default) | All supported CLIs                             | `pgup-ai/jbot-review-action@v0`          |
-| `latest-slim`      | OpenCode, DeepSeek Harness, CommandCode, Devin | `pgup-ai/jbot-review-action/slim@v0`     |
-| `latest-opencode`  | OpenCode, DeepSeek Harness                     | `pgup-ai/jbot-review-action/opencode@v0` |
+| Image tag          | Included local CLIs        | Action entry point                       |
+| ------------------ | -------------------------- | ---------------------------------------- |
+| `latest` (default) | All supported CLIs         | `pgup-ai/jbot-review-action@v0`          |
+| `latest-slim`      | OpenCode, Mistral Vibe     | `pgup-ai/jbot-review-action/slim@v0`     |
+| `latest-opencode`  | OpenCode, DeepSeek Harness | `pgup-ai/jbot-review-action/opencode@v0` |
 
 Use `:<commit-sha>`, `:<commit-sha>-slim` or `:<commit-sha>-opencode` to pin a
 published revision; the `latest` tags track successful builds of main. All
@@ -365,10 +365,10 @@ enumerable catalog command and is documented as that explicit boundary.
 | `opencode`              | `opencode/deepseek-v4.1-flash`                                  | `opencode-api-key`              | `OPENCODE_API_KEY`                   |
 | `opencode-go`           | `opencode-go/deepseek-v4.1-flash`                               | `opencode-api-key`              | `OPENCODE_API_KEY`                   |
 | `deepseek`              | `deepseek/deepseek-v4-flash`                                    | `deepseek-api-key`              | `DEEPSEEK_API_KEY`                   |
-| `openai`                | `openai/gpt-5.4-nano`                                           | `openai-api-key`                | `OPENAI_API_KEY`                     |
+| `openai`                | `openai/gpt-6-luna`                                             | `openai-api-key`                | `OPENAI_API_KEY`                     |
 | `openai-compatible`     | required                                                        | `openai-compatible-api-key`     | `JBOT_OPENAI_COMPATIBLE_API_KEY`     |
 | `anthropic`             | `anthropic/claude-sonnet-4-6`                                   | `anthropic-api-key`             | `ANTHROPIC_API_KEY`                  |
-| `google`                | `google/gemini-2.5-flash`                                       | `gemini-api-key`                | `GEMINI_API_KEY`                     |
+| `google`                | `google/gemini-3.8-flash`                                       | `gemini-api-key`                | `GEMINI_API_KEY`                     |
 | `openrouter`            | `openrouter/openai/gpt-4o-mini`                                 | `openrouter-api-key`            | `OPENROUTER_API_KEY`                 |
 | `nvidia`                | `nvidia/nemotron-3-ultra-550b-a55b`                             | `nvidia-api-key`                | `NVIDIA_API_KEY`                     |
 | `zai-coding-plan`       | `zai-coding-plan/glm-5.2`                                       | `zai-api-key`                   | `ZAI_API_KEY`                        |
@@ -501,7 +501,7 @@ concurrency before wider use.
 **SDK engines.** SDK-routed models default to OpenCode. Set `sdk-engine: dsh`
 (or `JBOT_SDK_ENGINE=dsh`) to run `opencode`/`opencode-go` DeepSeek models
 (except `-free` ones) on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
-(`dsh`, shipped in every image), which found more known issues than opencode's
+(`dsh`, shipped in the full and OpenCode images), which found more known issues than opencode's
 harness on DeepSeek in our screens at about the same cost. Its sessions call
 tools through PTC `run_code` programs, run under a read-only OS sandbox
 (Landlock or bwrap on Linux, Seatbelt on macOS) with web, skill, subagent and
@@ -524,7 +524,7 @@ tool-call, total-output, distinct-file, repeat-read, or dependency-depth quota;
 existing session deadlines and per-command process limits still apply.
 
 **CLI and ACP routing.** Without `JBOT_ACP_GATEWAY_URL`, `devin` runs through
-its headless CLI from an isolated temporary workspace, with repository-controlled
+its headless CLI (full image only) from an isolated temporary workspace, with repository-controlled
 Devin configuration excluded and a per-session permission config that denies
 edit and write operations.
 Setting that URL routes gateway-supported providers (`devin`, `cursor`,
@@ -616,7 +616,7 @@ generic endpoint may reject the extra request field.
 Use `provider: google` with `gemini-api-key` / `GEMINI_API_KEY` for direct
 Gemini API key auth.
 Use `provider: devin` with `devin-windsurf-api-key` /
-`DEVIN_WINDSURF_API_KEY` for the Devin CLI backend. The Docker image includes
+`DEVIN_WINDSURF_API_KEY` for the Devin CLI backend. The full Docker image includes
 the Devin CLI, but credentials are written only when the main or active
 auxiliary provider is `devin`.
 J-Bot resolves `devin/swe-2` and `devin/swe` to `devin/swe-2-medium`.
@@ -628,7 +628,7 @@ the review is nudged to continue in that same session by a Stop hook, and JSON
 repair resumes it with `-c`. Abandoned sessions are cancelled before their
 temporary files are removed.
 Use `provider: commandcode` with `commandcode-access-key` /
-`COMMANDCODE_ACCESS_KEY` for the CommandCode CLI backend. The Docker image
+`COMMANDCODE_ACCESS_KEY` for the CommandCode CLI backend. The full Docker image
 includes the CommandCode CLI, but `.commandcode/auth.json` is written under an
 isolated temporary HOME only when the main or active auxiliary provider is
 `commandcode`, then removed after the run. Sessions start in an empty directory;
@@ -665,7 +665,7 @@ Run logs report observed files, unsupported reads, duplicate lines, stale files,
 selected/omitted excerpts, preparation time and injected bytes.
 
 Use `provider: cursor` with `cursor-api-key` / `CURSOR_API_KEY` for the Cursor
-CLI backend. The Docker image includes the Cursor CLI (`cursor-agent`), which
+CLI backend. The full Docker image includes the Cursor CLI (`cursor-agent`), which
 reads the key from the environment — no credential file — and runs read-only via
 `--mode plan`.
 Use `provider: poolside` with `poolside-api-key` / `POOLSIDE_API_KEY` for the
@@ -724,7 +724,7 @@ select different providers in the same run. Each provider's key is resolved
 separately, so a pool can mix them:
 
 ```yaml
-model: opencode/deepseek-v4.1-flash,deepseek/deepseek-v4-flash,openai/gpt-5.4-nano
+model: opencode/deepseek-v4.1-flash,deepseek/deepseek-v4-flash,openai/gpt-6-luna
 ```
 
 Every provider a pool draws on needs its own key, and all of them are resolved

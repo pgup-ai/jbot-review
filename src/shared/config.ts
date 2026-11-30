@@ -345,7 +345,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     keyInput: 'deepseek-api-key',
   },
   openai: {
-    defaultModel: 'openai/gpt-5.4-nano',
+    defaultModel: 'openai/gpt-6-luna',
     keyEnv: 'OPENAI_API_KEY',
     keyInput: 'openai-api-key',
     // A 1-PR screen found one more real bug at high than at medium, for 14% more cost.
@@ -370,7 +370,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     keyInput: 'anthropic-api-key',
   },
   google: {
-    defaultModel: 'google/gemini-2.5-flash',
+    defaultModel: 'google/gemini-3.8-flash',
     keyEnv: 'GEMINI_API_KEY',
     keyInput: 'gemini-api-key',
   },

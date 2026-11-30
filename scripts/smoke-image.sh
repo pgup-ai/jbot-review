@@ -30,13 +30,20 @@ if output=$(timeout 30s env -u GITHUB_APP_ID MODEL=opencode/smoke PROVIDER=openc
 fi
 printf '%s\n' "$output" | grep -q 'Error: Missing required env var: GITHUB_APP_ID'
 opencode --version
-dsh --version
-# jbot's own probe: sandbox, catalog, and a key-less headless boot under the review patch (catches a bad prune).
-node --input-type=module -e '
-  const { resolveSdkEngine } = await import("/app/dist/dsh.js");
-  const { dshBin, reason } = resolveSdkEngine({ JBOT_SDK_ENGINE: "dsh" });
-  if (!dshBin) throw new Error(`dsh engine unusable: ${reason}`);
-'
+if [ "$variant" = slim ]; then
+  if command -v dsh >/dev/null 2>&1; then
+    echo "Unexpected CLI in slim image: dsh" >&2
+    exit 1
+  fi
+else
+  dsh --version
+  # jbot's own probe: sandbox, catalog, and a key-less headless boot under the review patch (catches a bad prune).
+  node --input-type=module -e '
+    const { resolveSdkEngine } = await import("/app/dist/dsh.js");
+    const { dshBin, reason } = resolveSdkEngine({ JBOT_SDK_ENGINE: "dsh" });
+    if (!dshBin) throw new Error(`dsh engine unusable: ${reason}`);
+  '
+fi
 if [ "$variant" = opencode ]; then
   node --input-type=module -e '
     import { createRequire } from "node:module";
@@ -63,12 +70,15 @@ if [ "$variant" = opencode ]; then
     exit 1
   fi
 fi
-if [ "$variant" != opencode ]; then
+if [ "$variant" = full ]; then
   command-code --no-auto-update --version
   env PATH=/usr/local/bin:/usr/bin:/bin devin --version
 fi
-for cli in command-code devin cline grok kilo codex-acp qodercli dim cursor-agent; do
-  if [ "$variant" = slim ] && { [ "$cli" = command-code ] || [ "$cli" = devin ]; }; then
+if [ "$variant" != opencode ]; then
+  vibe --version
+fi
+for cli in vibe command-code devin cline grok kilo codex-acp qodercli dim cursor-agent; do
+  if [ "$variant" = slim ] && [ "$cli" = vibe ]; then
     continue
   fi
   if [ "$variant" != full ]; then

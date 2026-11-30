@@ -44,18 +44,75 @@ RUN npm install -g @deepseek-ai/dsh@0.2.2-rc.1 \
   && rm -f /tmp/zod-* \
   && dsh --version
 
-FROM base AS runtime
-COPY --from=dsh-tools /usr/local/lib/node_modules/@deepseek-ai /usr/local/lib/node_modules/@deepseek-ai
-RUN ln -s ../lib/node_modules/@deepseek-ai/dsh/lib/bin.js /usr/local/bin/dsh && dsh --version
-
-# opencode's npm package installs both the glibc and musl binaries (~190MB each);
-# this Debian image only runs the glibc one.
-RUN npm install -g @opencode/cli@2.3.2 command-code@1.91.1 \
+# opencode is the most often bumped pin, so it installs aside and each image copies it in after
+# its other CLIs: a bump then leaves those layers cached. Moving the package out breaks its bin
+# links, which is how the find picks exactly those links.
+# opencode's npm package installs several builds of its binary (~240MB each) and hard-links
+# one to bin/opencode.exe; the image keeps that one.
+FROM base AS opencode-cli
+RUN npm install -g @opencode/cli@2.4.3 \
   && npm cache clean --force \
-  && rm -rf /usr/local/lib/node_modules/@opencode/cli/node_modules/@opencode/cli-linux-*-musl \
+  && cd /usr/local/lib/node_modules/@opencode/cli \
+  && for b in node_modules/@opencode/cli-linux-*/bin/opencode; do \
+    [ "$b" -ef bin/opencode.exe ] || rm -rf "${b%/bin/opencode}"; \
+  done \
   && opencode --version \
-  && command-code --no-auto-update --version
+  && mkdir -p /cli/bin /cli/lib/node_modules \
+  && mv /usr/local/lib/node_modules/@opencode /cli/lib/node_modules/ \
+  && find /usr/local/bin -xtype l -exec mv -t /cli/bin {} +
 
+# Mistral Vibe CLI (vibe provider). uv provisions the Python 3.14 Vibe's README
+# pins; tool and interpreter live under /opt so the binary works for the
+# per-session HOME jbot sets. Staged under /vibe the same way as opencode.
+FROM base AS vibe-tools
+COPY --from=ghcr.io/astral-sh/uv:0.12.1@sha256:cf4eedcaa81655197f625739489effcbe71b61ceb1506f332c3facae5deceded /uv /usr/local/bin/uv
+RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_INSTALL_DIR=/opt/uv/python \
+    uv tool install --python 3.14 mistral-vibe==3.1.5 \
+  && rm -rf /root/.cache/uv \
+  && vibe --version \
+  && mkdir -p /vibe/opt /vibe/usr/local/bin \
+  && mv /opt/uv /vibe/opt/ \
+  && mv /usr/local/bin/uv /vibe/usr/local/bin/ \
+  && find /usr/local/bin -xtype l -exec mv -t /vibe/usr/local/bin {} +
+
+# Dependencies and the bundle are separate stages so each image copies them as separate layers:
+# a source-only build then changes the dist layer alone. --link keeps a copied layer's digest
+# when an earlier layer changes.
+FROM base AS deps
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+
+FROM deps AS opencode-deps
+RUN npm uninstall --omit=dev --ignore-scripts @qoder-ai/qoder-agent-sdk @symma/client @symma/protocol \
+  && npm cache clean --force
+
+FROM base AS dist
+COPY dist/ ./dist/
+RUN test -s /app/dist/local/index.js
+
+FROM base AS slim
+COPY --link --from=vibe-tools /vibe/ /
+RUN vibe --version
+COPY --link --from=opencode-cli /cli/ /usr/local/
+RUN opencode --version
+COPY --link --from=deps /app /app
+COPY --link --from=dist /app/dist /app/dist
+ENV JBOT_IMAGE_VARIANT=slim
+
+FROM base AS opencode
+COPY --link --from=dsh-tools /usr/local/lib/node_modules/@deepseek-ai /usr/local/lib/node_modules/@deepseek-ai
+RUN ln -s ../lib/node_modules/@deepseek-ai/dsh/lib/bin.js /usr/local/bin/dsh && dsh --version
+# Use the amd64 baseline binary so runners without AVX2 work too.
+RUN npm install -g @opencode/cli-linux-x64-baseline@2.4.3 \
+  && ln -s /usr/local/lib/node_modules/@opencode/cli-linux-x64-baseline/bin/opencode /usr/local/bin/opencode \
+  && npm cache clean --force \
+  && opencode --version
+COPY --link --from=opencode-deps /app /app
+COPY --link --from=dist /app/dist /app/dist
+ENV JBOT_IMAGE_VARIANT=opencode
+
+# Keep the default target full for existing docker build callers and dogfooding.
+FROM base AS full
 # Devin CLI (optional devin provider); strip the installer's interactive setup step.
 ARG DEVIN_CLI_VERSION=3000.14.30821
 RUN curl -fsSL "https://static.devin.ai/cli/${DEVIN_CLI_VERSION}/setup.sh" -o /tmp/devin-install.sh \
@@ -75,10 +132,13 @@ ENV JBOT_IMAGE_VARIANT=full
 RUN ln -s /root/.local/bin/devin /usr/local/bin/devin \
   && env PATH=/usr/local/bin:/usr/bin:/bin devin --version >/dev/null
 
-FROM runtime AS full-tools
-
+# Kilo likewise installs four builds of its binary (~200MB each) and links one to bin/.kilo.
 RUN npm install -g cline@3.0.65 @xai-official/grok@0.2.94 @kilocode/cli@7.3.54 @agentclientprotocol/codex-acp@1.1.7 \
   && npm cache clean --force \
+  && cd /usr/local/lib/node_modules/@kilocode/cli \
+  && for b in node_modules/@kilocode/cli-linux-*/bin/kilo; do \
+    [ "$b" -ef bin/.kilo ] || rm -rf "${b%/bin/kilo}"; \
+  done \
   && cline --version \
   && grok --version \
   && kilo --version \
@@ -97,15 +157,6 @@ RUN npm install -g @qoder-ai/qodercli@1.0.43 \
 RUN npm install -g dimcode@0.3.15 \
   && npm cache clean --force \
   && DIMCODE_DISABLE_AUTOUPDATE=1 dim version
-
-# Mistral Vibe CLI (vibe provider). uv provisions the Python 3.14 Vibe's README
-# pins; tool and interpreter live under /opt so the binary works for the
-# per-session HOME jbot sets.
-COPY --from=ghcr.io/astral-sh/uv:0.12.1@sha256:cf4eedcaa81655197f625739489effcbe71b61ceb1506f332c3facae5deceded /uv /usr/local/bin/uv
-RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_INSTALL_DIR=/opt/uv/python \
-    uv tool install --python 3.14 mistral-vibe==3.1.5 \
-  && rm -rf /root/.cache/uv \
-  && vibe --version
 
 # Cursor CLI (optional cursor provider); installer saved to disk, not piped to bash
 # (auditable). Dedup: cursor bundles its own Node — when majors match, symlink it to
@@ -129,40 +180,22 @@ RUN set -eux; \
 RUN ln -s /root/.local/bin/cursor-agent /usr/local/bin/cursor-agent \
   && env PATH=/usr/local/bin:/usr/bin:/bin cursor-agent --help >/dev/null
 
-FROM base AS opencode-tools
-COPY --from=dsh-tools /usr/local/lib/node_modules/@deepseek-ai /usr/local/lib/node_modules/@deepseek-ai
-RUN ln -s ../lib/node_modules/@deepseek-ai/dsh/lib/bin.js /usr/local/bin/dsh && dsh --version
-# Use the amd64 baseline binary so runners without AVX2 work too.
-RUN npm install -g @opencode/cli-linux-x64-baseline@2.3.2 \
-  && ln -s /usr/local/lib/node_modules/@opencode/cli-linux-x64-baseline/bin/opencode /usr/local/bin/opencode \
-  && npm cache clean --force \
-  && opencode --version
-
-FROM base AS app
-
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
-
-COPY dist/ ./dist/
-RUN test -s /app/dist/local/index.js
-
-FROM runtime AS slim
-COPY --from=app /app /app
-ENV JBOT_IMAGE_VARIANT=slim
-
-FROM app AS opencode-app
-RUN npm uninstall --omit=dev --ignore-scripts @qoder-ai/qoder-agent-sdk @symma/client @symma/protocol \
-  && npm cache clean --force
-
-FROM opencode-tools AS opencode
-COPY --from=opencode-app /app /app
-ENV JBOT_IMAGE_VARIANT=opencode
-
-# Keep the default target full for existing docker build callers and dogfooding.
-FROM full-tools AS full
-COPY --from=app /app /app
 # The opt-in Cline SDK verifier (JBOT_CLINE_SDK_VERIFIER) runs where Cline does, so slim
 # skips it. Same pin as package.json; the linked scope resolves its deps from the prefix.
 RUN npm install --prefix /opt/cline-sdk --omit=dev --ignore-scripts @cline/sdk@0.0.86 \
-  && ln -s /opt/cline-sdk/node_modules/@cline /app/node_modules/@cline \
   && npm cache clean --force
+
+RUN npm install -g command-code@1.91.1 \
+  && npm cache clean --force \
+  && command-code --no-auto-update --version
+
+COPY --link --from=vibe-tools /vibe/ /
+RUN vibe --version
+COPY --link --from=dsh-tools /usr/local/lib/node_modules/@deepseek-ai /usr/local/lib/node_modules/@deepseek-ai
+RUN ln -s ../lib/node_modules/@deepseek-ai/dsh/lib/bin.js /usr/local/bin/dsh && dsh --version
+COPY --link --from=opencode-cli /cli/ /usr/local/
+RUN opencode --version
+
+COPY --link --from=deps /app /app
+RUN ln -s /opt/cline-sdk/node_modules/@cline /app/node_modules/@cline
+COPY --link --from=dist /app/dist /app/dist
