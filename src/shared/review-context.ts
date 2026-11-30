@@ -1291,14 +1291,16 @@ export function splitRoutedSections(
   let rest = doc.text.replace(/\r\n/g, '\n');
   for (const { text } of sections) {
     // The whole-file cap can cut a cited section: drop the cut copy from its heading
-    // on, keeping the notice that later text was not loaded.
+    // on, keeping the notice that later text was not loaded. Only text the section
+    // starts with is that copy; a fenced example of its heading is not.
     const cut = `\n${rest}`.lastIndexOf(`\n${text.split('\n', 1)[0]}\n`);
     const notice = rest.match(/\n\[Guidance truncated[^\n]*\]$/)?.[0] ?? '';
+    const copy = cut < 0 ? '' : rest.slice(cut, rest.length - notice.length).trimEnd();
     rest = rest.includes(text)
       ? rest.replace(text, '')
-      : cut < 0
-        ? rest
-        : rest.slice(0, cut) + notice;
+      : copy && text.startsWith(copy)
+        ? rest.slice(0, cut) + notice
+        : rest;
   }
   rest = rest.replace(/\n{3,}/g, '\n\n').trim();
   const note = renderOmissionNote(
