@@ -16,7 +16,6 @@ import {
   EMBEDDED_FIRST_REVIEW_PROMPT,
   ENGLISH_OUTPUT_RULE,
   FINDING_VERIFICATION_PROMPT,
-  FINDING_VERIFICATION_SINGLE_SHOT_PROMPT,
   GUIDELINE_COMPLIANCE_OUTPUT_REMINDER,
   GUIDELINE_COMPLIANCE_PROMPT,
   NO_TOOLS_REVIEW_DIRECTIVE,
@@ -574,10 +573,22 @@ describe('FINDING_VERIFICATION_PROMPT', () => {
   });
 
   it('settles only what the PR must state from its description, once per prompt', () => {
-    for (const prompt of [FINDING_VERIFICATION_PROMPT, FINDING_VERIFICATION_SINGLE_SHOT_PROMPT]) {
+    const finding = { path: 'a.ts', line: 1, severity: 'P2', title: 't', body: 'b' };
+    for (const singleShot of [false, true]) {
+      const prompt = assembleFindingVerificationPrompt(
+        'ctx',
+        [finding, { ...finding, prStatementRule: true }],
+        singleShot,
+      );
       assert.equal(prompt.split('"basis": "description"').length, 2);
-      assert.match(prompt, /uncertain when the description is marked truncated/);
-      assert.match(prompt, /never\s+settles what code does/);
+      assert.equal(prompt.split('PR statement rule: judge').length, 2);
+      assert.match(prompt, /uncertain when the description is marked\s+truncated/);
+      assert.match(prompt, /never settles what\s+code does/);
+      // A batch citing no such rule is never offered the basis.
+      assert.doesNotMatch(
+        assembleFindingVerificationPrompt('ctx', [finding], singleShot),
+        /"basis": "description"/,
+      );
     }
   });
 

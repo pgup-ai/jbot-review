@@ -282,25 +282,48 @@ export async function runVibeReview(
   try {
     return parseReview(raw, label, log, { strict: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    log(`${label} response unparseable; sending one JSON repair prompt via vibe: ${message}`);
-    const repaired = await runVibePrompt(
+    const repaired = await repairVibeJson(
       workspace,
       model,
-      buildJsonRepairFollowupPrompt({
-        originalPrompt: prompt,
-        invalidResponse: raw,
-        parseError: message,
-        promptBudgetBytes: VIBE_REPAIR_PROMPT_BUDGET_BYTES,
-        responseBudgetBytes: VIBE_REPAIR_RESPONSE_BUDGET_BYTES,
-      }),
-      `${label}-repair`,
+      prompt,
+      raw,
+      error,
+      label,
       log,
       options,
     ).catch((repairError: unknown) => cutOff(repairError, `${label}-repair`));
     if (typeof repaired !== 'string') return repaired;
     return parseReview(repaired, `${label}-repair`, log, { strict: true });
   }
+}
+
+/** Vibe has no session to continue, so the repair is a fresh prompt quoting the bad reply. */
+function repairVibeJson(
+  workspace: string,
+  model: string,
+  prompt: string,
+  raw: string,
+  error: unknown,
+  label: string,
+  log: (msg: string) => void,
+  options: VibeOptions,
+): Promise<string> {
+  const message = error instanceof Error ? error.message : String(error);
+  log(`${label} response unparseable; sending one JSON repair prompt via vibe: ${message}`);
+  return runVibePrompt(
+    workspace,
+    model,
+    buildJsonRepairFollowupPrompt({
+      originalPrompt: prompt,
+      invalidResponse: raw,
+      parseError: message,
+      promptBudgetBytes: VIBE_REPAIR_PROMPT_BUDGET_BYTES,
+      responseBudgetBytes: VIBE_REPAIR_RESPONSE_BUDGET_BYTES,
+    }),
+    `${label}-repair`,
+    log,
+    options,
+  );
 }
 
 export async function runVibeAddressedPriorCommentsCheck(
@@ -341,7 +364,22 @@ export async function runVibeGuidelineComplianceCheck(
     if (!(error instanceof VibeTimeLimitError)) throw error;
     throw new IncompleteReviewError(error.message, parseReview(error.text, label, log).findings);
   }
-  return parseReview(raw, label, log, { strict: true, field: 'findings' }).findings;
+  try {
+    return parseReview(raw, label, log, { strict: true, field: 'findings' }).findings;
+  } catch (error) {
+    const repaired = await repairVibeJson(
+      workspace,
+      model,
+      prompt,
+      raw,
+      error,
+      label,
+      log,
+      options,
+    );
+    return parseReview(repaired, `${label}-repair`, log, { strict: true, field: 'findings' })
+      .findings;
+  }
 }
 
 export async function runVibeChangesSinceLastReview(
@@ -374,10 +412,43 @@ export async function runVibeFindingVerification(
 ): Promise<FindingVerdict[] | undefined> {
   const prompt = assembleFindingVerificationPrompt(prContext, findings, false, proof);
   const raw = await runVibePrompt(workspace, model, prompt, 'finding-verification', log, options);
-  return parseFindingVerdicts(raw, findings.length, log);
+  try {
+    return parseFindingVerdicts(raw, findings.length, log, { strict: true });
+  } catch (error) {
+    const label = 'finding-verification';
+    const repaired = await repairVibeJson(
+      workspace,
+      model,
+      prompt,
+      raw,
+      error,
+      label,
+      log,
+      options,
+    );
+    return parseFindingVerdicts(repaired, findings.length, log);
+  }
 }
 
 async function runVibePrompt(
+  workspace: string,
+  model: string,
+  prompt: string,
+  label: string,
+  log: (msg: string) => void,
+  options: VibeOptions,
+): Promise<string> {
+  try {
+    return await spawnVibePrompt(workspace, model, prompt, label, log, options);
+  } catch (error) {
+    // Single sessions fail this way while siblings run the same model on the same key.
+    if (!(error instanceof Error) || !/\bUnknown model: /.test(error.message)) throw error;
+    log(`${label}: Vibe did not list ${model}; retrying once.`);
+    return spawnVibePrompt(workspace, model, prompt, label, log, options);
+  }
+}
+
+async function spawnVibePrompt(
   workspace: string,
   model: string,
   prompt: string,

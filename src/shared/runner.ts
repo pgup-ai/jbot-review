@@ -5198,6 +5198,13 @@ async function verifyShard(
       let sourceContext: string;
       const preparedSources = new Map<Finding, string>();
       let extras: { packs: string[]; rules: string[] }[];
+      // The verifier is offered the description basis only where the verdict check accepts it.
+      const marked = (list: Finding[]) =>
+        list.map((finding) =>
+          citesPrStatementRule(extras[targets.indexOf(finding)].rules)
+            ? { ...finding, prStatementRule: true }
+            : finding,
+        );
       let optionalCount = 0;
       let reserveSupportingOmission = true;
       // Reserve the omission notice before optional context consumes the remaining room.
@@ -5214,7 +5221,7 @@ async function verifyShard(
                   params.verificationRetrieval ? STATE_EVIDENCE_OMISSION : '',
                 )
               : candidate,
-            targets,
+            marked(targets),
             false,
             params.verificationProof,
           ),
@@ -5367,7 +5374,7 @@ async function verifyShard(
         params.previewPrompt(
           assembleFindingVerificationPrompt(
             context,
-            targets,
+            marked(targets),
             Boolean(params.toolLessFirst || params.toolLessOnly),
             params.verificationProof,
           ),
@@ -5381,7 +5388,7 @@ async function verifyShard(
           params.backend.runFindingVerification(
             params.model,
             context,
-            findings,
+            marked(findings),
             params.log,
             remaining(),
             params.onTokenUsage,

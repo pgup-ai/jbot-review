@@ -2246,6 +2246,35 @@ for (const toolLessOnly of [true, false])
     );
   });
 
+it('offers the description basis only to findings citing a PR-statement rule', async () => {
+  let offered: unknown[] = [];
+  await requestFindingVerdicts({
+    workspace: '/unused',
+    model: 'test/model',
+    prContext: 'diff',
+    sourceContext: async () => 'source',
+    verificationContextFor: (finding) => ({
+      packs: [],
+      rules: finding.path === 'a.ts' ? ['The PR description must state the deploy order.'] : [],
+    }),
+    targets: ['a.ts', 'b.ts'].map((path) => ({
+      path,
+      line: 1,
+      severity: 'P2' as const,
+      title: path,
+      body: 'claim',
+    })),
+    log: () => {},
+    backend: {
+      async runFindingVerification(_model, _context, findings) {
+        offered = findings.map((finding) => finding.prStatementRule);
+        return findings.map((_, index) => ({ index, verdict: 'uncertain' as const }));
+      },
+    },
+  });
+  assert.deepEqual(offered, [true, undefined]);
+});
+
 it('packs blind-verifier context only as far as the budget wrapper allows', async () => {
   const target: Finding = { path: 'a.ts', line: 1, severity: 'P2', title: 'a', body: 'claim' };
   const pack = `page pack: ${'p'.repeat(2000)}`;
