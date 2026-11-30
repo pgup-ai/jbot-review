@@ -362,17 +362,19 @@ describe('discoverGuidelineDocs with diff routing', () => {
         "    docs: ['.pr-governance/design/INVARIANTS.md']",
         '  - name: rules',
         "    paths: ['x/**']",
-        '    rules: [INV-1]',
+        '    rules: [INV-1, INV-9]',
       ].join('\n'),
     );
-    const discovered = await discoverGuidelineDocs(root, ['x/a.ts']);
+    const discovered = await discoverGuidelineDocs(root, ['x/refund.ts']);
     const label = '.pr-governance/design/INVARIANTS.md';
     assert.deepEqual(
       discovered.docs.filter((doc) => doc.label.startsWith(label)).map((doc) => doc.label),
-      [`${label} (§1)`, label],
+      [`${label} (§1)`, label, `${label} (omissions)`],
     );
-    // Generic paths give the ranker no terms, so only the routed rule's rank can carry it.
-    assert.match(formatRankedGuidelines(discovered, [{ filename: 'x/a.ts' }]), /CITED-RULE body/);
+    // Neither names anything in the diff, so only routed rank carries them.
+    const out = formatRankedGuidelines(discovered, [{ filename: 'x/refund.ts' }]);
+    assert.match(out, /CITED-RULE body/);
+    assert.match(out, /§9 \(not found\)/);
   });
 
   it("reads the README's review reading when a route already loaded part of the README", async () => {

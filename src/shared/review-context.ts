@@ -1979,7 +1979,8 @@ export function formatRankedGuidelines(discovered: DiscoveredGuidelines, files: 
         chain.length = section.level - 1;
         chain[section.level - 1] = { order: section.order, heading };
       }
-      const routed = doc.label.includes(' (§');
+      // A route's omission note ranks with its rules, or the IDs it names would go unreported.
+      const routed = / \((?:§.*|omissions|unavailable)\)$/.test(doc.label);
       const rank = routed
         ? Number.MAX_SAFE_INTEGER
         : section.score + (doc.relevance === GUIDELINE_RELEVANCE.scoped ? ROUTED_DOC_PRIOR : 0);
@@ -2005,7 +2006,8 @@ export function formatRankedGuidelines(discovered: DiscoveredGuidelines, files: 
           /^required reading$/i.test(title),
         ),
       )
-      .map((doc) => doc.label),
+      // By path: a split can move the heading into one of the doc's sections.
+      .map((doc) => doc.label.replace(/ \(.*\)$/, '')),
   );
   const requiredLabels = [
     ...new Set([
