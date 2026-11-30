@@ -93,8 +93,6 @@ RUN test -s /app/dist/local/index.js
 FROM base AS slim
 COPY --link --from=vibe-tools /vibe/ /
 RUN vibe --version
-COPY --link --from=dsh-tools /usr/local/lib/node_modules/@deepseek-ai /usr/local/lib/node_modules/@deepseek-ai
-RUN ln -s ../lib/node_modules/@deepseek-ai/dsh/lib/bin.js /usr/local/bin/dsh && dsh --version
 COPY --link --from=opencode-cli /cli/ /usr/local/
 RUN opencode --version
 COPY --link --from=deps /app /app

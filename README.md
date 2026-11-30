@@ -128,11 +128,11 @@ manage PR reviews, then pass it through `thread-resolution-token`.
 All variants include the same reviewer code. Review prompts,
 model selection and finding policy are identical for supported routes.
 
-| Image tag          | Included local CLIs                      | Action entry point                       |
-| ------------------ | ---------------------------------------- | ---------------------------------------- |
-| `latest` (default) | All supported CLIs                       | `pgup-ai/jbot-review-action@v0`          |
-| `latest-slim`      | OpenCode, DeepSeek Harness, Mistral Vibe | `pgup-ai/jbot-review-action/slim@v0`     |
-| `latest-opencode`  | OpenCode, DeepSeek Harness               | `pgup-ai/jbot-review-action/opencode@v0` |
+| Image tag          | Included local CLIs        | Action entry point                       |
+| ------------------ | -------------------------- | ---------------------------------------- |
+| `latest` (default) | All supported CLIs         | `pgup-ai/jbot-review-action@v0`          |
+| `latest-slim`      | OpenCode, Mistral Vibe     | `pgup-ai/jbot-review-action/slim@v0`     |
+| `latest-opencode`  | OpenCode, DeepSeek Harness | `pgup-ai/jbot-review-action/opencode@v0` |
 
 Use `:<commit-sha>`, `:<commit-sha>-slim` or `:<commit-sha>-opencode` to pin a
 published revision; the `latest` tags track successful builds of main. All
@@ -501,7 +501,7 @@ concurrency before wider use.
 **SDK engines.** SDK-routed models default to OpenCode. Set `sdk-engine: dsh`
 (or `JBOT_SDK_ENGINE=dsh`) to run `opencode`/`opencode-go` DeepSeek models
 (except `-free` ones) on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
-(`dsh`, shipped in every image), which found more known issues than opencode's
+(`dsh`, shipped in the full and OpenCode images), which found more known issues than opencode's
 harness on DeepSeek in our screens at about the same cost. Its sessions call
 tools through PTC `run_code` programs, run under a read-only OS sandbox
 (Landlock or bwrap on Linux, Seatbelt on macOS) with web, skill, subagent and
