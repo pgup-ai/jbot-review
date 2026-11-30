@@ -192,6 +192,8 @@ it('finds a routed rule section cited by its bare ID', () => {
       `### .pr-governance/design/STANDARDS.md §${id}\n${docs[0].text}`,
     ]);
   assert.equal(citedGuidelineSections('Per STANDARDS.md §4 (TS-4).', docs).length, 1);
+  const parent = [{ ...docs[0], text: `${docs[0].text}\n### 4.1 Order\nReader first.` }];
+  assert.equal(citedGuidelineSections('Per STANDARDS.md §4.1 and TS-4.', parent).length, 2);
 });
 
 it('names the skipped sections of a cut doc in the full guidance notice', () => {

@@ -461,7 +461,8 @@ export function citedGuidelineSections(text: string, docs: GuidelineDoc[]): stri
         : title && unique && selectGuidelineSections(doc.text, [title]);
       if (found) {
         sections.add(`### ${path} ${section ? `§${sectionLabel}` : `(${title})`}\n${found}`);
-        cited.add(doc);
+        // A nested section leaves the rest of the document uncited.
+        if (found === doc.text.trim()) cited.add(doc);
         break;
       }
     }
