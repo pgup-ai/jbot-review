@@ -5,6 +5,7 @@ import {
   anchorFindings,
   applyFindingVerdicts,
   checkDescriptionVerdict,
+  allegesPrStatement,
   citesPrStatementRule,
   filterFindings,
   filterReviewNoise,
@@ -1333,6 +1334,16 @@ describe('checkDescriptionVerdict', () => {
       checkDescriptionVerdict(plain, finding({}), { ...pr, statementRule: false }),
       plain,
     );
+  });
+
+  it('offers the description only to a finding about what the PR states', () => {
+    const rules = ["## 8. Rollouts\nThe PR body's Rollout section names the deploy order."];
+    const about = { title: 'No deploy order', body: 'The PR description names no deploy order.' };
+    const code = { title: 'Missing guard', body: 'This PR never checks the tier.' };
+    assert.equal(allegesPrStatement(about, rules), true);
+    // A code finding citing the same mixed section, or no statement rule at all.
+    assert.equal(allegesPrStatement(code, rules), false);
+    assert.equal(allegesPrStatement(about, []), false);
   });
 
   it('accepts only a cited rule whose own text asks for a PR statement', () => {
