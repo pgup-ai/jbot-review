@@ -47,12 +47,15 @@ RUN npm install -g @deepseek-ai/dsh@0.2.2-rc.1 \
 # opencode and command-code are the most often bumped pins, so they install aside and each image
 # copies them in after its other CLIs: a bump then leaves those layers cached. Moving the packages
 # out breaks their bin links, which is how the find picks exactly those links.
-# opencode's npm package installs both the glibc and musl binaries (~190MB each);
-# this Debian image only runs the glibc one.
+# opencode's npm package installs several builds of its binary (~240MB each) and hard-links
+# one to bin/opencode.exe; the image keeps that one.
 FROM base AS opencode-cli
 RUN npm install -g @opencode/cli@2.3.2 command-code@1.91.1 \
   && npm cache clean --force \
-  && rm -rf /usr/local/lib/node_modules/@opencode/cli/node_modules/@opencode/cli-linux-*-musl \
+  && cd /usr/local/lib/node_modules/@opencode/cli \
+  && for b in node_modules/@opencode/cli-linux-*/bin/opencode; do \
+    [ "$b" -ef bin/opencode.exe ] || rm -rf "${b%/bin/opencode}"; \
+  done \
   && opencode --version \
   && command-code --no-auto-update --version \
   && mkdir -p /cli/bin /cli/lib/node_modules \
@@ -118,8 +121,13 @@ ENV JBOT_IMAGE_VARIANT=opencode
 # Keep the default target full for existing docker build callers and dogfooding.
 FROM runtime AS full
 
+# Kilo likewise installs four builds of its binary (~200MB each) and links one to bin/.kilo.
 RUN npm install -g cline@3.0.65 @xai-official/grok@0.2.94 @kilocode/cli@7.3.54 @agentclientprotocol/codex-acp@1.1.7 \
   && npm cache clean --force \
+  && cd /usr/local/lib/node_modules/@kilocode/cli \
+  && for b in node_modules/@kilocode/cli-linux-*/bin/kilo; do \
+    [ "$b" -ef bin/.kilo ] || rm -rf "${b%/bin/kilo}"; \
+  done \
   && cline --version \
   && grok --version \
   && kilo --version \
