@@ -365,10 +365,10 @@ enumerable catalog command and is documented as that explicit boundary.
 | `opencode`              | `opencode/deepseek-v4.1-flash`                                  | `opencode-api-key`              | `OPENCODE_API_KEY`                   |
 | `opencode-go`           | `opencode-go/deepseek-v4.1-flash`                               | `opencode-api-key`              | `OPENCODE_API_KEY`                   |
 | `deepseek`              | `deepseek/deepseek-v4-flash`                                    | `deepseek-api-key`              | `DEEPSEEK_API_KEY`                   |
-| `openai`                | `openai/gpt-5.4-nano`                                           | `openai-api-key`                | `OPENAI_API_KEY`                     |
+| `openai`                | `openai/gpt-6-luna`                                             | `openai-api-key`                | `OPENAI_API_KEY`                     |
 | `openai-compatible`     | required                                                        | `openai-compatible-api-key`     | `JBOT_OPENAI_COMPATIBLE_API_KEY`     |
 | `anthropic`             | `anthropic/claude-sonnet-4-6`                                   | `anthropic-api-key`             | `ANTHROPIC_API_KEY`                  |
-| `google`                | `google/gemini-2.5-flash`                                       | `gemini-api-key`                | `GEMINI_API_KEY`                     |
+| `google`                | `google/gemini-3.8-flash`                                       | `gemini-api-key`                | `GEMINI_API_KEY`                     |
 | `openrouter`            | `openrouter/openai/gpt-4o-mini`                                 | `openrouter-api-key`            | `OPENROUTER_API_KEY`                 |
 | `nvidia`                | `nvidia/nemotron-3-ultra-550b-a55b`                             | `nvidia-api-key`                | `NVIDIA_API_KEY`                     |
 | `zai-coding-plan`       | `zai-coding-plan/glm-5.2`                                       | `zai-api-key`                   | `ZAI_API_KEY`                        |
@@ -724,7 +724,7 @@ select different providers in the same run. Each provider's key is resolved
 separately, so a pool can mix them:
 
 ```yaml
-model: opencode/deepseek-v4.1-flash,deepseek/deepseek-v4-flash,openai/gpt-5.4-nano
+model: opencode/deepseek-v4.1-flash,deepseek/deepseek-v4-flash,openai/gpt-6-luna
 ```
 
 Every provider a pool draws on needs its own key, and all of them are resolved

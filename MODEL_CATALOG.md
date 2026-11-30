@@ -15,9 +15,9 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 | Provider                | Catalog              |  Models | J-Bot default                                                   |
 | ----------------------- | -------------------- | ------: | --------------------------------------------------------------- |
 | `deepseek`              | Models.dev           |       4 | `deepseek/deepseek-v4-flash`                                    |
-| `openai`                | Models.dev           |      50 | `openai/gpt-5.4-nano`                                           |
+| `openai`                | Models.dev           |      50 | `openai/gpt-6-luna`                                             |
 | `anthropic`             | Models.dev           |      15 | `anthropic/claude-sonnet-4-6`                                   |
-| `google`                | Models.dev           |      39 | `google/gemini-2.5-flash`                                       |
+| `google`                | Models.dev           |      39 | `google/gemini-3.8-flash`                                       |
 | `openrouter`            | Models.dev           |     385 | `openrouter/openai/gpt-4o-mini`                                 |
 | `nvidia`                | Models.dev           |     105 | `nvidia/nemotron-3-ultra-550b-a55b`                             |
 | `zai-coding-plan`       | Models.dev           |       9 | `zai-coding-plan/glm-5.2`                                       |
@@ -57,7 +57,7 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 
 ### `openai`
 
-50 model IDs. Default: `openai/gpt-5.4-nano`.
+50 model IDs. Default: `openai/gpt-6-luna`.
 
 - `openai/chatgpt-image-latest`
 - `openai/gpt-3.5-turbo`
@@ -84,7 +84,7 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `openai/gpt-5.3-codex-spark`
 - `openai/gpt-5.4`
 - `openai/gpt-5.4-mini`
-- `openai/gpt-5.4-nano` **(default)**
+- `openai/gpt-5.4-nano`
 - `openai/gpt-5.4-pro`
 - `openai/gpt-5.5`
 - `openai/gpt-5.5-pro`
@@ -93,7 +93,7 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `openai/gpt-5.6-sol`
 - `openai/gpt-5.6-terra`
 - `openai/gpt-6-astra`
-- `openai/gpt-6-luna`
+- `openai/gpt-6-luna` **(default)**
 - `openai/gpt-6-sol`
 - `openai/gpt-image-1`
 - `openai/gpt-image-1-mini`
@@ -132,12 +132,12 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 
 ### `google`
 
-39 model IDs. Default: `google/gemini-2.5-flash`.
+39 model IDs. Default: `google/gemini-3.8-flash`.
 
 - `google/deep-research-max-preview-04-2026`
 - `google/deep-research-preview-04-2026`
 - `google/gemini-2.5-computer-use-preview-10-2025`
-- `google/gemini-2.5-flash` **(default)**
+- `google/gemini-2.5-flash`
 - `google/gemini-2.5-flash-image`
 - `google/gemini-2.5-flash-lite`
 - `google/gemini-2.5-flash-preview-tts`
@@ -160,7 +160,7 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `google/gemini-3.5-live-translate-preview`
 - `google/gemini-3.6-flash`
 - `google/gemini-3.7-flash`
-- `google/gemini-3.8-flash`
+- `google/gemini-3.8-flash` **(default)**
 - `google/gemini-embedding-001`
 - `google/gemini-embedding-2`
 - `google/gemini-flash-latest`
