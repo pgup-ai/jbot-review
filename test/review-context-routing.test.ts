@@ -289,31 +289,48 @@ describe('discoverGuidelineDocs with diff routing', () => {
   });
 
   it('splits cited sections out of a whole doc, leaving the rest under its label', () => {
+    const capped = [
+      '# Invariants',
+      'intro',
+      '## 1. Authority',
+      'ONE body',
+      '## 2. Layering',
+      'TWO body',
+      '### 2.1 Nested',
+      'NESTED body',
+      '## 3. Uncited',
+      'THREE body',
+      '## 4. Defaults',
+      'DEFAULT one',
+      'DEFAULT two',
+      '### 4.1 Sub-rule',
+      'SUB body',
+    ].join('\n');
     const doc = {
       label: '.pr-governance/design/INVARIANTS.md',
       relevance: 3 as const,
-      text: [
-        '# Invariants',
-        'intro',
-        '## 1. Authority',
-        'ONE body',
-        '## 2. Layering',
-        'TWO body',
-        '### 2.1 Nested',
-        'NESTED body',
-        '## 3. Uncited',
-        'THREE body',
-      ].join('\n'),
+      text: capped,
     };
-    const rule = (section: string) => ({ prefix: 'INV', section });
-    const split = splitRoutedSections(doc, [rule('2.1'), rule('2'), rule('1'), rule('9')]);
+    const split = splitRoutedSections(
+      doc,
+      ['2.1', '2', '1', '4.1', '5', '9'].map((section) => ({ prefix: 'INV', section })),
+      // The whole-file cap cut §5 from the loaded text.
+      `${capped}\n## 5. Late\nLATE body`,
+    );
     assert.deepEqual(
       split.map(({ label }) => label),
-      [`${doc.label} (§1)`, `${doc.label} (§2)`, doc.label],
+      [
+        ...['1', '2', '4', '4.1', '5'].map((key) => `${doc.label} (§${key})`),
+        doc.label,
+        `${doc.label} (omissions)`,
+      ],
     );
-    // A cited child stays inside its cited parent; a rule the doc lacks adds nothing.
+    // A cited child stays inside its cited parent; a sub-rule brings its parent's short defaults.
     assert.match(split[1].text, /TWO body[^]*NESTED body/);
-    assert.equal(split[2].text, '# Invariants\nintro\n\n## 3. Uncited\nTHREE body');
+    assert.equal(split[2].text, '## 4. Defaults\nDEFAULT one\nDEFAULT two');
+    assert.match(split[4].text, /LATE body/);
+    assert.equal(split[5].text, '# Invariants\nintro\n\n## 3. Uncited\nTHREE body');
+    assert.match(split[6].text, /§9 \(not found\)/);
   });
 
   it('keeps rule-ID routes at routed rank for a doc another route loads whole', async () => {
@@ -352,15 +369,18 @@ describe('discoverGuidelineDocs with diff routing', () => {
     assert.match(formatRankedGuidelines(discovered, [{ filename: 'x/a.ts' }]), /CITED-RULE body/);
   });
 
-  it("reads the README's review reading when a route already loaded the README", async () => {
+  it("reads the README's review reading when a route already loaded part of the README", async () => {
     const root = mkdtempSync(join(tmpdir(), 'jbot-routed-readme-'));
     roots.push(root);
     mkdirSync(join(root, '.pr-governance/review'), { recursive: true });
-    writeFileSync(join(root, '.pr-governance/README.md'), '### PR review\n- `review/CHECKLIST.md`');
+    writeFileSync(
+      join(root, '.pr-governance/README.md'),
+      '## Rule IDs\nnone\n## Reading\n### PR review\n- `review/CHECKLIST.md`',
+    );
     writeFileSync(join(root, '.pr-governance/review/CHECKLIST.md'), '# Checklist\nCheck it.');
     writeFileSync(
       join(root, '.pr-governance/review/rules-for-diff.yaml'),
-      "entries:\n  - name: governance\n    paths: ['x/**']\n    docs: ['.pr-governance/README.md']",
+      "entries:\n  - name: governance\n    paths: ['x/**']\n    docs: ['.pr-governance/README.md#Rule IDs']",
     );
     const { required } = await discoverGuidelineDocs(root, ['x/a.ts']);
     assert.deepEqual(required, ['.pr-governance/review/CHECKLIST.md']);
