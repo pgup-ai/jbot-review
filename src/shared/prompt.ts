@@ -1832,7 +1832,13 @@ const VERIFICATION_CLAIM_CHECK = `- Compare the finding's claimed identifiers, o
   descriptions; do not repair them into a different bug.
 - To confirm, give a concrete input or state, quote the decisive source expression
   verbatim, and explain the incorrect result. A request to check whether a premise
-  holds is not confirmation.`;
+  holds is not confirmation.
+- When a cited rule is met by the PR stating something (a deploy order, consumers
+  checked, a data count), judge the finding on the PR description alone and add
+  "basis": "description" to its verdict: refuted, with "quote" holding the verbatim
+  description text that states it; confirmed when a complete description omits it;
+  uncertain when the description is marked truncated. The description never
+  settles what code does.`;
 
 export const FINDING_VERIFICATION_PROMPT = `You are a skeptical staff engineer double-checking proposed code-review
 findings before they are posted to a pull request. Your default position is
