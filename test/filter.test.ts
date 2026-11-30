@@ -1340,15 +1340,18 @@ describe('checkDescriptionVerdict', () => {
     const rules = ["## 8. Rollouts\nThe PR body's Rollout section names the deploy order."];
     const about = { title: 'No deploy order', body: 'The PR description names no deploy order.' };
     assert.equal(allegesPrStatement(about, rules), true);
-    assert.equal(
-      allegesPrStatement({ title: 't', body: 'The PR never states the deploy order.' }, rules),
-      true,
-    );
+    for (const body of [
+      'The PR never states the deploy order.',
+      'The deploy order is missing from the PR description.',
+      'No deploy order is stated in the PR body.',
+    ])
+      assert.equal(allegesPrStatement({ title: 't', body }, rules), true, body);
     // Code findings citing the same mixed section, even ones that mention the description.
     for (const body of [
       'This PR never checks the tier.',
       'This PR should include a guard.',
       'The PR description says the reader ships first; the handler ignores the flag.',
+      'The handler does not honor the flag the PR description promises.',
     ])
       assert.equal(allegesPrStatement({ title: 'Missing guard', body }, rules), false, body);
     assert.equal(allegesPrStatement(about, []), false);
