@@ -5,6 +5,7 @@ import {
   anchorFindings,
   applyFindingVerdicts,
   checkDescriptionVerdict,
+  citesPrStatementRule,
   filterFindings,
   filterReviewNoise,
   collapseRepeatedFindings,
@@ -1249,7 +1250,7 @@ describe('autoResolvableThreadIds', () => {
 describe('checkDescriptionVerdict', () => {
   const body =
     '## Summary\nAdds a status value.\n\n## Rollout\nDeploy the reader first;\nthe writer is gated by a flag.';
-  const pr = { body, truncated: false, citesRule: true };
+  const pr = { body, truncated: false, statementRule: true };
   const refuted = {
     index: 0,
     verdict: 'refuted' as const,
@@ -1274,6 +1275,22 @@ describe('checkDescriptionVerdict', () => {
     const { findings } = applyFindingVerdicts([finding({ severity: 'P1' })], [0], [absent]);
     assert.equal(findings[0].severity, 'P2');
     assert.equal(isUnresolvedFinding(findings[0]), false);
+    const promoted = {
+      ...absent,
+      reason: 'The description names no deploy order.',
+      finding: {
+        title: 'No deploy order',
+        severity: 'P1' as const,
+        kind: 'docs' as const,
+        evidence: 'x',
+      },
+    };
+    const [candidate] = applyFindingVerdicts(
+      [finding({ confidence: 'low' })],
+      [0],
+      [promoted],
+    ).findings;
+    assert.deepEqual([candidate.severity, isUnresolvedFinding(candidate)], ['P2', false]);
   });
 
   it('treats a truncated description as unknown, never as absent', () => {
@@ -1289,10 +1306,26 @@ describe('checkDescriptionVerdict', () => {
       [finding({ severity: 'P1' }), true],
     ] as const)
       assert.equal(
-        checkDescriptionVerdict(refuted, target, { ...pr, citesRule: cites }).verdict,
+        checkDescriptionVerdict(refuted, target, { ...pr, statementRule: cites }).verdict,
         'uncertain',
       );
     const plain = { index: 0, verdict: 'refuted' as const };
-    assert.equal(checkDescriptionVerdict(plain, finding({}), { ...pr, citesRule: false }), plain);
+    assert.equal(
+      checkDescriptionVerdict(plain, finding({}), { ...pr, statementRule: false }),
+      plain,
+    );
+  });
+
+  it('accepts only a cited rule whose own text asks for a PR statement', () => {
+    assert.equal(
+      citesPrStatementRule([
+        "## 4. Rollouts\nThe PR body's Rollout section names the deploy order.",
+      ]),
+      true,
+    );
+    assert.equal(
+      citesPrStatementRule(['## 7. Timeouts\nEvery outbound request sets a timeout.']),
+      false,
+    );
   });
 });

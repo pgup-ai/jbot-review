@@ -131,6 +131,7 @@ import {
   applyFindingVerdicts,
   checkConfirmationEvidence,
   checkDescriptionVerdict,
+  citesPrStatementRule,
   filterFindings,
   filterReviewNoise,
   collapseRepeatedFindings,
@@ -5357,7 +5358,7 @@ async function verifyShard(
           result = checkDescriptionVerdict(result, target, {
             body,
             truncated: truncatePrBody(body) !== body,
-            citesRule: extras[verdict.index].rules.length > 0,
+            statementRule: citesPrStatementRule(extras[verdict.index].rules),
           });
         if (params.verificationProof)
           result = await evidence!.check(result, target, suppliedOnly ? sourceContext : undefined);

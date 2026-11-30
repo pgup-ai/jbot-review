@@ -174,6 +174,20 @@ it('finds a loaded rule cited by file and heading title', () => {
     assert.equal(cited(text), '', text);
 });
 
+it('finds a routed rule section cited by its bare ID', () => {
+  const docs = [
+    {
+      label: '.pr-governance/design/STANDARDS.md (§4)',
+      text: '## 4. Rollouts\nThe PR body names the deploy order.',
+      relevance: 1 as const,
+      ruleId: 'TS-4',
+    },
+  ];
+  assert.deepEqual(citedGuidelineSections('TS-4 requires a deploy order; INV-4 does not.', docs), [
+    '### .pr-governance/design/STANDARDS.md §TS-4\n## 4. Rollouts\nThe PR body names the deploy order.',
+  ]);
+});
+
 it('names the skipped sections of a cut doc in the full guidance notice', () => {
   const text = [
     '# Big',

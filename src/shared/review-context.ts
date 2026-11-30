@@ -62,6 +62,8 @@ export interface GuidelineDoc {
   text: string;
   /** Higher = more relevant to the changed files (scoped > governance > root). */
   relevance: GuidelineRelevance;
+  /** The routed rule this document is the section of, e.g. `TS-20`. */
+  ruleId?: string;
   /**
    * Path scopes a `.mdc` rule declared for itself (Cursor `globs:` frontmatter).
    * Absent for docs with no declared scope and for `alwaysApply: true` rules.
@@ -461,6 +463,11 @@ export function citedGuidelineSections(text: string, docs: GuidelineDoc[]): stri
         break;
       }
     }
+  }
+  // A bare `TS-20` names no file: only a routed rule section carries that ID.
+  for (const [id] of text.matchAll(/\b[A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)*\b/g)) {
+    const doc = docs.find((doc) => doc.ruleId === id.toUpperCase());
+    if (doc) sections.add(`### ${pathOf(doc)} §${doc.ruleId}\n${doc.text}`);
   }
   return [...sections];
 }
@@ -1429,11 +1436,13 @@ export async function discoverGuidelineDocs(
       multiPrefix ? `${prefix}-${section}` : section;
     const extracted = uniqueRules.map(({ prefix, section }) => ({
       section,
+      ruleId: `${prefix}-${section}`,
       key: keyOf(prefix, section),
       text: extractRuleSection(source.text, section, prefix),
     }));
     const found = extracted.filter(
-      (entry): entry is { section: string; key: string; text: string } => Boolean(entry.text),
+      (entry): entry is { section: string; ruleId: string; key: string; text: string } =>
+        Boolean(entry.text),
     );
     // Cited sections not present in the source (removed, mis-numbered, or past
     // the MAX_RULE_DOC_BYTES read) — named in the omission note, never dropped
@@ -1456,7 +1465,7 @@ export async function discoverGuidelineDocs(
       const next = markdownHeadings(lines).find(({ line }) => line > 0)?.line;
       const own = lines.slice(0, next).join('\n').trim();
       if (own.includes('\n') && Buffer.byteLength(own) <= MAX_PARENT_RULE_BYTES)
-        found.push({ section: parent, key: keyOf(prefix, parent), text: own });
+        found.push({ section: parent, ruleId: id, key: keyOf(prefix, parent), text: own });
     }
     found.sort((a, b) => a.section.localeCompare(b.section, undefined, { numeric: true }));
     // A nested child (`### 6.1` under `## 6`) is already inside its selected
@@ -1551,6 +1560,7 @@ export async function discoverGuidelineDocs(
               label: `.pr-governance/${governanceRelPath} (${source.label})`,
               text: parts.join(''),
               relevance: GUIDELINE_RELEVANCE.scoped,
+              ruleId: deduped.find((entry) => entry.key === source.id)?.ruleId,
             },
           ]
         : [];

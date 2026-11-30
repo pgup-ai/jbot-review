@@ -563,21 +563,29 @@ export function checkConfirmationEvidence(
   };
 }
 
+const PR_STATEMENT_RULE = /\b(?:PR|pull request)(?:['’]s)? (?:body|description)\b/i;
+
+/** True when a cited rule's own text asks for something in the PR description. */
+export function citesPrStatementRule(ruleSections: string[]): boolean {
+  return ruleSections.some((section) => PR_STATEMENT_RULE.test(section));
+}
+
 /**
- * The PR description is author text: it settles only a finding that cites a rule,
- * drops one only when quoted verbatim, never a security or above-P2 finding, and
- * shows nothing is missing when the verifier saw it truncated.
+ * The PR description is author text: it settles only a finding citing a rule that
+ * asks for a PR statement, drops one only when quoted verbatim, never a security or
+ * above-P2 finding, and shows nothing is missing when the verifier saw it truncated.
  */
 export function checkDescriptionVerdict(
   verdict: FindingVerdict,
   finding: Pick<Finding, 'severity' | 'kind'>,
-  pr: { body: string; truncated: boolean; citesRule: boolean },
+  pr: { body: string; truncated: boolean; statementRule: boolean },
 ): FindingVerdict {
   if (verdict.description === undefined || verdict.verdict === 'uncertain') return verdict;
   const squash = (text: string) => text.replace(/\s+/g, ' ').trim();
   const quote = squash(verdict.description);
   let reason: string | undefined;
-  if (!pr.citesRule) reason = 'The finding cites no rule the PR description could satisfy.';
+  if (!pr.statementRule)
+    reason = 'The finding cites no rule that asks for a statement in the PR description.';
   else if (verdict.verdict === 'confirmed') {
     if (pr.truncated) reason = 'The PR description was truncated; what it omits is unknown.';
   } else if (finding.kind === 'security' || SEVERITY_RANK[finding.severity] < SEVERITY_RANK.P2)
@@ -649,10 +657,12 @@ export function recheckReasons(verdicts: (FindingVerdict['verdict'] | undefined)
 
 function confirmedFinding(target: Finding, verdict: FindingVerdict): Finding {
   // A gap in the description shows nothing about the code, so it never blocks above P2.
+  const cap = (severity: Severity): Severity =>
+    verdict.description !== undefined && SEVERITY_RANK[severity] < SEVERITY_RANK.P2
+      ? 'P2'
+      : severity;
   const finding: Finding =
-    verdict.description !== undefined && SEVERITY_RANK[target.severity] < SEVERITY_RANK.P2
-      ? { ...target, severity: 'P2' }
-      : target;
+    cap(target.severity) === target.severity ? target : { ...target, severity: 'P2' };
   if (!isUnresolvedFinding(finding)) {
     const support = verdict.verifiedSupport;
     if (
@@ -685,7 +695,7 @@ function confirmedFinding(target: Finding, verdict: FindingVerdict): Finding {
   return {
     ...finding,
     title: confirmed.title,
-    severity: confirmed.severity,
+    severity: cap(confirmed.severity),
     kind: confirmed.kind,
     evidence: confirmed.evidence,
     body: verdict.reason,
