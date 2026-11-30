@@ -566,7 +566,7 @@ export function createTelemetryRecorder(enabled: boolean): TelemetryRecorder {
       });
     },
     toJsonl() {
-      const header = run ? [{ kind: 'run', schemaVersion: 3, ...run }] : [];
+      const header = run ? [{ kind: 'run', schemaVersion: 4, ...run }] : [];
       const lines = [
         ...header,
         ...phases,
