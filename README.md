@@ -1514,7 +1514,9 @@ entries:
 
 Matched headings from the same file are combined. A whole-file entry wins over
 section entries; mixing named headings with numbered-rule routes also keeps the
-whole file. A missing or ambiguous heading falls back to the whole file.
+whole file. When a file loads whole and a route also cites rule IDs in it, the
+cited sections are split out and rank as routed rules, and the rest of the file
+ranks as a routed file. A missing or ambiguous heading falls back to the whole file.
 Omitted sections are disclosed. Files without a matched section route retain
 normal discovery, and all guideline byte limits still apply. A numbered rule such
 as `TS-13.1` also brings its parent's own text (§13 up to its first sub-rule)
@@ -1527,14 +1529,19 @@ governance README maps each prefix to its doc with a line such as
 with the full ID (`### INV-013-A`, matched as written, zero padding included)
 wins; otherwise the number selects a numbered heading (`### 13.1 …`).
 
-Guideline files load whole, up to 128 KB each and 1 MB in total. Guideline
-compliance ranks every section of every applicable file on one scale: routed
-rule IDs first, then routed and nearby files, then sections that name a changed
+Guideline files load whole, up to 128 KB each and 1 MB in total; a rule-ID
+section is read from up to 512 KB of its file, so one cited past the 128 KB mark
+still loads. Guideline compliance ranks every section of every applicable file on
+one scale: a route's note of rules it could not load, then routed rule IDs, then
+routed and nearby files, then sections that name a changed
 path, weighted by how critical the changed file is (code over configuration over
 tests over docs). Each doc in the governance README's base reading chain and its
 PR-review list, plus a root `REVIEW.md`, loads right after the routed rules,
 `REVIEW.md` first and the rest in the reading chain's order, each up to 12 KB of
-rendered sections, so a repository's own severity rules reach the pass.
+rendered sections, so a repository's own severity rules reach the pass. A listed
+doc that has its own `Required Reading` heading only routes to other docs, so it
+gets no such reservation and ranks like any other file; `REVIEW.md` always keeps
+its own.
 Guideline sources are read as of the PR's base, from a snapshot outside the
 checkout, so a PR cannot edit, move or rename the rules or ratings that apply to
 it; if the snapshot fails, the review runs without repository guidance and
