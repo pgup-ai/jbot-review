@@ -515,6 +515,22 @@ describe('createTelemetryRecorder finding dispositions', () => {
     assert.equal(byId.get('f5'), 'posted-inline');
   });
 
+  it('never counts a finding as dropped by a stage the run did not reach', () => {
+    const rec = createTelemetryRecorder(true);
+    const [kept, deduped] = rec.produced('review', [
+      finding('a.ts', 1, 'P1'),
+      finding('a.ts', 2, 'P2'),
+    ]);
+    assert.equal(rec.findingRows()[0].disposition, 'run-incomplete');
+    rec.snapshot('gated', [kept, deduped]);
+    rec.snapshot('deduped', [kept]);
+    rec.snapshot('suppressed', [kept]); // the run stops during verification
+    assert.deepEqual(
+      rec.findingRows().map((r) => r.disposition),
+      ['run-incomplete', 'deduped'],
+    );
+  });
+
   it('classifies a survivor correctly when an intermediate stage snapshot is omitted', () => {
     // The recorder is a general module: a caller may snapshot a subset of
     // stages. A finding present in the snapshots taken must still classify by
@@ -688,7 +704,7 @@ describe('run and coverage telemetry', () => {
       .split('\n')
       .map((line) => JSON.parse(line));
     assert.equal(lines[0].kind, 'run');
-    assert.equal(lines[0].schemaVersion, 3);
+    assert.equal(lines[0].schemaVersion, 4);
     assert.equal(lines[0].headSha, 'head');
     assert.equal(lines[0].terminalState, 'completed');
     assert.equal(lines[0].elapsedMs, 123_456);
