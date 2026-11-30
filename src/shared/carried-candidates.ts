@@ -7,7 +7,7 @@ import type { Finding } from './types.ts';
 
 const MARKER = /\n<!-- jbot-review:carry:(\{[^\n]*\}) -->/;
 const BLOCK = /<pre lang="text"><code>([\s\S]*?)<\/code><\/pre>/g;
-const ENTRY = /^([^\n]+)\n([^\n]+?)(?::(\d+))?\n\n([\s\S]+)$/;
+const ENTRY = /^([^\n]+)\n([^\n]+)\n\n([\s\S]+)$/;
 const EVIDENCE_CHARS = 500;
 
 /** Later runs that verify a withheld concern again; past it, a finder has to raise the concern anew. */
@@ -27,7 +27,7 @@ const site = (finding: Pick<Finding, 'path' | 'line'>) =>
 const blockKey = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12);
 
 /**
- * Lists each shown concern as [hash of its visible block, carries spent, evidence quote]. The
+ * Lists each shown concern as [hash of its visible block, carries spent, line, evidence quote]. The
  * hypothesis itself stays in the visible section; the hash ties a block to the driver.
  */
 export function withCarryMarker(
@@ -48,6 +48,8 @@ export function withCarryMarker(
     return [
       blockKey(text),
       spent,
+      // A path may itself end in ":<digits>", so the visible location alone is ambiguous.
+      finding.line,
       ...(evidence && evidence.length <= EVIDENCE_CHARS ? [evidence] : []),
     ];
   });
@@ -75,12 +77,13 @@ export function carriedCandidates(
   }
   if (typeof row.head !== 'string' || !/^[a-f0-9]{40}$/.test(row.head)) return;
   if (!Array.isArray(row.entries) || row.entries.length > 10) return;
-  const entries = new Map<string, { spent: number; evidence?: string }>();
+  const entries = new Map<string, { spent: number; line: number; evidence?: string }>();
   for (const entry of row.entries) {
     if (!Array.isArray(entry)) return;
-    const [key, spent, evidence] = entry;
-    if (typeof key !== 'string' || !Number.isInteger(spent) || spent < 0) return;
-    entries.set(key, { spent, ...(typeof evidence === 'string' ? { evidence } : {}) });
+    const [key, spent, line, evidence] = entry;
+    if (typeof key !== 'string' || ![spent, line].every((n) => Number.isInteger(n) && n >= 0))
+      return;
+    entries.set(key, { spent, line, ...(typeof evidence === 'string' ? { evidence } : {}) });
   }
   const candidates = [];
   for (const [, text] of body.slice(0, footer).matchAll(BLOCK)) {
@@ -92,7 +95,8 @@ export function carriedCandidates(
       .replace(/\n\n\[Concern truncated to \d+ bytes; omitted \d+ bytes\.\]$/, '')
       .match(ENTRY);
     if (!entry || !parsed) continue;
-    const [, title, path, line, rest] = parsed;
+    const [, title, location, rest] = parsed;
+    const path = entry.line > 0 ? location.slice(0, -`:${entry.line}`.length) : location;
     const quoted = rest.startsWith(UNVERIFIED_UNAVAILABLE_LEAD)
       ? rest.slice(UNVERIFIED_UNAVAILABLE_LEAD.length)
       : rest.split(UNVERIFIED_HYPOTHESIS_LEAD)[1];
@@ -110,7 +114,7 @@ export function carriedCandidates(
       spent: entry.spent,
       finding: {
         path: posix.normalize(path),
-        line: Number(line ?? 0),
+        line: entry.line,
         severity: 'P3' as const,
         kind: 'investigate' as const,
         confidence: 'low' as const,

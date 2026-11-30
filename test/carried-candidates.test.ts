@@ -57,7 +57,7 @@ const review = (
 test('a posted review round-trips its withheld concerns as tentative candidates', () => {
   const body = review([
     ...withheld([raised()]),
-    ...withheld([raised({ path: 'README.md', line: 0, evidence: undefined })], true),
+    ...withheld([raised({ path: 'docs/v:2', line: 0, evidence: undefined })], true),
   ]);
   assert.equal(body.match(/-->/g)?.length, 1);
   assert.deepEqual(carriedCandidates(body), {
@@ -67,7 +67,7 @@ test('a posted review round-trips its withheld concerns as tentative candidates'
         spent: 0,
         finding: {
           ...finding,
-          ...(index ? { path: 'README.md', line: 0 } : {}),
+          ...(index ? { path: 'docs/v:2', line: 0 } : {}),
           severity: 'P3',
           kind: 'investigate',
           confidence: 'low',
