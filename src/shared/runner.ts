@@ -27,6 +27,7 @@ import {
   withAuxiliaryBaselines,
   type AuxiliaryBaseline,
 } from './auxiliary-reuse.ts';
+import { planCarryForward, withCarryMarker, type CarryPlan } from './carried-candidates.ts';
 import {
   backendRequiresCompleteEmbeddedDiff,
   selectReviewBackends,
@@ -3992,6 +3993,20 @@ async function runReviewPipeline(params: {
       .map(ruleCheckFinding);
     const [verifiedAddressedPriorComments, changesSinceText] = await (optionalAtMainEnd ??
       finishOptional());
+    // Without a verifier a carried concern would only be listed again.
+    const carry =
+      verificationEnabled && !localDiff && headSha && baseRef
+        ? await planCarryForward({
+            priorBody: priorJbotReviewGroups.at(-1)?.body ?? '',
+            head: headSha,
+            files: fullReviewFiles,
+            reviewed: (head) => compareCommitFiles(octokit, owner, repo, baseRef, head),
+          })
+        : undefined;
+    if (carry)
+      log(
+        `Carried candidates: ${JSON.stringify({ reason: carry.reason, candidates: carry.candidates.length })}`,
+      );
     // Gate confidence BEFORE deduping so each finding carries its effective
     // severity into collision resolution; otherwise a low-confidence main
     // finding could win a path:line collision and then be demoted to P3,
@@ -4006,6 +4021,8 @@ async function runReviewPipeline(params: {
       ),
       telemetry.produced('guideline-compliance', complianceFindings),
       telemetry.produced('rule-checks', enforcedFindings),
+      // Last: a fresh finding on the same line wins a tie.
+      telemetry.produced('carried-candidate', carry?.candidates ?? []),
     ];
     const gatedLists = producedLists.map(demoteLowConfidenceBlockingFindings);
     telemetry.snapshot(
@@ -4257,6 +4274,7 @@ async function runReviewPipeline(params: {
     ];
     const reviewMetadata = {
       auxiliaryBaselines,
+      carry,
       diagnosticsUrl,
       reviewScope: scopeStats,
       ...(scopeStats.mode === 'incremental'
@@ -6432,6 +6450,7 @@ export function buildBody(
     /** An incremental review's files, so a later run judges body-only repeats per file. */
     coveredFiles?: string[];
     baseline?: ReviewBaseline;
+    carry?: CarryPlan;
   },
 ): string {
   const total = all.length;
@@ -6528,13 +6547,18 @@ export function buildBody(
   return withReviewCoverage(
     withReviewBaseline(
       withAuxiliaryBaselines(
-        [
-          lines.join('\n'),
-          keys,
-          experiment?.coveredFiles ? coveredFilesMarker(experiment.coveredFiles) : '',
-        ]
-          .filter(Boolean)
-          .join('\n'),
+        withCarryMarker(
+          [
+            lines.join('\n'),
+            keys,
+            experiment?.coveredFiles ? coveredFilesMarker(experiment.coveredFiles) : '',
+          ]
+            .filter(Boolean)
+            .join('\n'),
+          headSha,
+          all.filter(isUnresolvedFinding),
+          experiment?.carry,
+        ),
         experiment?.auxiliaryBaselines ?? [],
       ),
       experiment?.baseline,
