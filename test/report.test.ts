@@ -50,7 +50,7 @@ test('candidate diagnostics retain unresolved details and distinguish verifier f
 
 test('refuted diagnostics keep the candidate and verifier reason, most severe first, within the rendered byte budget', () => {
   const dropped = [
-    { finding: f({ id: 'f1', severity: 'P3', title: 'Minor' }), reason: 'style only' },
+    { finding: f({ id: 'f1', severity: 'P3', title: 'Minor — naïve' }), reason: 'style only' },
     {
       finding: f({ id: 'f2', severity: 'P1', title: 'Major', body: 'Null deref.' }),
       reason: 'guarded above',
@@ -76,8 +76,11 @@ test('refuted diagnostics keep the candidate and verifier reason, most severe fi
     omitted: 0,
   });
 
-  const tight = refutedDiagnostics('a'.repeat(40), dropped, sessions, all.length - 1, render);
-  assert.ok(Buffer.byteLength(tight) < all.length);
+  const bytes = Buffer.byteLength(all);
+  assert.ok(bytes > all.length);
+  assert.equal(refutedDiagnostics('a'.repeat(40), dropped, sessions, bytes, render), all);
+  const tight = refutedDiagnostics('a'.repeat(40), dropped, sessions, bytes - 1, render);
+  assert.ok(Buffer.byteLength(tight) < bytes);
   assert.deepEqual(
     parse(tight).refuted.map((record: Finding) => record.id),
     ['f2'],
