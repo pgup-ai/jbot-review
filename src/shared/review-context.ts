@@ -1702,15 +1702,22 @@ export async function discoverGuidelineDocs(
         const added = (loaded: GuidelineDoc[]) =>
           loaded.reduce((total, { text }) => total + Buffer.byteLength(text), 0) -
           Buffer.byteLength(docs[whole].text);
-        let split = splitRoutedSections(docs[whole], sections, await readGovernanceFile(doc));
-        if (added(split) > remainingCandidateBytes) {
-          markBudgetExhausted();
-          split = splitRoutedSections(
+        const capped = () =>
+          splitRoutedSections(
             docs[whole],
             sections,
             undefined,
             'not found before the whole-file cap',
           );
+        const source = await readGovernanceFile(doc);
+        // A read that stopped at its own limit may end mid-rule: trust the capped text instead.
+        let split =
+          source && Buffer.byteLength(source) <= MAX_RULE_DOC_BYTES - 4
+            ? splitRoutedSections(docs[whole], sections, source)
+            : capped();
+        if (added(split) > remainingCandidateBytes) {
+          markBudgetExhausted();
+          split = capped();
         }
         remainingCandidateBytes = Math.max(0, remainingCandidateBytes - Math.max(0, added(split)));
         docs.splice(whole, 1, ...split);
