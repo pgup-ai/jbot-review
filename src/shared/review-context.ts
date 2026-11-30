@@ -1269,7 +1269,11 @@ export function splitRoutedSections(
 ): GuidelineDoc[] {
   const { sections, missing } = routedRuleSections(source.replace(/\r\n/g, '\n'), rules);
   let rest = doc.text.replace(/\r\n/g, '\n');
-  for (const { text } of sections) rest = rest.replace(text, '');
+  for (const { text } of sections) {
+    // The whole-file cap can cut a cited section: drop the cut copy from its heading on.
+    const cut = `\n${rest}`.lastIndexOf(`\n${text.split('\n', 1)[0]}\n`);
+    rest = rest.includes(text) ? rest.replace(text, '') : cut < 0 ? rest : rest.slice(0, cut);
+  }
   rest = rest.replace(/\n{3,}/g, '\n\n').trim();
   const note = renderOmissionNote(
     missing.map((key) => `§${key} (not found)`),

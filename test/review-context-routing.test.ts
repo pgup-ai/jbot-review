@@ -309,13 +309,13 @@ describe('discoverGuidelineDocs with diff routing', () => {
     const doc = {
       label: '.pr-governance/design/INVARIANTS.md',
       relevance: 3 as const,
-      text: capped,
+      // The whole-file cap cut §5 mid-section in the loaded text.
+      text: `${capped}\n## 5. Late\nLATE head\n\n[Guidance truncated]`,
     };
     const split = splitRoutedSections(
       doc,
       ['2.1', '2', '1', '4.1', '5', '9'].map((section) => ({ prefix: 'INV', section })),
-      // The whole-file cap cut §5 from the loaded text.
-      `${capped}\n## 5. Late\nLATE body`,
+      `${capped}\n## 5. Late\nLATE head\nLATE tail`,
     );
     assert.deepEqual(
       split.map(({ label }) => label),
@@ -328,7 +328,7 @@ describe('discoverGuidelineDocs with diff routing', () => {
     // A cited child stays inside its cited parent; a sub-rule brings its parent's short defaults.
     assert.match(split[1].text, /TWO body[^]*NESTED body/);
     assert.equal(split[2].text, '## 4. Defaults\nDEFAULT one\nDEFAULT two');
-    assert.match(split[4].text, /LATE body/);
+    assert.match(split[4].text, /LATE tail/);
     assert.equal(split[5].text, '# Invariants\nintro\n\n## 3. Uncited\nTHREE body');
     assert.match(split[6].text, /§9 \(not found\)/);
   });
