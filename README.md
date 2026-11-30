@@ -1516,7 +1516,10 @@ Matched headings from the same file are combined. A whole-file entry wins over
 section entries; mixing named headings with numbered-rule routes also keeps the
 whole file. When a file loads whole and a route also cites rule IDs in it, the
 cited sections are split out and rank as routed rules, and the rest of the file
-ranks as a routed file; a file the route reaches through a symlink stays whole. A missing or ambiguous heading falls back to the whole file.
+ranks as a routed file. That needs the whole-file entry to name the file by the
+path the governance README maps the rule IDs to; under another path, such as a
+symlink, the file stays whole. A missing or ambiguous heading falls back to the
+whole file.
 Omitted sections are disclosed. Files without a matched section route retain
 normal discovery, and all guideline byte limits still apply. A numbered rule such
 as `TS-13.1` also brings its parent's own text (§13 up to its first sub-rule)
