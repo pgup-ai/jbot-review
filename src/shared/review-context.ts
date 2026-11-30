@@ -1197,6 +1197,49 @@ export const GUIDELINE_CONTROL_FILES = [GOVERNANCE_ROUTING, GOVERNANCE_INDEX].ma
   (path) => `.pr-governance/${path}`,
 );
 
+// A nested child (`### 6.1` under `## 6`) is already inside its selected
+// parent's extract — drop the duplicate so it is neither emitted nor budgeted
+// twice. Strictly-larger guard: equal-length distinct sections keep both; the
+// same section routed by two prefixes keeps one copy.
+function withoutContained<T extends { text: string }>(entries: T[]): T[] {
+  return entries.filter(
+    (entry, index) =>
+      !entries.some(
+        (other, otherIndex) =>
+          (other.text.length > entry.text.length && other.text.includes(entry.text)) ||
+          (otherIndex < index && other.text === entry.text),
+      ),
+  );
+}
+
+/**
+ * A doc one route loads whole while another cites its rule IDs: each cited
+ * section becomes its own doc, labelled like an extracted one so it ranks as a
+ * routed rule, and the rest stays under the doc's label.
+ */
+export function splitRoutedSections(
+  doc: GuidelineDoc,
+  rules: { prefix: string; section: string }[],
+): GuidelineDoc[] {
+  const source = doc.text.replace(/\r\n/g, '\n');
+  const multiPrefix = new Set(rules.map((rule) => rule.prefix)).size > 1;
+  const cited = withoutContained(
+    [...new Map(rules.map((rule) => [`${rule.prefix}-${rule.section}`, rule])).values()]
+      .sort((a, b) => a.section.localeCompare(b.section, undefined, { numeric: true }))
+      .flatMap(({ prefix, section }) => {
+        const text = extractRuleSection(source, section, prefix);
+        return text ? [{ key: multiPrefix ? `${prefix}-${section}` : section, text }] : [];
+      }),
+  );
+  let rest = source;
+  for (const { text } of cited) rest = rest.replace(text, '');
+  rest = rest.replace(/\n{3,}/g, '\n\n').trim();
+  return [
+    ...cited.map(({ key, text }) => ({ ...doc, label: `${doc.label} (§${key})`, text })),
+    ...(rest ? [{ ...doc, text: rest }] : []),
+  ];
+}
+
 export async function discoverGuidelineDocs(
   cwd: string,
   changedFiles: string[] = [],
@@ -1459,18 +1502,7 @@ export async function discoverGuidelineDocs(
         found.push({ section: parent, key: keyOf(prefix, parent), text: own });
     }
     found.sort((a, b) => a.section.localeCompare(b.section, undefined, { numeric: true }));
-    // A nested child (`### 6.1` under `## 6`) is already inside its selected
-    // parent's extract — drop the duplicate so it is neither emitted nor budgeted
-    // twice. Strictly-larger guard: equal-length distinct sections keep both; the
-    // same section routed by two prefixes keeps one copy.
-    const deduped = found.filter(
-      (entry, index) =>
-        !found.some(
-          (other, otherIndex) =>
-            (other.text.length > entry.text.length && other.text.includes(entry.text)) ||
-            (otherIndex < index && other.text === entry.text),
-        ),
-    );
+    const deduped = withoutContained(found);
     const sourceTruncated = source.truncated
       ? deduped
           .filter((entry) => source.text.trimEnd().endsWith(entry.text))
@@ -1630,14 +1662,16 @@ export async function discoverGuidelineDocs(
         const resolved = await resolveExistingInsideWorkspace(resolve(governanceDir, doc));
         if (resolved) routedSections.delete(resolved.realPath);
       }
-      // `docs:` outranks section extraction of the same real path (including
-      // symlinks) and loads first so section candidates cannot consume its budget.
+      // `docs:` loads first so section candidates cannot consume its budget. A doc
+      // loaded whole keeps its cited sections at routed-rule rank by splitting them
+      // out; one reached through a symlink stays whole.
       for (const doc of [...routedDocs].sort())
         await addGuidelineWithReferences(doc, GUIDELINE_RELEVANCE.scoped);
       for (const [doc, sections] of [...sectionsByDoc].sort(([a], [b]) => a.localeCompare(b))) {
-        const resolved = await resolveExistingInsideWorkspace(resolve(governanceDir, doc));
-        if (resolved && wholeDocRealPaths.has(resolved.realPath)) continue;
-        await addRuleSections(doc, sections);
+        const path = resolve(governanceDir, doc);
+        const whole = docs.findIndex((loaded) => resolve(cwd, loaded.label) === path);
+        if (whole >= 0) docs.splice(whole, 1, ...splitRoutedSections(docs[whole], sections));
+        else await addRuleSections(doc, sections);
       }
     }
   }
@@ -1654,11 +1688,15 @@ export async function discoverGuidelineDocs(
     await addRuleDirectory(`${dir}/.cursor/rules`, GUIDELINE_RELEVANCE.scoped);
   }
 
-  const readme = await addGuidelineFile(
-    '.pr-governance/README.md',
-    resolve(governanceDir, 'README.md'),
-    GUIDELINE_RELEVANCE.governance,
-  );
+  const readmePath = resolve(governanceDir, 'README.md');
+  const readme =
+    (await addGuidelineFile(
+      '.pr-governance/README.md',
+      readmePath,
+      GUIDELINE_RELEVANCE.governance,
+    )) ??
+    // A route that lists the README loaded it already; its reading chain still applies.
+    docs.find((doc) => resolve(cwd, doc.label) === readmePath);
 
   if (readme) {
     // Governance README references are review rules; they outrank the
@@ -1910,7 +1948,23 @@ export function formatRankedGuidelines(discovered: DiscoveredGuidelines, files: 
   });
   // The repo requires these docs for every review, so they load in reading order,
   // severity rules included, even when no changed path names them.
-  const requiredLabels = [...new Set(['REVIEW.md', ...(discovered.required ?? [])])];
+  // A doc the README requires that carries its own reading list is a router to the
+  // rule docs: its procedure text earns no reservation and ranks like any other section.
+  const routers = new Set(
+    discovered.docs
+      .filter((doc) =>
+        markdownHeadings(doc.text.split('\n')).some(({ title }) =>
+          /^required reading$/i.test(title),
+        ),
+      )
+      .map((doc) => doc.label),
+  );
+  const requiredLabels = [
+    ...new Set([
+      'REVIEW.md',
+      ...(discovered.required ?? []).filter((label) => !routers.has(label)),
+    ]),
+  ];
   requiredLabels.forEach((label, position) => {
     let used = 0;
     for (const unit of units

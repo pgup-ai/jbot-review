@@ -11,6 +11,7 @@ import {
   formatFinderGuidelines,
   formatGuidelines,
   formatRankedGuidelines,
+  splitRoutedSections,
 } from '../src/shared/review-context.ts';
 
 // Synthetic .pr-governance fixture (no repo content). TECHNICAL_STANDARDS is
@@ -285,6 +286,106 @@ describe('discoverGuidelineDocs with diff routing', () => {
       'the symlinked target loads whole',
     );
     assert.ok(!docs.some((d) => d.label.includes('§')), 'section extraction was skipped');
+  });
+
+  it('splits cited sections out of a whole doc, leaving the rest under its label', () => {
+    const doc = {
+      label: '.pr-governance/design/INVARIANTS.md',
+      relevance: 3 as const,
+      text: [
+        '# Invariants',
+        'intro',
+        '## 1. Authority',
+        'ONE body',
+        '## 2. Layering',
+        'TWO body',
+        '### 2.1 Nested',
+        'NESTED body',
+        '## 3. Uncited',
+        'THREE body',
+      ].join('\n'),
+    };
+    const rule = (section: string) => ({ prefix: 'INV', section });
+    const split = splitRoutedSections(doc, [rule('2.1'), rule('2'), rule('1'), rule('9')]);
+    assert.deepEqual(
+      split.map(({ label }) => label),
+      [`${doc.label} (§1)`, `${doc.label} (§2)`, doc.label],
+    );
+    // A cited child stays inside its cited parent; a rule the doc lacks adds nothing.
+    assert.match(split[1].text, /TWO body[^]*NESTED body/);
+    assert.equal(split[2].text, '# Invariants\nintro\n\n## 3. Uncited\nTHREE body');
+  });
+
+  it('keeps rule-ID routes at routed rank for a doc another route loads whole', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-whole-and-rules-'));
+    roots.push(root);
+    mkdirSync(join(root, '.pr-governance/review'), { recursive: true });
+    mkdirSync(join(root, '.pr-governance/design'), { recursive: true });
+    writeFileSync(
+      join(root, '.pr-governance/README.md'),
+      '## Rule IDs\n- `INV-<n>` maps to `design/INVARIANTS.md`',
+    );
+    const filler = 'Unrelated prose that names nothing in the diff. '.repeat(60);
+    writeFileSync(
+      join(root, '.pr-governance/design/INVARIANTS.md'),
+      `# Invariants\n## 1. Authority\nCITED-RULE body\n## 2. Other\n${filler}`,
+    );
+    writeFileSync(
+      join(root, '.pr-governance/review/rules-for-diff.yaml'),
+      [
+        'entries:',
+        '  - name: whole',
+        "    paths: ['x/**']",
+        "    docs: ['.pr-governance/design/INVARIANTS.md']",
+        '  - name: rules',
+        "    paths: ['x/**']",
+        '    rules: [INV-1]',
+      ].join('\n'),
+    );
+    const discovered = await discoverGuidelineDocs(root, ['x/a.ts']);
+    const label = '.pr-governance/design/INVARIANTS.md';
+    assert.deepEqual(
+      discovered.docs.filter((doc) => doc.label.startsWith(label)).map((doc) => doc.label),
+      [`${label} (§1)`, label],
+    );
+    // Generic paths give the ranker no terms, so only the routed rule's rank can carry it.
+    assert.match(formatRankedGuidelines(discovered, [{ filename: 'x/a.ts' }]), /CITED-RULE body/);
+  });
+
+  it("reads the README's review reading when a route already loaded the README", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-routed-readme-'));
+    roots.push(root);
+    mkdirSync(join(root, '.pr-governance/review'), { recursive: true });
+    writeFileSync(join(root, '.pr-governance/README.md'), '### PR review\n- `review/CHECKLIST.md`');
+    writeFileSync(join(root, '.pr-governance/review/CHECKLIST.md'), '# Checklist\nCheck it.');
+    writeFileSync(
+      join(root, '.pr-governance/review/rules-for-diff.yaml'),
+      "entries:\n  - name: governance\n    paths: ['x/**']\n    docs: ['.pr-governance/README.md']",
+    );
+    const { required } = await discoverGuidelineDocs(root, ['x/a.ts']);
+    assert.deepEqual(required, ['.pr-governance/review/CHECKLIST.md']);
+  });
+
+  it('gives no reservation to a required doc that only routes to a reading list', () => {
+    const procedure = (label: string, heading: string) => ({
+      label,
+      relevance: 2 as const,
+      text: `# Prompt\n## ${heading}\n- rule docs\n## Procedure\nPROCEDURE-${heading} text.`,
+    });
+    const out = formatRankedGuidelines(
+      {
+        docs: [
+          procedure('review/ROUTER.md', 'Required Reading'),
+          procedure('review/RULES.md', 'Scope'),
+        ],
+        referenced: [],
+        budgetExhausted: false,
+        required: ['review/ROUTER.md', 'review/RULES.md'],
+      },
+      [{ filename: 'payments/refund.ts' }],
+    );
+    assert.match(out, /PROCEDURE-Scope/);
+    assert.doesNotMatch(out, /PROCEDURE-Required Reading/);
   });
 
   it('discloses a route whose every cited section is unavailable, bounded', async () => {
