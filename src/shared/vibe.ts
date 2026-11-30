@@ -241,13 +241,24 @@ type VibeOptions = {
   runtime: VibeRuntime;
 };
 
+/** One absolute deadline for a call and its retry or repair, so neither restarts the allowance. */
+function withDeadline<T extends VibeOptions>(options: T): T {
+  return {
+    ...options,
+    deadlineAt: Math.min(
+      options.deadlineAt ?? Infinity,
+      Date.now() + (options.timeoutMs ?? VIBE_PROMPT_TIMEOUT_MS),
+    ),
+  };
+}
+
 export async function runVibeReview(
   workspace: string,
   model: string,
   prContext: string,
   guidelines: string,
   log: (msg: string) => void,
-  options: VibeOptions & {
+  unbounded: VibeOptions & {
     lensAddendum?: string;
     contextFirst?: boolean;
     contextPack?: boolean;
@@ -256,6 +267,7 @@ export async function runVibeReview(
     label?: string;
   },
 ): Promise<ReviewResult> {
+  const options = withDeadline(unbounded);
   const label = options.label ?? 'review';
   const prompt = assembleReviewPrompt(
     prContext,
@@ -352,21 +364,23 @@ export async function runVibeGuidelineComplianceCheck(
   prContext: string,
   guidelines: string,
   log: (msg: string) => void,
-  options: VibeOptions,
+  unbounded: VibeOptions,
 ): Promise<Finding[]> {
   const label = 'guideline-compliance';
+  const options = withDeadline(unbounded);
   const prompt = assembleGuidelineCompliancePrompt(prContext, guidelines);
-  let raw: string;
-  try {
-    raw = await runVibePrompt(workspace, model, prompt, label, log, options);
-  } catch (error) {
-    // The guideline pass keeps findings only from an IncompleteReviewError.
+  // The guideline pass keeps findings only from an IncompleteReviewError.
+  const cutOff = (error: unknown, attempt: string): never => {
     if (!(error instanceof VibeTimeLimitError)) throw error;
-    throw new IncompleteReviewError(error.message, parseReview(error.text, label, log).findings);
-  }
+    throw new IncompleteReviewError(error.message, parseReview(error.text, attempt, log).findings);
+  };
+  const raw = await runVibePrompt(workspace, model, prompt, label, log, options).catch((error) =>
+    cutOff(error, label),
+  );
   try {
     return parseReview(raw, label, log, { strict: true, field: 'findings' }).findings;
   } catch (error) {
+    const attempt = `${label}-repair`;
     const repaired = await repairVibeJson(
       workspace,
       model,
@@ -376,9 +390,12 @@ export async function runVibeGuidelineComplianceCheck(
       label,
       log,
       options,
-    );
-    return parseReview(repaired, `${label}-repair`, log, { strict: true, field: 'findings' })
-      .findings;
+    ).catch((repairError) => cutOff(repairError, attempt));
+    const { findings } = parseReview(repaired, attempt, log, { strict: true, field: 'findings' });
+    // The repair saw only the head of a longer reply, so findings past it may be missing.
+    if (Buffer.byteLength(raw) > VIBE_REPAIR_RESPONSE_BUDGET_BYTES)
+      throw new IncompleteReviewError(`${label} reply exceeded the repair budget`, findings);
+    return findings;
   }
 }
 
@@ -407,9 +424,10 @@ export async function runVibeFindingVerification(
   prContext: string,
   findings: VerifiableFinding[],
   log: (msg: string) => void,
-  options: VibeOptions,
+  unbounded: VibeOptions,
   proof = false,
 ): Promise<FindingVerdict[] | undefined> {
+  const options = withDeadline(unbounded);
   const prompt = assembleFindingVerificationPrompt(prContext, findings, false, proof);
   const raw = await runVibePrompt(workspace, model, prompt, 'finding-verification', log, options);
   try {
@@ -436,8 +454,9 @@ async function runVibePrompt(
   prompt: string,
   label: string,
   log: (msg: string) => void,
-  options: VibeOptions,
+  unbounded: VibeOptions,
 ): Promise<string> {
+  const options = withDeadline(unbounded);
   try {
     return await spawnVibePrompt(workspace, model, prompt, label, log, options);
   } catch (error) {

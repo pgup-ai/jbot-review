@@ -132,7 +132,7 @@ import {
   type VerdictApplication,
   checkConfirmationEvidence,
   checkDescriptionVerdict,
-  citesPrStatementRule,
+  allegesPrStatement,
   filterFindings,
   filterReviewNoise,
   collapseRepeatedFindings,
@@ -5201,7 +5201,7 @@ async function verifyShard(
       // The verifier is offered the description basis only where the verdict check accepts it.
       const marked = (list: Finding[]) =>
         list.map((finding) =>
-          citesPrStatementRule(extras[targets.indexOf(finding)].rules)
+          allegesPrStatement(finding, extras[targets.indexOf(finding)].rules)
             ? { ...finding, prStatementRule: true }
             : finding,
         );
@@ -5408,7 +5408,7 @@ async function verifyShard(
           result = checkDescriptionVerdict(result, target, {
             body,
             truncated: truncatePrBody(body) !== body,
-            statementRule: citesPrStatementRule(extras[verdict.index].rules),
+            statementRule: allegesPrStatement(target, extras[verdict.index].rules),
           });
         if (params.verificationProof)
           result = await evidence!.check(result, target, suppliedOnly ? sourceContext : undefined);

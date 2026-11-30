@@ -573,6 +573,22 @@ export function citesPrStatementRule(ruleSections: string[]): boolean {
   return ruleSections.some((section) => PR_STATEMENT_RULE.test(section));
 }
 
+// A code finding can cite a section that also holds a PR-statement rule, so the
+// finding itself must be about what the PR states.
+const PR_STATEMENT_CLAIM =
+  /\b(?:PR|pull request)(?:['’]s)? (?:body|description)\b|\b(?:PR|pull request) (?:does not|doesn['’]t|never|fails to|must|should) (?:name|list|state|document|record|describe|explain|give|include|mention)\b/i;
+
+/** True when the finding is about a statement its cited rule asks the PR description for. */
+export function allegesPrStatement(
+  finding: Pick<Finding, 'title' | 'body'>,
+  ruleSections: string[],
+): boolean {
+  return (
+    citesPrStatementRule(ruleSections) &&
+    PR_STATEMENT_CLAIM.test(`${finding.title}\n${finding.body}`)
+  );
+}
+
 /**
  * The PR description is author text: it settles only a finding citing a rule that
  * asks for a PR statement, drops one only when quoted verbatim, never a security or

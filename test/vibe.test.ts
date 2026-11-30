@@ -233,15 +233,18 @@ describe('vibe backend', () => {
       verdicts: [{ index: 0, verdict: 'refuted', reason: 'r' }],
       findings: [{ path: 'a.ts', line: 1, severity: 'P3', title: 't', body: 'b' }],
     });
-    // Call 1 fails like a session that did not list the model; calls 2 and 4 answer in prose.
+    // Call 1 fails like a session that did not list the model; calls 2, 4 and 6 answer in
+    // prose; call 7, a repair, streams its answer and stops at Vibe's deadline.
     writeFileSync(
       join(bin, 'vibe'),
       [
         '#!/bin/sh',
         `n=$(($(cat "${dir}/calls" 2>/dev/null || echo 0) + 1)); echo $n > "${dir}/calls"`,
         'if [ $n = 1 ]; then echo "Error: Unknown model: m. Available: x" >&2; exit 1; fi',
-        `if [ $n = 2 ] || [ $n = 4 ]; then ${say('Here is my answer.')}; exit 0; fi`,
+        `if [ $n = 2 ] || [ $n = 4 ] || [ $n = 6 ]; then ${say('Here is my answer.')}; exit 0; fi`,
         say(answer),
+        'while [ $# -gt 0 ]; do [ "$1" = --output-dir ] && out="$2"; shift; done',
+        `if [ $n = 7 ]; then mkdir -p "$out"; echo '{"outcome":"deadline","usage":{}}' > "$out/export.json"; exit 3; fi`,
       ].join('\n'),
       { mode: 0o755 },
     );
@@ -273,6 +276,11 @@ describe('vibe backend', () => {
       assert.deepEqual(
         findings.map((found) => found.title),
         ['t'],
+      );
+      await assert.rejects(
+        runVibeGuidelineComplianceCheck(dir, 'vibe/m', 'ctx', 'rules', () => {}, options),
+        (error: unknown) =>
+          error instanceof IncompleteReviewError && error.findings[0]?.title === 't',
       );
     } finally {
       process.env.PATH = path;

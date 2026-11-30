@@ -2253,16 +2253,17 @@ it('offers the description basis only to findings citing a PR-statement rule', a
     model: 'test/model',
     prContext: 'diff',
     sourceContext: async () => 'source',
+    // c.ts cites the same section for a code defect: a mixed section must not offer it.
     verificationContextFor: (finding) => ({
       packs: [],
-      rules: finding.path === 'a.ts' ? ['The PR description must state the deploy order.'] : [],
+      rules: finding.path === 'b.ts' ? [] : ['The PR description must state the deploy order.'],
     }),
-    targets: ['a.ts', 'b.ts'].map((path) => ({
+    targets: ['a.ts', 'b.ts', 'c.ts'].map((path) => ({
       path,
       line: 1,
       severity: 'P2' as const,
       title: path,
-      body: 'claim',
+      body: path === 'c.ts' ? 'The guard is missing.' : 'The PR description names no deploy order.',
     })),
     log: () => {},
     backend: {
@@ -2272,7 +2273,7 @@ it('offers the description basis only to findings citing a PR-statement rule', a
       },
     },
   });
-  assert.deepEqual(offered, [true, undefined]);
+  assert.deepEqual(offered, [true, undefined, undefined]);
 });
 
 it('packs blind-verifier context only as far as the budget wrapper allows', async () => {
