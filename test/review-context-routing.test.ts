@@ -394,6 +394,23 @@ describe('discoverGuidelineDocs with diff routing', () => {
     assert.deepEqual(required, ['.pr-governance/review/CHECKLIST.md']);
   });
 
+  it("keeps a route's omission note when routed rules fill the budget", () => {
+    const out = formatRankedGuidelines(
+      {
+        docs: [
+          { label: 'RULES.md (§1)', relevance: 3, text: `## 1. Big\n${'rule '.repeat(19_035)}` },
+          { label: 'RULES.md (omissions)', relevance: 2, text: '[Omitted: §9 (not found)]' },
+        ],
+        referenced: [],
+        budgetExhausted: false,
+      },
+      [{ filename: 'payments/refund.ts' }],
+    );
+    // The note goes first; the rule it displaces is listed by heading.
+    assert.match(out, /§9 \(not found\)/);
+    assert.match(out, /Sections not loaded[^]*RULES\.md: 1\. Big/);
+  });
+
   it('gives no reservation to a required doc that only routes to a reading list', () => {
     const procedure = (label: string, heading: string) => ({
       label,

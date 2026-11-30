@@ -1979,11 +1979,15 @@ export function formatRankedGuidelines(discovered: DiscoveredGuidelines, files: 
         chain.length = section.level - 1;
         chain[section.level - 1] = { order: section.order, heading };
       }
-      // A route's omission note ranks with its rules, or the IDs it names would go unreported.
-      const routed = / \((?:§.*|omissions|unavailable)\)$/.test(doc.label);
-      const rank = routed
-        ? Number.MAX_SAFE_INTEGER
-        : section.score + (doc.relevance === GUIDELINE_RELEVANCE.scoped ? ROUTED_DOC_PRIOR : 0);
+      // A route's bounded omission note goes first, or a full budget would leave the
+      // rule IDs it names unreported.
+      const note = / \((?:omissions|unavailable)\)$/.test(doc.label);
+      const routed = note || doc.label.includes(' (§');
+      const rank = note
+        ? Number.MAX_VALUE
+        : routed
+          ? Number.MAX_SAFE_INTEGER
+          : section.score + (doc.relevance === GUIDELINE_RELEVANCE.scoped ? ROUTED_DOC_PRIOR : 0);
       return {
         index,
         doc,
