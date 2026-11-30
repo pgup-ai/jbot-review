@@ -1104,7 +1104,7 @@ otherwise it points to run logs and the diagnostic file when written. Other depl
 the same file beside telemetry and log the candidates. Refuted candidates are
 written the same way to `refuted-findings.json` (512 KiB budget) and one
 `Refuted review candidates:` log line (32 KiB), most severe first, each with its
-title, body, origin session, telemetry `id`, the verifier's reason and the pass
+title, body, origin session, telemetry `id`, the verifier's reason when given and the pass
 that refuted it (`session` and `id` only with `review-telemetry` on); each
 budget covers the whole serialized output, and `omitted` counts records past it. Source evidence uses the
 existing two cited locations per candidate, 20-location batch cap, 16 KiB excerpt
