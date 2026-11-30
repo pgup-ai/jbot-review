@@ -14,6 +14,8 @@ export type FindingDisposition =
   | 'deduped'
   | 'suppressed'
   | 'refuted'
+  /** The run stopped before the stage that would have judged this finding. */
+  | 'run-incomplete'
   | 'severity-filtered'
   | 'posted-inline'
   | 'posted-file-level'
@@ -637,9 +639,9 @@ function deriveRow(
   const demoted = gated !== undefined && gated !== m.severity;
   // Stages only drop findings, so presence is a prefix of STAGE_ORDER: the
   // finding was dropped entering the stage after the last one it appears in.
-  // This assumes every stage is snapshotted (the runner always does); with a
-  // stage omitted, a *dropped* finding's stage is inherently ambiguous —
-  // survivors still classify by routing.
+  // With an intermediate stage omitted, a *dropped* finding's stage is ambiguous —
+  // survivors still classify by routing. With no later stage snapshotted at all,
+  // the run stopped there and nothing dropped the finding.
   const present = STAGE_ORDER.filter((stage) => stageSeverity.get(stage)?.has(id));
   const last = present[present.length - 1];
   let disposition: FindingDisposition;
@@ -652,8 +654,12 @@ function deriveRow(
     else disposition = 'orphaned';
   } else {
     const droppedEntering = last ? STAGE_ORDER[STAGE_ORDER.indexOf(last) + 1] : 'deduped';
-    disposition =
-      droppedEntering === 'suppressed'
+    const reached = STAGE_ORDER.slice(STAGE_ORDER.indexOf(droppedEntering)).some((stage) =>
+      stageSeverity.has(stage),
+    );
+    disposition = !reached
+      ? 'run-incomplete'
+      : droppedEntering === 'suppressed'
         ? 'suppressed'
         : droppedEntering === 'verified'
           ? 'refuted'
