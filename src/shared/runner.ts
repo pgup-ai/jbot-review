@@ -4174,7 +4174,7 @@ async function runReviewPipeline(params: {
       writeDiagnostics(
         diagnosticsDir,
         'unverified-findings.json',
-        candidateDiagnostics(headSha, filteredFindings),
+        prettyJson(candidateDiagnostics(headSha, filteredFindings)),
         log,
       ) &&
       /^[1-9]\d*$/.test(process.env.GITHUB_RUN_ID ?? '') &&
@@ -4185,12 +4185,18 @@ async function runReviewPipeline(params: {
       const sessions = new Map(telemetry.findingRows().map((row) => [row.id, row.session]));
       if (refuted.length > 0)
         log(
-          `Refuted review candidates: ${JSON.stringify(refutedDiagnostics(headSha, refuted, sessions, REFUTED_LOG_BYTES))}`,
+          refutedDiagnostics(
+            headSha,
+            refuted,
+            sessions,
+            REFUTED_LOG_BYTES,
+            (payload) => `Refuted review candidates: ${JSON.stringify(payload)}`,
+          ),
         );
       writeDiagnostics(
         diagnosticsDir,
         'refuted-findings.json',
-        refutedDiagnostics(headSha, refuted, sessions, REFUTED_FILE_BYTES),
+        refutedDiagnostics(headSha, refuted, sessions, REFUTED_FILE_BYTES, prettyJson),
         log,
       );
     } catch (error) {
@@ -4756,17 +4762,18 @@ export function normalizeOptions(
 
 const REFUTED_LOG_BYTES = 32 * 1024;
 const REFUTED_FILE_BYTES = 512 * 1024;
+const prettyJson = (payload: unknown) => JSON.stringify(payload, null, 2) + '\n';
 
 /** Fail-open diagnostics sink beside telemetry; false when the file could not be written. */
 export function writeDiagnostics(
   dir: string,
   name: string,
-  payload: unknown,
+  text: string,
   log: (msg: string) => void,
 ): boolean {
   try {
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, name), JSON.stringify(payload, null, 2) + '\n', { mode: 0o644 });
+    writeFileSync(join(dir, name), text, { mode: 0o644 });
     // Docker creates this artifact as root; the host uploader runs as the runner user.
     chmodSync(join(dir, name), 0o644);
     return true;

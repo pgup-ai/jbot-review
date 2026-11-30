@@ -48,7 +48,7 @@ test('candidate diagnostics retain unresolved details and distinguish verifier f
   assert.equal(diagnostics.candidates[0].body, candidates[0].body);
 });
 
-test('refuted diagnostics keep the candidate and verifier reason, most severe first, within a byte budget', () => {
+test('refuted diagnostics keep the candidate and verifier reason, most severe first, within the rendered byte budget', () => {
   const dropped = [
     { finding: f({ id: 'f1', severity: 'P3', title: 'Minor' }), reason: 'style only' },
     {
@@ -58,23 +58,32 @@ test('refuted diagnostics keep the candidate and verifier reason, most severe fi
     },
   ];
   const sessions = new Map([['f2', 'review-shard-1']]);
-  const full = refutedDiagnostics('a'.repeat(40), dropped, sessions, 4096);
-  assert.equal(full.omitted, 0);
-  assert.deepEqual(full.refuted[0], {
-    ...dropped[1].finding,
-    session: 'review-shard-1',
-    verifierReason: 'guarded above',
-    refutedBy: 'tools',
+  const render = (payload: unknown) => `prefix ${JSON.stringify(payload, null, 2)}\n`;
+  const parse = (text: string) => JSON.parse(text.slice('prefix '.length));
+  const all = refutedDiagnostics('a'.repeat(40), dropped, sessions, 4096, render);
+  assert.deepEqual(parse(all), {
+    schemaVersion: 1,
+    headSha: 'a'.repeat(40),
+    refuted: [
+      {
+        ...dropped[1].finding,
+        session: 'review-shard-1',
+        verifierReason: 'guarded above',
+        refutedBy: 'tools',
+      },
+      { ...dropped[0].finding, verifierReason: 'style only' },
+    ],
+    omitted: 0,
   });
-  assert.equal(full.refuted[1].title, 'Minor');
 
-  const budget = Buffer.byteLength(JSON.stringify(full.refuted[0]));
-  const tight = refutedDiagnostics(undefined, dropped, sessions, budget);
+  const tight = refutedDiagnostics('a'.repeat(40), dropped, sessions, all.length - 1, render);
+  assert.ok(Buffer.byteLength(tight) < all.length);
   assert.deepEqual(
-    tight.refuted.map((record) => record.id),
+    parse(tight).refuted.map((record: Finding) => record.id),
     ['f2'],
   );
-  assert.equal(tight.omitted, 1);
+  assert.equal(parse(tight).omitted, 1);
+  assert.equal(parse(refutedDiagnostics(undefined, dropped, sessions, 0, render)).omitted, 2);
 });
 
 test('collapsed concerns escape content, omit provider errors, and link the reviewed revision', () => {

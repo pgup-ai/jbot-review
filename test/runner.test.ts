@@ -2570,7 +2570,7 @@ describe('refuted candidate diagnostics', () => {
     try {
       const logs: string[] = [];
       assert.equal(
-        writeDiagnostics(join(dir, 'out'), 'refuted-findings.json', { n: 1 }, () => {}),
+        writeDiagnostics(join(dir, 'out'), 'refuted-findings.json', '{"n":1}', () => {}),
         true,
       );
       assert.deepEqual(
@@ -2581,7 +2581,7 @@ describe('refuted candidate diagnostics', () => {
       );
       writeFileSync(join(dir, 'file'), '');
       assert.equal(
-        writeDiagnostics(join(dir, 'file'), 'refuted-findings.json', {}, (m) => logs.push(m)),
+        writeDiagnostics(join(dir, 'file'), 'refuted-findings.json', '', (m) => logs.push(m)),
         false,
       );
       assert.match(logs[0], /refuted-findings.json unavailable/);

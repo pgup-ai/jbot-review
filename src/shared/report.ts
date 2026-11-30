@@ -537,29 +537,37 @@ export function candidateDiagnostics(headSha: string | undefined, findings: Find
   };
 }
 
-/** Refuted candidates for run diagnostics: most severe first, within a byte budget. */
+/**
+ * Refuted candidates for run diagnostics, rendered by `render` with the most severe
+ * first: as many as keep the whole rendered text within `maxBytes`.
+ */
 export function refutedDiagnostics(
   headSha: string | undefined,
   dropped: VerdictApplication['dropped'],
   sessions: Map<string, string>,
   maxBytes: number,
-) {
-  const refuted: Array<
-    Finding & { session?: string; verifierReason?: string; refutedBy?: string }
-  > = [];
-  let bytes = 0;
-  for (const { finding, reason, refutedBy } of [...dropped].sort(
-    (a, b) => SEVERITY_RANK[a.finding.severity] - SEVERITY_RANK[b.finding.severity],
-  )) {
-    const record = {
+  render: (payload: unknown) => string,
+): string {
+  const records = [...dropped]
+    .sort((a, b) => SEVERITY_RANK[a.finding.severity] - SEVERITY_RANK[b.finding.severity])
+    .map(({ finding, reason, refutedBy }) => ({
       ...finding,
       session: finding.id === undefined ? undefined : sessions.get(finding.id),
       verifierReason: reason,
       refutedBy,
-    };
-    bytes += Buffer.byteLength(JSON.stringify(record));
-    if (bytes > maxBytes) break;
-    refuted.push(record);
+    }));
+  const text = (kept: number) =>
+    render({
+      schemaVersion: 1,
+      headSha,
+      refuted: records.slice(0, kept),
+      omitted: records.length - kept,
+    });
+  let fits = 0;
+  for (let low = 1, high = records.length; low <= high;) {
+    const mid = (low + high) >> 1;
+    if (Buffer.byteLength(text(mid)) <= maxBytes) low = (fits = mid) + 1;
+    else high = mid - 1;
   }
-  return { schemaVersion: 1, headSha, refuted, omitted: dropped.length - refuted.length };
+  return text(fits);
 }
