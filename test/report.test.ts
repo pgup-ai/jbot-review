@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   ORPHANED_FINDINGS_HEADING,
   candidateDiagnostics,
+  refutedDiagnostics,
   describeIncompleteReason,
   describeMainCoverageGap,
   formatIncompleteCoverage,
@@ -45,6 +46,35 @@ test('candidate diagnostics retain unresolved details and distinguish verifier f
   );
   assert.equal(diagnostics.candidates.length, 3);
   assert.equal(diagnostics.candidates[0].body, candidates[0].body);
+});
+
+test('refuted diagnostics keep the candidate and verifier reason, most severe first, within a byte budget', () => {
+  const dropped = [
+    { finding: f({ id: 'f1', severity: 'P3', title: 'Minor' }), reason: 'style only' },
+    {
+      finding: f({ id: 'f2', severity: 'P1', title: 'Major', body: 'Null deref.' }),
+      reason: 'guarded above',
+      refutedBy: 'tools' as const,
+    },
+  ];
+  const sessions = new Map([['f2', 'review-shard-1']]);
+  const full = refutedDiagnostics('a'.repeat(40), dropped, sessions, 4096);
+  assert.equal(full.omitted, 0);
+  assert.deepEqual(full.refuted[0], {
+    ...dropped[1].finding,
+    session: 'review-shard-1',
+    verifierReason: 'guarded above',
+    refutedBy: 'tools',
+  });
+  assert.equal(full.refuted[1].title, 'Minor');
+
+  const budget = Buffer.byteLength(JSON.stringify(full.refuted[0]));
+  const tight = refutedDiagnostics(undefined, dropped, sessions, budget);
+  assert.deepEqual(
+    tight.refuted.map((record) => record.id),
+    ['f2'],
+  );
+  assert.equal(tight.omitted, 1);
 });
 
 test('collapsed concerns escape content, omit provider errors, and link the reviewed revision', () => {

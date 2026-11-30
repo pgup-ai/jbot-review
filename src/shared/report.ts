@@ -1,6 +1,6 @@
 import { escapeHtml, formatFileList, neutralizeMarkers } from './text.ts';
 import type { Finding, Severity } from './types.ts';
-import { SEVERITY_RANK, isUnresolvedFinding } from './filter.ts';
+import { SEVERITY_RANK, isUnresolvedFinding, type VerdictApplication } from './filter.ts';
 import { formatFindingLabel, formatFindingLocation } from './github.ts';
 import { truncateUtf8WithNotice } from './prompt.ts';
 
@@ -535,4 +535,31 @@ export function candidateDiagnostics(headSha: string | undefined, findings: Find
       ...finding,
     })),
   };
+}
+
+/** Refuted candidates for run diagnostics: most severe first, within a byte budget. */
+export function refutedDiagnostics(
+  headSha: string | undefined,
+  dropped: VerdictApplication['dropped'],
+  sessions: Map<string, string>,
+  maxBytes: number,
+) {
+  const refuted: Array<
+    Finding & { session?: string; verifierReason?: string; refutedBy?: string }
+  > = [];
+  let bytes = 0;
+  for (const { finding, reason, refutedBy } of [...dropped].sort(
+    (a, b) => SEVERITY_RANK[a.finding.severity] - SEVERITY_RANK[b.finding.severity],
+  )) {
+    const record = {
+      ...finding,
+      session: finding.id === undefined ? undefined : sessions.get(finding.id),
+      verifierReason: reason,
+      refutedBy,
+    };
+    bytes += Buffer.byteLength(JSON.stringify(record));
+    if (bytes > maxBytes) break;
+    refuted.push(record);
+  }
+  return { schemaVersion: 1, headSha, refuted, omitted: dropped.length - refuted.length };
 }

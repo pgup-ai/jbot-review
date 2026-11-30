@@ -497,7 +497,7 @@ export function selectFindingIndexes(findings: Finding[]): number[] {
 
 export interface VerdictApplication {
   findings: Finding[];
-  dropped: Array<{ finding: Finding; reason?: string }>;
+  dropped: Array<{ finding: Finding; reason?: string; refutedBy?: FindingVerdict['refutedBy'] }>;
   demoted: Array<{ finding: Finding; reason?: string }>;
 }
 
@@ -538,7 +538,7 @@ export function mergeVerdictsByLocation(
     };
     if (verdict.verdict === 'confirmed') return [confirmedFinding(finding, verdict)];
     if (verdict.verdict === 'refuted') {
-      dropped.push({ finding, reason: verdict.reason });
+      dropped.push({ finding, reason: verdict.reason, refutedBy: verdict.refutedBy });
       return [];
     }
     demoted.push({ finding, reason: verdict.reason });
@@ -749,7 +749,11 @@ export function applyFindingVerdicts(
     }
     if (verdict.verdict === 'refuted') {
       droppedIndexes.add(findingIndex);
-      dropped.push({ finding: findings[findingIndex], reason: verdict.reason });
+      dropped.push({
+        finding: findings[findingIndex],
+        reason: verdict.reason,
+        refutedBy: verdict.refutedBy,
+      });
     } else {
       demotedByIndex.set(findingIndex, verdict);
     }

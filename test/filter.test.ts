@@ -289,6 +289,25 @@ describe('applyFindingVerdicts', () => {
     );
   });
 
+  it('reports which pass refuted without changing the applied result', () => {
+    const verdicts = [
+      { index: 0, verdict: 'refuted' as const, reason: 'guarded' },
+      { index: 1, verdict: 'uncertain' as const },
+      { index: 2, verdict: 'confirmed' as const },
+    ];
+    const plain = applyFindingVerdicts(findings, selected, verdicts);
+    const tagged = applyFindingVerdicts(
+      findings,
+      selected,
+      verdicts.map((verdict) => ({ ...verdict, refutedBy: 'tools' as const })),
+    );
+    assert.deepEqual(tagged.findings, plain.findings);
+    assert.deepEqual(tagged.demoted, plain.demoted);
+    assert.deepEqual(tagged.dropped, [
+      { finding: findings[1], reason: 'guarded', refutedBy: 'tools' },
+    ]);
+  });
+
   it('labels uncertain advisories without upgrading nits or retaining high confidence', () => {
     const proposed = [
       finding({ severity: 'P3', confidence: 'high', title: 'p3', body: 'Definitely broken.' }),

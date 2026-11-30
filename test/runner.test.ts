@@ -18,6 +18,7 @@ import { describe, it } from 'node:test';
 import {
   buildBody,
   requestFindingVerdicts,
+  writeDiagnostics,
   buildSummaryScopeBlock,
   shouldSummarizeChangesSinceLastReview,
   buildMainShardFailureMessage,
@@ -2528,4 +2529,64 @@ it('queues finder pages before bookkeeping without waiting for finder results', 
       assert.equal(slots.isBusy(), false);
     }
   }
+});
+
+describe('refuted candidate diagnostics', () => {
+  const targets: Finding[] = [
+    { path: 'src/a.ts', line: 1, severity: 'P2', title: 'A', body: 'a' },
+    { path: 'src/b.ts', line: 2, severity: 'P2', title: 'B', body: 'b' },
+  ];
+  const request = (mode: { toolLessFirst?: boolean; toolLessOnly?: boolean }) =>
+    requestFindingVerdicts({
+      ...mode,
+      workspace: '/unused',
+      model: 'test/model',
+      prContext: '',
+      targets,
+      sourceContext: async () => '',
+      log: () => {},
+      backend: {
+        runFindingVerification: async (_model, _context, findings) =>
+          findings.map((_, index) => ({ index, verdict: 'refuted' as const, reason: 'guarded' })),
+      },
+    });
+
+  it('records the pass behind each refutation', async () => {
+    for (const [mode, pass] of [
+      [{}, 'tools'],
+      [{ toolLessFirst: true }, 'tools'],
+      [{ toolLessOnly: true }, 'tool-less'],
+    ] as const) {
+      const verdicts = await request(mode);
+      assert.deepEqual(
+        verdicts.map((verdict) => [verdict.verdict, verdict.reason, verdict.refutedBy]),
+        targets.map(() => ['refuted', 'guarded', pass]),
+      );
+    }
+  });
+
+  it('writes beside telemetry and fails open when the directory is unusable', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jbot-diagnostics-'));
+    try {
+      const logs: string[] = [];
+      assert.equal(
+        writeDiagnostics(join(dir, 'out'), 'refuted-findings.json', { n: 1 }, () => {}),
+        true,
+      );
+      assert.deepEqual(
+        JSON.parse(readFileSync(join(dir, 'out', 'refuted-findings.json'), 'utf8')),
+        {
+          n: 1,
+        },
+      );
+      writeFileSync(join(dir, 'file'), '');
+      assert.equal(
+        writeDiagnostics(join(dir, 'file'), 'refuted-findings.json', {}, (m) => logs.push(m)),
+        false,
+      );
+      assert.match(logs[0], /refuted-findings.json unavailable/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

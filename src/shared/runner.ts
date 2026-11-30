@@ -129,6 +129,7 @@ import { EvidenceStore } from './evidence.ts';
 import { planReviewFanout } from './fanout.ts';
 import {
   applyFindingVerdicts,
+  type VerdictApplication,
   checkConfirmationEvidence,
   checkDescriptionVerdict,
   citesPrStatementRule,
@@ -305,6 +306,7 @@ import {
   PARTIAL_COVERAGE_REASON,
   formatSummaryMarkdown,
   candidateDiagnostics,
+  refutedDiagnostics,
   ORPHANED_FINDINGS_HEADING,
   ADVISORY_FINDINGS_HEADING,
   reviewCoverageSessions,
@@ -411,7 +413,7 @@ import {
 } from './time-budget.ts';
 import { decodeTps } from './token-usage.ts';
 import { createToolTelemetryAccumulator, type ToolTelemetryAccumulator } from './tool-telemetry.ts';
-import type { AddressedPriorComment, Finding, Severity } from './types.ts';
+import type { AddressedPriorComment, Finding, FindingVerdict, Severity } from './types.ts';
 import { IncompleteReviewError } from './types.ts';
 import { VerificationEvidence } from './verification-evidence.ts';
 import { finishVerificationWaves } from './verification-waves.ts';
@@ -4051,11 +4053,12 @@ async function runReviewPipeline(params: {
       telemetry.enabled ? Buffer.byteLength(JSON.stringify(noise.findings)) : undefined,
     );
     const verificationDone = phases.start({ phase: 'verification', scope: 'run' });
+    const refuted: VerdictApplication['dropped'] = [];
     const verifiedFindings = await finishVerificationWaves({
       findings: noise.findings,
       firstWave: overlapVerification,
       pendingTargets: options.verifyAuxReady && !optionalEarly ? firstWaveTargets : [],
-      logOutcomes: (application) => logVerdictOutcomes(application, log),
+      logOutcomes: (application) => logVerdictOutcomes(application, log, refuted),
       verify: (findings, late) =>
         verifyFindings({
           jevShadow,
@@ -4083,6 +4086,7 @@ async function runReviewPipeline(params: {
           toolLessFirst: toolLessAux,
           toolLessOnly: auxCheckoutBlind,
           log,
+          refuted,
           onTokenUsage: recordTokenUsage,
           onCoverage: late
             ? (row) => recordCoverage({ ...row, session: 'late-finding-verification' })
@@ -4165,23 +4169,32 @@ async function runReviewPipeline(params: {
     );
     if (withheld.length > 0) log(`Unpublished review candidates: ${JSON.stringify(withheld)}`);
     let diagnosticsUrl: string | undefined;
+    const diagnosticsDir = telemetryDirectory ?? join(workspace, '.jbot-review');
+    if (
+      writeDiagnostics(
+        diagnosticsDir,
+        'unverified-findings.json',
+        candidateDiagnostics(headSha, filteredFindings),
+        log,
+      ) &&
+      /^[1-9]\d*$/.test(process.env.GITHUB_RUN_ID ?? '') &&
+      process.env.GITHUB_REPOSITORY === `${owner}/${repo}`
+    )
+      diagnosticsUrl = `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${owner}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}#artifacts`;
     try {
-      const dir = telemetryDirectory ?? join(workspace, '.jbot-review');
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(
-        join(dir, 'unverified-findings.json'),
-        JSON.stringify(candidateDiagnostics(headSha, filteredFindings), null, 2) + '\n',
-        { mode: 0o644 },
+      const sessions = new Map(telemetry.findingRows().map((row) => [row.id, row.session]));
+      if (refuted.length > 0)
+        log(
+          `Refuted review candidates: ${JSON.stringify(refutedDiagnostics(headSha, refuted, sessions, REFUTED_LOG_BYTES))}`,
+        );
+      writeDiagnostics(
+        diagnosticsDir,
+        'refuted-findings.json',
+        refutedDiagnostics(headSha, refuted, sessions, REFUTED_FILE_BYTES),
+        log,
       );
-      // Docker creates this artifact as root; the host uploader runs as the runner user.
-      chmodSync(join(dir, 'unverified-findings.json'), 0o644);
-      if (
-        /^[1-9]\d*$/.test(process.env.GITHUB_RUN_ID ?? '') &&
-        process.env.GITHUB_REPOSITORY === `${owner}/${repo}`
-      )
-        diagnosticsUrl = `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${owner}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}#artifacts`;
     } catch (error) {
-      log(`Candidate artifact unavailable; details remain in logs: ${String(error)}`);
+      log(`Refuted candidate diagnostics unavailable: ${String(error)}`);
     }
     // Re-anchoring runs before dedupe/verify/filter, so some of it did not
     // survive; telemetry's rescued set must stay a subset of what was posted.
@@ -4741,6 +4754,28 @@ export function normalizeOptions(
   };
 }
 
+const REFUTED_LOG_BYTES = 32 * 1024;
+const REFUTED_FILE_BYTES = 512 * 1024;
+
+/** Fail-open diagnostics sink beside telemetry; false when the file could not be written. */
+export function writeDiagnostics(
+  dir: string,
+  name: string,
+  payload: unknown,
+  log: (msg: string) => void,
+): boolean {
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, name), JSON.stringify(payload, null, 2) + '\n', { mode: 0o644 });
+    // Docker creates this artifact as root; the host uploader runs as the runner user.
+    chmodSync(join(dir, name), 0o644);
+    return true;
+  } catch (error) {
+    log(`Candidate artifact ${name} unavailable; details remain in logs: ${String(error)}`);
+    return false;
+  }
+}
+
 /**
  * Post-review telemetry sink: disposition summary log line + JSONL under
  * `.jbot-review/` (CI uploads it). Fail-open; no-op when disabled.
@@ -5040,6 +5075,7 @@ async function verifyFindings(params: {
   toolLessFirst?: boolean;
   toolLessOnly?: boolean;
   log: (msg: string) => void;
+  refuted: VerdictApplication['dropped'];
   onTokenUsage?: TokenUsageRecorder;
   onCoverage?: SessionCoverageRecorder;
 }): Promise<Finding[]> {
@@ -5071,7 +5107,7 @@ async function verifyFindings(params: {
   const verdicts = await requestFindingVerdicts({ ...params, targets });
 
   const application = applyFindingVerdicts(params.findings, selectedIndexes, verdicts);
-  logVerdictOutcomes(application, params.log);
+  logVerdictOutcomes(application, params.log, params.refuted);
   return application.findings;
 }
 
@@ -5421,10 +5457,14 @@ async function verifyShard(
               check({ ...verdict, index: targets.indexOf(rest[verdict.index]) }),
             ),
           )),
-        ];
+        ].map(refutedBy('tools'));
       } else {
         const result = await verify(targets, params.toolLessOnly ? 'single-shot' : undefined);
-        batch = result && (await Promise.all(result.map((v) => check(v, params.toolLessOnly))));
+        batch =
+          result &&
+          (await Promise.all(result.map((v) => check(v, params.toolLessOnly)))).map(
+            refutedBy(params.toolLessOnly ? 'tool-less' : 'tools'),
+          );
       }
       if (!batch) throw new Error('Finding verification output unusable.');
       verdicts.push(...batch.map((verdict) => ({ ...verdict, index: verdict.index + offset })));
@@ -5454,13 +5494,17 @@ async function verifyShard(
 
 type FindingVerdictList = NonNullable<Awaited<ReturnType<ReviewBackend['runFindingVerification']>>>;
 
+const refutedBy =
+  (pass: NonNullable<FindingVerdict['refutedBy']>) =>
+  (verdict: FindingVerdict): FindingVerdict =>
+    verdict.verdict === 'refuted' ? { ...verdict, refutedBy: pass } : verdict;
+
 function logVerdictOutcomes(
-  application: {
-    dropped: Array<{ finding: Finding; reason?: string }>;
-    demoted: Array<{ finding: Finding; reason?: string }>;
-  },
+  application: Pick<VerdictApplication, 'dropped' | 'demoted'>,
   log: (msg: string) => void,
+  refuted: VerdictApplication['dropped'],
 ): void {
+  refuted.push(...application.dropped);
   for (const { finding, reason } of application.dropped) {
     log(
       `Dropped refuted finding ${formatFindingLocation(finding)} "${finding.title}".${reason ? ` Reason: ${reason}` : ''}`,

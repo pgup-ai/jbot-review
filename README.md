@@ -1101,7 +1101,11 @@ The dogfood workflow uploads `unverified-findings.json` alongside telemetry. Its
 head-pinned candidates distinguish `inconclusive`, `not-completed`, and
 `not-verified`; the collapsed section links to the run artifacts when available,
 otherwise it points to run logs and the diagnostic file when written. Other deployments retain
-the same file beside telemetry and log the candidates. Source evidence uses the
+the same file beside telemetry and log the candidates. Refuted candidates are
+written the same way to `refuted-findings.json` (512 KiB budget) and one
+`Refuted review candidates:` log line (32 KiB), most severe first, each with its
+title, body, origin session, telemetry `id`, the verifier's reason and the pass
+that refuted it; `omitted` counts records past the budget. Source evidence uses the
 existing two cited locations per candidate, 20-location batch cap, 16 KiB excerpt
 budget and 1.5-second read deadline. No second verification round is added.
 See the [candidate-verification audit](docs/audits/2026-09-20-candidate-verification.md)
