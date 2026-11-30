@@ -1685,11 +1685,17 @@ export async function discoverGuidelineDocs(
           await addRuleSections(doc, sections);
           continue;
         }
-        const split = splitRoutedSections(docs[whole], sections, await readGovernanceFile(doc));
-        // Only sections past the whole-file cap add bytes.
-        const bytes = (loaded: GuidelineDoc[]) =>
-          loaded.reduce((total, { text }) => total + Buffer.byteLength(text), 0);
-        remainingCandidateBytes -= Math.max(0, bytes(split) - bytes([docs[whole]]));
+        // Only sections past the whole-file cap add bytes; past the candidate budget
+        // the split falls back to the capped text and names what that leaves out.
+        const added = (loaded: GuidelineDoc[]) =>
+          loaded.reduce((total, { text }) => total + Buffer.byteLength(text), 0) -
+          Buffer.byteLength(docs[whole].text);
+        let split = splitRoutedSections(docs[whole], sections, await readGovernanceFile(doc));
+        if (added(split) > remainingCandidateBytes) {
+          markBudgetExhausted();
+          split = splitRoutedSections(docs[whole], sections);
+        }
+        remainingCandidateBytes = Math.max(0, remainingCandidateBytes - Math.max(0, added(split)));
         docs.splice(whole, 1, ...split);
       }
     }
