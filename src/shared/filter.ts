@@ -574,9 +574,9 @@ export function citesPrStatementRule(ruleSections: string[]): boolean {
 }
 
 // A code finding can cite a section that also holds a PR-statement rule, so the
-// finding itself must be about what the PR states.
+// finding itself must say the PR leaves something unstated; a bare mention does not.
 const PR_STATEMENT_CLAIM =
-  /\b(?:PR|pull request)(?:['’]s)? (?:body|description)\b|\b(?:PR|pull request) (?:does not|doesn['’]t|never|fails to|must|should) (?:name|list|state|document|record|describe|explain|give|include|mention)\b/i;
+  /\b(?:PR|pull request)(?:['’]s)? (?:body|description)\b[^.\n]{0,80}?\b(?:does not|doesn['’]t|never|fails to|omits?|lacks?|missing|without|no)\b|\b(?:PR|pull request) (?:does not|doesn['’]t|never|fails to) (?:name|list|state|document|record|describe|explain|mention)\b/i;
 
 /** True when the finding is about a statement its cited rule asks the PR description for. */
 export function allegesPrStatement(
