@@ -563,6 +563,30 @@ export function checkConfirmationEvidence(
   };
 }
 
+/**
+ * The PR description is author text: it settles only a finding that cites a rule,
+ * drops one only when quoted verbatim, never a security or above-P2 finding, and
+ * shows nothing is missing when the verifier saw it truncated.
+ */
+export function checkDescriptionVerdict(
+  verdict: FindingVerdict,
+  finding: Pick<Finding, 'severity' | 'kind'>,
+  pr: { body: string; truncated: boolean; citesRule: boolean },
+): FindingVerdict {
+  if (verdict.description === undefined || verdict.verdict === 'uncertain') return verdict;
+  const squash = (text: string) => text.replace(/\s+/g, ' ').trim();
+  const quote = squash(verdict.description);
+  let reason: string | undefined;
+  if (!pr.citesRule) reason = 'The finding cites no rule the PR description could satisfy.';
+  else if (verdict.verdict === 'confirmed') {
+    if (pr.truncated) reason = 'The PR description was truncated; what it omits is unknown.';
+  } else if (finding.kind === 'security' || SEVERITY_RANK[finding.severity] < SEVERITY_RANK.P2)
+    reason = 'The PR description cannot refute a security or above-P2 finding.';
+  else if (quote.length < 8 || !squash(pr.body).includes(quote))
+    reason = 'The refutation did not quote text present in the PR description.';
+  return reason ? { index: verdict.index, verdict: 'uncertain', reason } : verdict;
+}
+
 export function requiresVerificationProof(
   finding: Pick<Finding, 'kind' | 'confidence' | 'verificationUncertain'>,
   correction?: FindingVerdict['finding'],
@@ -623,7 +647,12 @@ export function recheckReasons(verdicts: (FindingVerdict['verdict'] | undefined)
   return [...counts].map(([reason, count]) => `${reason} ${count}`).join(', ');
 }
 
-function confirmedFinding(finding: Finding, verdict: FindingVerdict): Finding {
+function confirmedFinding(target: Finding, verdict: FindingVerdict): Finding {
+  // A gap in the description shows nothing about the code, so it never blocks above P2.
+  const finding: Finding =
+    verdict.description !== undefined && SEVERITY_RANK[target.severity] < SEVERITY_RANK.P2
+      ? { ...target, severity: 'P2' }
+      : target;
   if (!isUnresolvedFinding(finding)) {
     const support = verdict.verifiedSupport;
     if (

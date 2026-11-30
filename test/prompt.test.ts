@@ -16,6 +16,7 @@ import {
   EMBEDDED_FIRST_REVIEW_PROMPT,
   ENGLISH_OUTPUT_RULE,
   FINDING_VERIFICATION_PROMPT,
+  FINDING_VERIFICATION_SINGLE_SHOT_PROMPT,
   GUIDELINE_COMPLIANCE_OUTPUT_REMINDER,
   GUIDELINE_COMPLIANCE_PROMPT,
   NO_TOOLS_REVIEW_DIRECTIVE,
@@ -570,6 +571,14 @@ describe('FINDING_VERIFICATION_PROMPT', () => {
   it('keeps uncertain verdicts in diagnostics and out of PR comments', () => {
     assert.match(FINDING_VERIFICATION_PROMPT, /withheld from PR comments/);
     assert.match(FINDING_VERIFICATION_PROMPT, /quote the decisive source expression/);
+  });
+
+  it('settles only what the PR must state from its description, once per prompt', () => {
+    for (const prompt of [FINDING_VERIFICATION_PROMPT, FINDING_VERIFICATION_SINGLE_SHOT_PROMPT]) {
+      assert.equal(prompt.split('"basis": "description"').length, 2);
+      assert.match(prompt, /uncertain when the description is marked truncated/);
+      assert.match(prompt, /never\s+settles what code does/);
+    }
   });
 
   it('abstains on unverifiable third-party framework-internal premises', () => {

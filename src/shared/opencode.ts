@@ -850,6 +850,9 @@ export function parseFindingVerdicts(
         index: v.index,
         verdict: v.verdict as FindingVerdict['verdict'],
         reason: typeof v.reason === 'string' ? v.reason : undefined,
+        ...(v.basis === 'description'
+          ? { description: typeof v.quote === 'string' ? v.quote : '' }
+          : {}),
         ...(v.verdict === 'confirmed' && finding ? { finding } : {}),
       });
     }
