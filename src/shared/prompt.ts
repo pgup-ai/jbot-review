@@ -1832,13 +1832,17 @@ const VERIFICATION_CLAIM_CHECK = `- Compare the finding's claimed identifiers, o
   descriptions; do not repair them into a different bug.
 - To confirm, give a concrete input or state, quote the decisive source expression
   verbatim, and explain the incorrect result. A request to check whether a premise
-  holds is not confirmation.
-- When a cited rule is met by the PR stating something (a deploy order, consumers
-  checked, a data count), judge the finding on the PR description alone and add
-  "basis": "description" to its verdict: refuted, with "quote" holding the verbatim
-  description text that states it; confirmed when a complete description omits it;
-  uncertain when the description is marked truncated. The description never
-  settles what code does.`;
+  holds is not confirmation.`;
+
+const PR_STATEMENT_BASIS_PROMPT = `## Findings a PR statement settles
+
+Findings marked "PR statement rule" cite a rule met by the PR stating something
+(a deploy order, consumers checked, a data count). Judge each on the PR
+description alone and add "basis": "description" to its verdict: refuted, with
+"quote" holding the verbatim description text that states it; confirmed when a
+complete description omits it; uncertain when the description is marked
+truncated. No other finding uses this basis: the description never settles what
+code does.`;
 
 export const FINDING_VERIFICATION_PROMPT = `You are a skeptical staff engineer double-checking proposed code-review
 findings before they are posted to a pull request. Your default position is
@@ -2092,6 +2096,8 @@ export interface VerifiableFinding {
   evidence?: string;
   kind?: Finding['kind'];
   confidence?: Finding['confidence'];
+  /** A cited rule asks for a PR statement, so the description may settle the finding. */
+  prStatementRule?: boolean;
 }
 
 export interface FindingSource {
@@ -2176,6 +2182,7 @@ export function formatFindingsForVerification(findings: VerifiableFinding[]): st
         ...(finding.kind === 'investigate' || finding.confidence === 'low'
           ? ['Tentative candidate: confirmation requires an evidence-backed finding.']
           : []),
+        ...(finding.prStatementRule ? ['PR statement rule: judge on the PR description.'] : []),
         `Title: ${finding.title}`,
         `Claim: ${finding.body}`,
         // The finding's load-bearing premise: no such line in the diff → the
@@ -2201,6 +2208,7 @@ export function assembleFindingVerificationPrompt(
     ...(findings.some((finding) => finding.kind === 'investigate' || finding.confidence === 'low')
       ? [CANDIDATE_CONFIRMATION_PROMPT]
       : []),
+    ...(findings.some((finding) => finding.prStatementRule) ? [PR_STATEMENT_BASIS_PROMPT] : []),
     VERIFICATION_OUTPUT_REMINDER,
   ].join('\n\n');
 }

@@ -132,7 +132,8 @@ import {
   type VerdictApplication,
   checkConfirmationEvidence,
   checkDescriptionVerdict,
-  citesPrStatementRule,
+  allegesPrStatement,
+  markPrStatementFindings,
   filterFindings,
   filterReviewNoise,
   collapseRepeatedFindings,
@@ -3260,7 +3261,7 @@ async function runReviewPipeline(params: {
       const fits = measureReviewPrompt(
         assembleFindingVerificationPrompt(
           verifierPrContext,
-          targets,
+          markPrStatementFindings(targets, (target) => verificationContextFor(target).rules),
           false,
           options.experiment.verificationProof,
         ),
@@ -5198,6 +5199,9 @@ async function verifyShard(
       let sourceContext: string;
       const preparedSources = new Map<Finding, string>();
       let extras: { packs: string[]; rules: string[] }[];
+      // The verifier is offered the description basis only where the verdict check accepts it.
+      const marked = (list: Finding[]) =>
+        markPrStatementFindings(list, (finding) => extras[targets.indexOf(finding)].rules);
       let optionalCount = 0;
       let reserveSupportingOmission = true;
       // Reserve the omission notice before optional context consumes the remaining room.
@@ -5214,7 +5218,7 @@ async function verifyShard(
                   params.verificationRetrieval ? STATE_EVIDENCE_OMISSION : '',
                 )
               : candidate,
-            targets,
+            marked(targets),
             false,
             params.verificationProof,
           ),
@@ -5367,7 +5371,7 @@ async function verifyShard(
         params.previewPrompt(
           assembleFindingVerificationPrompt(
             context,
-            targets,
+            marked(targets),
             Boolean(params.toolLessFirst || params.toolLessOnly),
             params.verificationProof,
           ),
@@ -5381,7 +5385,7 @@ async function verifyShard(
           params.backend.runFindingVerification(
             params.model,
             context,
-            findings,
+            marked(findings),
             params.log,
             remaining(),
             params.onTokenUsage,
@@ -5401,7 +5405,7 @@ async function verifyShard(
           result = checkDescriptionVerdict(result, target, {
             body,
             truncated: truncatePrBody(body) !== body,
-            statementRule: citesPrStatementRule(extras[verdict.index].rules),
+            statementRule: allegesPrStatement(target, extras[verdict.index].rules),
           });
         if (params.verificationProof)
           result = await evidence!.check(result, target, suppliedOnly ? sourceContext : undefined);
