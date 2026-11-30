@@ -524,7 +524,7 @@ tool-call, total-output, distinct-file, repeat-read, or dependency-depth quota;
 existing session deadlines and per-command process limits still apply.
 
 **CLI and ACP routing.** Without `JBOT_ACP_GATEWAY_URL`, `devin` runs through
-its headless CLI from an isolated temporary workspace, with repository-controlled
+its headless CLI (full image only) from an isolated temporary workspace, with repository-controlled
 Devin configuration excluded and a per-session permission config that denies
 edit and write operations.
 Setting that URL routes gateway-supported providers (`devin`, `cursor`,
@@ -616,7 +616,7 @@ generic endpoint may reject the extra request field.
 Use `provider: google` with `gemini-api-key` / `GEMINI_API_KEY` for direct
 Gemini API key auth.
 Use `provider: devin` with `devin-windsurf-api-key` /
-`DEVIN_WINDSURF_API_KEY` for the Devin CLI backend. The Docker image includes
+`DEVIN_WINDSURF_API_KEY` for the Devin CLI backend. The full Docker image includes
 the Devin CLI, but credentials are written only when the main or active
 auxiliary provider is `devin`.
 J-Bot resolves `devin/swe-2` and `devin/swe` to `devin/swe-2-medium`.
@@ -628,7 +628,7 @@ the review is nudged to continue in that same session by a Stop hook, and JSON
 repair resumes it with `-c`. Abandoned sessions are cancelled before their
 temporary files are removed.
 Use `provider: commandcode` with `commandcode-access-key` /
-`COMMANDCODE_ACCESS_KEY` for the CommandCode CLI backend. The Docker image
+`COMMANDCODE_ACCESS_KEY` for the CommandCode CLI backend. The full Docker image
 includes the CommandCode CLI, but `.commandcode/auth.json` is written under an
 isolated temporary HOME only when the main or active auxiliary provider is
 `commandcode`, then removed after the run. Sessions start in an empty directory;
@@ -665,7 +665,7 @@ Run logs report observed files, unsupported reads, duplicate lines, stale files,
 selected/omitted excerpts, preparation time and injected bytes.
 
 Use `provider: cursor` with `cursor-api-key` / `CURSOR_API_KEY` for the Cursor
-CLI backend. The Docker image includes the Cursor CLI (`cursor-agent`), which
+CLI backend. The full Docker image includes the Cursor CLI (`cursor-agent`), which
 reads the key from the environment — no credential file — and runs read-only via
 `--mode plan`.
 Use `provider: poolside` with `poolside-api-key` / `POOLSIDE_API_KEY` for the
