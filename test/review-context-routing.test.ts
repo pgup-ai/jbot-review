@@ -333,7 +333,10 @@ describe('discoverGuidelineDocs with diff routing', () => {
       split[5].text,
       '# Invariants\nintro\n\n## 3. Uncited\nTHREE body\n\n[Guidance truncated after 64 bytes to keep the review prompt bounded.]',
     );
-    assert.match(split[6].text, /§9 \(not found\)/);
+    assert.match(
+      split[6].text,
+      /§9 \(not found\) — read from \.pr-governance\/design\/INVARIANTS\.md /,
+    );
   });
 
   it('keeps rule-ID routes at routed rank for a doc another route loads whole', async () => {

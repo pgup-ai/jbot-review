@@ -1159,9 +1159,9 @@ export function boundedJoin(items: string[], maxBytes: number): string {
   return shown.length > 0 ? `${shown.join(', ')}, +${more} more` : `+${more} more`;
 }
 
-function renderOmissionNote(ids: string[], sourceRel: string): string {
+function renderOmissionNote(ids: string[], path: string): string {
   if (ids.length === 0) return '';
-  return `\n\n[Omitted from this bundle to stay within budget: ${boundedJoin(ids, MAX_OMISSION_NOTE_BYTES)} — read from .pr-governance/${sourceRel} if relevant.]`;
+  return `\n\n[Omitted from this bundle to stay within budget: ${boundedJoin(ids, MAX_OMISSION_NOTE_BYTES)} — read from ${path} if relevant.]`;
 }
 
 /**
@@ -1260,12 +1260,14 @@ function routedRuleSections(text: string, rules: { prefix: string; section: stri
  * A doc one route loads whole while another cites its rule IDs: each cited
  * section becomes its own doc, labelled like an extracted one so it ranks as a
  * routed rule, and the rest stays under the doc's label. `source` is the doc
- * read past the whole-file cap, so a cited section the capped text cut is kept.
+ * read past the whole-file cap, so a cited section the capped text cut is kept;
+ * `absent` says why a cited rule has no section.
  */
 export function splitRoutedSections(
   doc: GuidelineDoc,
   rules: { prefix: string; section: string }[],
   source = doc.text,
+  absent = 'not found',
 ): GuidelineDoc[] {
   const { sections, missing } = routedRuleSections(source.replace(/\r\n/g, '\n'), rules);
   let rest = doc.text.replace(/\r\n/g, '\n');
@@ -1282,8 +1284,8 @@ export function splitRoutedSections(
   }
   rest = rest.replace(/\n{3,}/g, '\n\n').trim();
   const note = renderOmissionNote(
-    missing.map((key) => `§${key} (not found)`),
-    doc.label.replace(/^\.pr-governance\//, ''),
+    missing.map((key) => `§${key} (${absent})`),
+    doc.label,
   ).trim();
   return [
     ...sections.map(({ key, text }) => ({ ...doc, label: `${doc.label} (§${key})`, text })),
@@ -1539,7 +1541,7 @@ export async function discoverGuidelineDocs(
             ? `§${section} (not found before source read limit)`
             : `§${section} (not found)`,
         ),
-        governanceRelPath,
+        `.pr-governance/${governanceRelPath}`,
       ).trim();
       const noteBytes = Buffer.byteLength(note, 'utf8');
       if (noteBytes > remainingCandidateBytes) {
@@ -1579,7 +1581,7 @@ export async function discoverGuidelineDocs(
             : `§${section} (not found)`,
         ),
       ];
-      note = renderOmissionNote(droppedIds, governanceRelPath).trim();
+      note = renderOmissionNote(droppedIds, `.pr-governance/${governanceRelPath}`).trim();
       const separatorBytes = plan.text && note ? 2 : 0;
       const total =
         Buffer.byteLength(plan.text, 'utf8') + separatorBytes + Buffer.byteLength(note, 'utf8');
@@ -1703,7 +1705,12 @@ export async function discoverGuidelineDocs(
         let split = splitRoutedSections(docs[whole], sections, await readGovernanceFile(doc));
         if (added(split) > remainingCandidateBytes) {
           markBudgetExhausted();
-          split = splitRoutedSections(docs[whole], sections);
+          split = splitRoutedSections(
+            docs[whole],
+            sections,
+            undefined,
+            'not found before the whole-file cap',
+          );
         }
         remainingCandidateBytes = Math.max(0, remainingCandidateBytes - Math.max(0, added(split)));
         docs.splice(whole, 1, ...split);
