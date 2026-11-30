@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { posix } from 'node:path';
 import type { PrFile } from './github.ts';
 import { UNVERIFIED_HYPOTHESIS_LEAD, UNVERIFIED_TITLE_PREFIX } from './prompt.ts';
 import { UNVERIFIED_UNAVAILABLE_LEAD, unverifiedEntries } from './report.ts';
@@ -19,7 +20,9 @@ export interface CarryPlan {
   spent: Map<string, number>;
 }
 
-const site = (finding: Pick<Finding, 'path' | 'line'>) => `${finding.path}:${finding.line}`;
+// Model paths may carry a leading ./ that GitHub's filenames lack.
+const site = (finding: Pick<Finding, 'path' | 'line'>) =>
+  `${posix.normalize(finding.path)}:${finding.line}`;
 
 const blockKey = (text: string) => createHash('sha1').update(text).digest('hex').slice(0, 12);
 
@@ -106,7 +109,7 @@ export function carriedCandidates(
     candidates.push({
       spent: entry.spent,
       finding: {
-        path,
+        path: posix.normalize(path),
         line: Number(line ?? 0),
         severity: 'P3' as const,
         kind: 'investigate' as const,

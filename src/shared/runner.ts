@@ -4349,7 +4349,9 @@ async function runReviewPipeline(params: {
       priorJbotReviewCount,
       findingCount,
       incompleteSessions.length === 0,
-      Boolean(reviewMetadata.baseline) && BASELINE_REFRESH_REASONS.has(reviewScope.reason),
+      (Boolean(reviewMetadata.baseline) && BASELINE_REFRESH_REASONS.has(reviewScope.reason)) ||
+        // Unposted, the last review's marker would have the same concerns carried on every push.
+        Boolean(carry?.candidates.length),
     );
     const deferCleanComment = options.autoApprove && verifiedFindings.length === 0;
     const buildCurrentBody = () =>

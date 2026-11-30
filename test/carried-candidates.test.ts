@@ -5,7 +5,7 @@ import {
   planCarryForward,
   withCarryMarker,
 } from '../src/shared/carried-candidates.ts';
-import { applyFindingVerdicts } from '../src/shared/filter.ts';
+import { applyFindingVerdicts, shouldPostReviewComment } from '../src/shared/filter.ts';
 import { completedReviewHead } from '../src/shared/github.ts';
 import { reviewBaseline } from '../src/shared/incremental-review.ts';
 import { renderUnverifiedSection } from '../src/shared/report.ts';
@@ -131,8 +131,14 @@ test('a concern is carried once, unless its verifier never answered', async () =
   const files = [{ filename: 'src/pay.ts', patch: '@@ -1 +1 @@\n+a' }];
   const follow = (priorBody: string) =>
     planCarryForward({ priorBody, head: NEXT, files, reviewed: async () => files });
-  const first = await follow(review(withheld([raised()])));
-  assert.equal(first.candidates.length, 1);
+  const first = await follow(review(withheld([raised({ path: './src/pay.ts' })])));
+  assert.deepEqual(
+    first.candidates.map((finding) => finding.path),
+    ['src/pay.ts'],
+  );
+  // A run that carried posts even with nothing new, or the old marker would carry again.
+  assert.equal(shouldPostReviewComment(1, 0, true, first.candidates.length > 0), true);
+  assert.equal((await follow(review([], HEAD, first))).reason, 'no-withheld-concerns');
 
   const unanswered = await follow(review(withheld(first.candidates, true), HEAD, first));
   assert.equal(unanswered.candidates.length, 1);
