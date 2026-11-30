@@ -921,11 +921,12 @@ describe('assertImageSupportsModels', () => {
       'opencode-go/muse',
       'anthropic/claude',
       'poolside/model',
-      'commandcode/model',
-      'devin/model',
+      'vibe/model',
     ];
     assert.doesNotThrow(() => assertImageSupportsModels(supported, { JBOT_IMAGE_VARIANT: 'slim' }));
     for (const provider of [
+      'commandcode',
+      'devin',
       'cline',
       'cline-pass',
       'codex',

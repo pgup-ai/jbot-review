@@ -63,12 +63,15 @@ if [ "$variant" = opencode ]; then
     exit 1
   fi
 fi
-if [ "$variant" != opencode ]; then
+if [ "$variant" = full ]; then
   command-code --no-auto-update --version
   env PATH=/usr/local/bin:/usr/bin:/bin devin --version
 fi
-for cli in command-code devin cline grok kilo codex-acp qodercli dim cursor-agent; do
-  if [ "$variant" = slim ] && { [ "$cli" = command-code ] || [ "$cli" = devin ]; }; then
+if [ "$variant" != opencode ]; then
+  vibe --version
+fi
+for cli in vibe command-code devin cline grok kilo codex-acp qodercli dim cursor-agent; do
+  if [ "$variant" = slim ] && [ "$cli" = vibe ]; then
     continue
   fi
   if [ "$variant" != full ]; then
