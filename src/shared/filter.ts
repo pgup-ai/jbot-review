@@ -563,7 +563,9 @@ export function checkConfirmationEvidence(
   };
 }
 
-const PR_STATEMENT_RULE = /\b(?:PR|pull request)(?:['’]s)? (?:body|description)\b/i;
+// The PR body or description as the subject of a statement verb, in one sentence.
+const PR_STATEMENT_RULE =
+  /\b(?:PR|pull request)(?:['’]s)? (?:body|description)\b[^.\n]{0,80}\b(?:names?|lists?|states?|documents?|records?|describes?|explains?|gives?|includes?)\b/i;
 
 /** True when a cited rule's own text asks for something in the PR description. */
 export function citesPrStatementRule(ruleSections: string[]): boolean {

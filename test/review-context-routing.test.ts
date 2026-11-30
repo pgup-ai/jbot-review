@@ -160,8 +160,8 @@ describe('discoverGuidelineDocs with diff routing', () => {
       ['(§13)', '(§13.1)', '(§16.2)'],
     );
     assert.deepEqual(
-      docs.map((doc) => doc.ruleId),
-      ['TS-13', 'TS-13.1', 'TS-16.2'],
+      docs.map((doc) => doc.ruleIds),
+      [['TS-13'], ['TS-13.1'], ['TS-16.2']],
     );
     assert.match(docs[0].text, /NO-PESSIMISTIC-LOCKS/);
     assert.doesNotMatch(docs.map((doc) => doc.text).join('\n'), /SIBLING-RULE|x{3000}/);

@@ -62,8 +62,8 @@ export interface GuidelineDoc {
   text: string;
   /** Higher = more relevant to the changed files (scoped > governance > root). */
   relevance: GuidelineRelevance;
-  /** The routed rule this document is the section of, e.g. `TS-20`. */
-  ruleId?: string;
+  /** The routed rules this document holds the section of, e.g. `TS-6` and a nested `TS-6.1`. */
+  ruleIds?: string[];
   /**
    * Path scopes a `.mdc` rule declared for itself (Cursor `globs:` frontmatter).
    * Absent for docs with no declared scope and for `alwaysApply: true` rules.
@@ -465,9 +465,14 @@ export function citedGuidelineSections(text: string, docs: GuidelineDoc[]): stri
     }
   }
   // A bare `TS-20` names no file: only a routed rule section carries that ID.
-  for (const [id] of text.matchAll(/\b[A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)*\b/g)) {
-    const doc = docs.find((doc) => doc.ruleId === id.toUpperCase());
-    if (doc) sections.add(`### ${pathOf(doc)} §${doc.ruleId}\n${doc.text}`);
+  for (const [full, id] of text.matchAll(
+    /\b([A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)*)(?:-[A-Za-z0-9]+)?\b/g,
+  )) {
+    // `INV-013-A` is an ID; `TS-20-based` is `TS-20` in a compound word.
+    const cited = [full, id].map((name) => name.toUpperCase());
+    const name = cited.find((name) => docs.some((doc) => doc.ruleIds?.includes(name)));
+    const doc = docs.find((doc) => name && doc.ruleIds?.includes(name));
+    if (doc) sections.add(`### ${pathOf(doc)} §${name}\n${doc.text}`);
   }
   return [...sections];
 }
@@ -1560,7 +1565,9 @@ export async function discoverGuidelineDocs(
               label: `.pr-governance/${governanceRelPath} (${source.label})`,
               text: parts.join(''),
               relevance: GUIDELINE_RELEVANCE.scoped,
-              ruleId: deduped.find((entry) => entry.key === source.id)?.ruleId,
+              ruleIds: found
+                .filter((entry) => source.text.includes(entry.text))
+                .map((entry) => entry.ruleId),
             },
           ]
         : [];

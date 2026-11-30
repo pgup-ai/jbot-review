@@ -180,12 +180,17 @@ it('finds a routed rule section cited by its bare ID', () => {
       label: '.pr-governance/design/STANDARDS.md (§4)',
       text: '## 4. Rollouts\nThe PR body names the deploy order.',
       relevance: 1 as const,
-      ruleId: 'TS-4',
+      ruleIds: ['TS-4', 'TS-4.1', 'INV-013-A'],
     },
   ];
-  assert.deepEqual(citedGuidelineSections('TS-4 requires a deploy order; INV-4 does not.', docs), [
-    '### .pr-governance/design/STANDARDS.md §TS-4\n## 4. Rollouts\nThe PR body names the deploy order.',
-  ]);
+  for (const [cite, id] of [
+    ['TS-4 requires a deploy order; INV-4 does not.', 'TS-4'],
+    ['The ts-4.1-based check fails.', 'TS-4.1'],
+    ['See INV-013-A.', 'INV-013-A'],
+  ])
+    assert.deepEqual(citedGuidelineSections(cite, docs), [
+      `### .pr-governance/design/STANDARDS.md §${id}\n${docs[0].text}`,
+    ]);
 });
 
 it('names the skipped sections of a cut doc in the full guidance notice', () => {
