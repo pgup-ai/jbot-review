@@ -134,6 +134,8 @@ export async function planCarryForward(input: {
   priorBody: string;
   head: string;
   files: PrFile[];
+  /** False when this run cannot verify; the spent counts still pass through to its body. */
+  enabled: boolean;
   /** The PR's patches at a reviewed head. */
   reviewed: (head: string) => Promise<PrFile[]>;
 }): Promise<CarryPlan> {
@@ -141,6 +143,7 @@ export async function planCarryForward(input: {
   const spent = new Map(prior?.candidates.map((row) => [site(row.finding), row.spent]));
   const done = (reason: string, candidates: Finding[] = []) => ({ reason, candidates, spent });
   if (!prior?.candidates.length) return done('no-withheld-concerns');
+  if (!input.enabled) return done('verification-off');
   const due = prior.candidates.filter((row) => row.spent < CARRY_LIMIT);
   if (!due.length) return done('carry-limit');
   const reviewed =

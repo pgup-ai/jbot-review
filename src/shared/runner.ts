@@ -3993,13 +3993,14 @@ async function runReviewPipeline(params: {
       .map(ruleCheckFinding);
     const [verifiedAddressedPriorComments, changesSinceText] = await (optionalAtMainEnd ??
       finishOptional());
-    // Without a verifier a carried concern would only be listed again.
     const carry =
-      verificationEnabled && !localDiff && headSha && baseRef
+      !localDiff && headSha && baseRef
         ? await planCarryForward({
             priorBody: priorJbotReviewGroups.at(-1)?.body ?? '',
             head: headSha,
             files: fullReviewFiles,
+            // Without a verifier a carried concern would only be listed again.
+            enabled: verificationEnabled,
             reviewed: (head) => compareCommitFiles(octokit, owner, repo, baseRef, head),
           })
         : undefined;

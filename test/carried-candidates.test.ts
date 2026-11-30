@@ -105,7 +105,7 @@ test('carries concerns only on PR files whose patch is the one reviewed', async 
     ),
   );
   const plan = (reviewed: () => Promise<typeof files>, head = NEXT) =>
-    planCarryForward({ priorBody, head, files, reviewed });
+    planCarryForward({ priorBody, head, files, enabled: true, reviewed });
   const carried = await plan(async () => [
     files[0],
     { filename: 'src/edited.ts', patch: '@@ -1 +1 @@\n+old' },
@@ -129,8 +129,8 @@ test('carries concerns only on PR files whose patch is the one reviewed', async 
 
 test('a concern is carried once, unless its verifier never answered', async () => {
   const files = [{ filename: 'src/pay.ts', patch: '@@ -1 +1 @@\n+a' }];
-  const follow = (priorBody: string) =>
-    planCarryForward({ priorBody, head: NEXT, files, reviewed: async () => files });
+  const follow = (priorBody: string, enabled = true) =>
+    planCarryForward({ priorBody, head: NEXT, files, enabled, reviewed: async () => files });
   const first = await follow(review(withheld([raised({ path: './src/pay.ts' })])));
   assert.deepEqual(
     first.candidates.map((finding) => finding.path),
@@ -150,6 +150,13 @@ test('a concern is carried once, unless its verifier never answered', async () =
   assert.deepEqual([second.reason, second.candidates], ['carry-limit', []]);
   const again = review(withheld([raised({ title: 'Reworded' })]), HEAD, second);
   assert.equal((await follow(again)).reason, 'carry-limit');
+  // A run without a verifier carries nothing and writes the count back unchanged.
+  const unverified = await follow(spent, false);
+  assert.deepEqual([unverified.reason, unverified.candidates], ['verification-off', []]);
+  assert.equal(
+    (await follow(review(withheld([raised()]), HEAD, unverified))).reason,
+    'carry-limit',
+  );
 });
 
 test('a posted review body keeps its carry, baseline and head markers readable together', () => {
