@@ -11,6 +11,7 @@ import {
   formatFinderGuidelines,
   formatGuidelines,
   formatRankedGuidelines,
+  splitRoutedSections,
 } from '../src/shared/review-context.ts';
 
 // Synthetic .pr-governance fixture (no repo content). TECHNICAL_STANDARDS is
@@ -289,6 +290,156 @@ describe('discoverGuidelineDocs with diff routing', () => {
       'the symlinked target loads whole',
     );
     assert.ok(!docs.some((d) => d.label.includes('§')), 'section extraction was skipped');
+  });
+
+  it('splits cited sections out of a whole doc, leaving the rest under its label', () => {
+    const capped = [
+      '# Invariants',
+      'intro',
+      '## 1. Authority',
+      'ONE body',
+      '## 2. Layering',
+      'TWO body',
+      '### 2.1 Nested',
+      'NESTED body',
+      '## 3. Uncited',
+      'THREE body',
+      // A fenced example of a cited heading is not that section.
+      '```md',
+      '## 5. Late',
+      '```',
+      '## 4. Defaults',
+      'DEFAULT one',
+      'DEFAULT two',
+      '### 4.1 Sub-rule',
+      'SUB body',
+    ].join('\n');
+    const doc = {
+      label: '.pr-governance/design/INVARIANTS.md',
+      relevance: 3 as const,
+      // The whole-file cap cut §5 mid-section in the loaded text.
+      text: `${capped}\n## 5. Late\nLATE head\n\n[Guidance truncated after 64 bytes to keep the review prompt bounded.]`,
+    };
+    const split = splitRoutedSections(
+      doc,
+      ['2.1', '2', '1', '4.1', '5', '9'].map((section) => ({ prefix: 'INV', section })),
+      `${capped}\n## 5. Late\nLATE head\nLATE tail`,
+    );
+    assert.deepEqual(
+      split.map(({ label }) => label),
+      [
+        ...['1', '2', '4', '4.1', '5'].map((key) => `${doc.label} (§${key})`),
+        doc.label,
+        `${doc.label} (omissions)`,
+      ],
+    );
+    // A cited child stays inside its cited parent; a sub-rule brings its parent's short defaults.
+    assert.match(split[1].text, /TWO body[^]*NESTED body/);
+    assert.deepEqual(split[1].ruleIds, ['INV-2', 'INV-2.1']);
+    assert.equal(split[2].text, '## 4. Defaults\nDEFAULT one\nDEFAULT two');
+    assert.match(split[4].text, /LATE tail/);
+    assert.equal(
+      split[5].text,
+      '# Invariants\nintro\n\n## 3. Uncited\nTHREE body\n```md\n## 5. Late\n```\n\n[Guidance truncated after 64 bytes to keep the review prompt bounded.]',
+    );
+    assert.match(
+      split[6].text,
+      /§9 \(not found\) — read from \.pr-governance\/design\/INVARIANTS\.md /,
+    );
+  });
+
+  it('keeps rule-ID routes at routed rank for a doc another route loads whole', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-whole-and-rules-'));
+    roots.push(root);
+    mkdirSync(join(root, '.pr-governance/review'), { recursive: true });
+    mkdirSync(join(root, '.pr-governance/design'), { recursive: true });
+    writeFileSync(
+      join(root, '.pr-governance/README.md'),
+      '## Rule IDs\n- `INV-<n>` maps to `design/INVARIANTS.md`',
+    );
+    const filler = 'Unrelated prose that names nothing in the diff. '.repeat(60);
+    writeFileSync(
+      join(root, '.pr-governance/design/INVARIANTS.md'),
+      `# Invariants\n## 1. Authority\nCITED-RULE body\n## 2. Other\n${filler}`,
+    );
+    writeFileSync(
+      join(root, '.pr-governance/review/rules-for-diff.yaml'),
+      [
+        'entries:',
+        '  - name: whole',
+        "    paths: ['x/**']",
+        "    docs: ['.pr-governance/design/INVARIANTS.md']",
+        '  - name: rules',
+        "    paths: ['x/**']",
+        '    rules: [INV-1, INV-9]',
+      ].join('\n'),
+    );
+    const discovered = await discoverGuidelineDocs(root, ['x/refund.ts']);
+    const label = '.pr-governance/design/INVARIANTS.md';
+    assert.deepEqual(
+      discovered.docs.filter((doc) => doc.label.startsWith(label)).map((doc) => doc.label),
+      [`${label} (§1)`, label, `${label} (omissions)`],
+    );
+    // Neither names anything in the diff, so only routed rank carries them.
+    const out = formatRankedGuidelines(discovered, [{ filename: 'x/refund.ts' }]);
+    assert.match(out, /CITED-RULE body/);
+    assert.match(out, /§9 \(not found\)/);
+  });
+
+  it("reads the README's review reading when a route already loaded part of the README", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-routed-readme-'));
+    roots.push(root);
+    mkdirSync(join(root, '.pr-governance/review'), { recursive: true });
+    writeFileSync(
+      join(root, '.pr-governance/README.md'),
+      '## Rule IDs\nnone\n## Reading\n### PR review\n- `review/CHECKLIST.md`',
+    );
+    writeFileSync(join(root, '.pr-governance/review/CHECKLIST.md'), '# Checklist\nCheck it.');
+    writeFileSync(
+      join(root, '.pr-governance/review/rules-for-diff.yaml'),
+      "entries:\n  - name: governance\n    paths: ['x/**']\n    docs: ['.pr-governance/README.md#Rule IDs']",
+    );
+    const { required } = await discoverGuidelineDocs(root, ['x/a.ts']);
+    assert.deepEqual(required, ['.pr-governance/review/CHECKLIST.md']);
+  });
+
+  it("keeps a route's omission note when routed rules fill the budget", () => {
+    const out = formatRankedGuidelines(
+      {
+        docs: [
+          { label: 'RULES.md (§1)', relevance: 3, text: `## 1. Big\n${'rule '.repeat(19_035)}` },
+          { label: 'RULES.md (omissions)', relevance: 2, text: '[Omitted: §9 (not found)]' },
+        ],
+        referenced: [],
+        budgetExhausted: false,
+      },
+      [{ filename: 'payments/refund.ts' }],
+    );
+    // The note goes first; the rule it displaces is listed by heading.
+    assert.match(out, /§9 \(not found\)/);
+    assert.match(out, /Sections not loaded[^]*RULES\.md: 1\. Big/);
+  });
+
+  it('gives no reservation to a required doc that only routes to a reading list', () => {
+    const procedure = (label: string, heading: string) => ({
+      label,
+      relevance: 2 as const,
+      text: `# Prompt\n## ${heading}\n- rule docs\n## Procedure\nPROCEDURE-${heading} text.`,
+    });
+    const out = formatRankedGuidelines(
+      {
+        docs: [
+          procedure('review/ROUTER.md', 'Required Reading'),
+          procedure('review/RULES.md', 'Scope'),
+        ],
+        referenced: [],
+        budgetExhausted: false,
+        required: ['review/ROUTER.md', 'review/RULES.md'],
+      },
+      [{ filename: 'payments/refund.ts' }],
+    );
+    assert.match(out, /PROCEDURE-Scope/);
+    assert.doesNotMatch(out, /PROCEDURE-Required Reading/);
   });
 
   it('discloses a route whose every cited section is unavailable, bounded', async () => {

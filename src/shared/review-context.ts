@@ -1175,9 +1175,9 @@ export function boundedJoin(items: string[], maxBytes: number): string {
   return shown.length > 0 ? `${shown.join(', ')}, +${more} more` : `+${more} more`;
 }
 
-function renderOmissionNote(ids: string[], sourceRel: string): string {
+function renderOmissionNote(ids: string[], path: string): string {
   if (ids.length === 0) return '';
-  return `\n\n[Omitted from this bundle to stay within budget: ${boundedJoin(ids, MAX_OMISSION_NOTE_BYTES)} — read from .pr-governance/${sourceRel} if relevant.]`;
+  return `\n\n[Omitted from this bundle to stay within budget: ${boundedJoin(ids, MAX_OMISSION_NOTE_BYTES)} — read from ${path} if relevant.]`;
 }
 
 /**
@@ -1212,6 +1212,118 @@ const GOVERNANCE_INDEX = 'README.md';
 export const GUIDELINE_CONTROL_FILES = [GOVERNANCE_ROUTING, GOVERNANCE_INDEX].map(
   (path) => `.pr-governance/${path}`,
 );
+
+/**
+ * The sections a doc's routed rule IDs cite, in section order, with the keys the
+ * doc lacks. Pure, so extraction and a whole doc's split agree.
+ */
+function routedRuleSections(text: string, rules: { prefix: string; section: string }[]) {
+  const uniqueRules = [
+    ...new Map(rules.map((rule) => [`${rule.prefix}-${rule.section}`, rule])).values(),
+  ].sort((a, b) => a.section.localeCompare(b.section, undefined, { numeric: true }));
+  // Several prefixes routed into one doc are told apart in labels and notes.
+  const multiPrefix = new Set(uniqueRules.map((rule) => rule.prefix)).size > 1;
+  const keyOf = (prefix: string, section: string) =>
+    multiPrefix ? `${prefix}-${section}` : section;
+  const extracted = uniqueRules.map(({ prefix, section }) => ({
+    section,
+    ruleId: `${prefix}-${section}`,
+    key: keyOf(prefix, section),
+    text: extractRuleSection(text, section, prefix),
+  }));
+  const found = extracted.filter(
+    (entry): entry is { section: string; ruleId: string; key: string; text: string } =>
+      Boolean(entry.text),
+  );
+  // Cited sections not present in the source (removed, mis-numbered, or past
+  // the MAX_RULE_DOC_BYTES read) — named in the omission note, never dropped
+  // silently.
+  const missing = extracted.filter((entry) => !entry.text).map((entry) => entry.key);
+  // A sub-rule refines its parent's defaults (TS-13.1 under §13): add each uncited
+  // parent's own text, up to its first sub-heading, when it is short enough to be
+  // defaults. A longer lead-in is a rule body the route did not cite.
+  const parents = new Map<string, { prefix: string; section: string }>();
+  for (const { prefix, section } of uniqueRules) {
+    const parts = section.split('.');
+    for (let index = 1; index < parts.length; index += 1) {
+      const parent = parts.slice(0, index).join('.');
+      parents.set(`${prefix}-${parent}`, { prefix, section: parent });
+    }
+  }
+  for (const [id, { prefix, section: parent }] of parents) {
+    if (uniqueRules.some((rule) => `${rule.prefix}-${rule.section}` === id)) continue;
+    const lines = extractRuleSection(text, parent, prefix)?.split('\n') ?? [];
+    const next = markdownHeadings(lines).find(({ line }) => line > 0)?.line;
+    const own = lines.slice(0, next).join('\n').trim();
+    if (own.includes('\n') && Buffer.byteLength(own) <= MAX_PARENT_RULE_BYTES)
+      found.push({ section: parent, ruleId: id, key: keyOf(prefix, parent), text: own });
+  }
+  found.sort((a, b) => a.section.localeCompare(b.section, undefined, { numeric: true }));
+  // A nested child (`### 6.1` under `## 6`) is already inside its selected
+  // parent's extract — drop the duplicate so it is neither emitted nor budgeted
+  // twice. Strictly-larger guard: equal-length distinct sections keep both; the
+  // same section routed by two prefixes keeps one copy.
+  const sections = found.filter(
+    (entry, index) =>
+      !found.some(
+        (other, otherIndex) =>
+          (other.text.length > entry.text.length && other.text.includes(entry.text)) ||
+          (otherIndex < index && other.text === entry.text),
+      ),
+  );
+  return { sections, found, missing };
+}
+
+/**
+ * A doc one route loads whole while another cites its rule IDs: each cited
+ * section becomes its own doc, labelled like an extracted one so it ranks as a
+ * routed rule, and the rest stays under the doc's label. `source` is the doc
+ * read past the whole-file cap, so a cited section the capped text cut is kept;
+ * `absent` says why a cited rule has no section.
+ */
+export function splitRoutedSections(
+  doc: GuidelineDoc,
+  rules: { prefix: string; section: string }[],
+  source = doc.text,
+  absent = 'not found',
+): GuidelineDoc[] {
+  const full = source.replace(/\r\n/g, '\n').trimStart();
+  const { sections, found, missing } = routedRuleSections(full, rules);
+  const loaded = doc.text.replace(/\r\n/g, '\n');
+  // The loaded text is the source's opening, plus a notice when the whole-file cap cut it.
+  const notice = loaded.match(/\n\[Guidance truncated[^\n]*\]$/)?.[0] ?? '';
+  let rest = loaded.slice(0, loaded.length - notice.length).trimEnd();
+  const length = full.startsWith(rest) ? rest.length : 0;
+  // Remove each section by its place in the source, last first, so a section the cap
+  // cut loses only its loaded part and a look-alike heading elsewhere is left alone.
+  const starts = sections.map(({ text }) => ({ text, at: full.indexOf(text) }));
+  for (const { text, at } of starts.sort((x, y) => y.at - x.at))
+    if (!length) rest = rest.replace(text, '');
+    else if (at < length) rest = rest.slice(0, at) + rest.slice(Math.min(at + text.length, length));
+  rest = `${rest.replace(/\n{3,}/g, '\n\n').trim()}\n${notice}`.trim();
+  const note = renderOmissionNote(
+    missing.map((key) => `§${key} (${absent})`),
+    doc.label,
+  ).trim();
+  return [
+    ...sections.map(({ key, text }) => ({
+      ...doc,
+      label: `${doc.label} (§${key})`,
+      text,
+      ruleIds: found.filter((entry) => text.includes(entry.text)).map((entry) => entry.ruleId),
+    })),
+    ...(rest ? [{ ...doc, text: rest }] : []),
+    ...(note
+      ? [
+          {
+            label: `${doc.label} (omissions)`,
+            text: note,
+            relevance: GUIDELINE_RELEVANCE.governance,
+          },
+        ]
+      : []),
+  ];
+}
 
 export async function discoverGuidelineDocs(
   cwd: string,
@@ -1436,59 +1548,7 @@ export async function discoverGuidelineDocs(
     } catch {
       return;
     }
-    const uniqueRules = [
-      ...new Map(rules.map((rule) => [`${rule.prefix}-${rule.section}`, rule])).values(),
-    ].sort((a, b) => a.section.localeCompare(b.section, undefined, { numeric: true }));
-    // Several prefixes routed into one doc are told apart in labels and notes.
-    const multiPrefix = new Set(uniqueRules.map((rule) => rule.prefix)).size > 1;
-    const keyOf = (prefix: string, section: string) =>
-      multiPrefix ? `${prefix}-${section}` : section;
-    const extracted = uniqueRules.map(({ prefix, section }) => ({
-      section,
-      ruleId: `${prefix}-${section}`,
-      key: keyOf(prefix, section),
-      text: extractRuleSection(source.text, section, prefix),
-    }));
-    const found = extracted.filter(
-      (entry): entry is { section: string; ruleId: string; key: string; text: string } =>
-        Boolean(entry.text),
-    );
-    // Cited sections not present in the source (removed, mis-numbered, or past
-    // the MAX_RULE_DOC_BYTES read) — named in the omission note, never dropped
-    // silently.
-    const missing = extracted.filter((entry) => !entry.text).map((entry) => entry.key);
-    // A sub-rule refines its parent's defaults (TS-13.1 under §13): add each uncited
-    // parent's own text, up to its first sub-heading, when it is short enough to be
-    // defaults. A longer lead-in is a rule body the route did not cite.
-    const parents = new Map<string, { prefix: string; section: string }>();
-    for (const { prefix, section } of uniqueRules) {
-      const parts = section.split('.');
-      for (let index = 1; index < parts.length; index += 1) {
-        const parent = parts.slice(0, index).join('.');
-        parents.set(`${prefix}-${parent}`, { prefix, section: parent });
-      }
-    }
-    for (const [id, { prefix, section: parent }] of parents) {
-      if (uniqueRules.some((rule) => `${rule.prefix}-${rule.section}` === id)) continue;
-      const lines = extractRuleSection(source.text, parent, prefix)?.split('\n') ?? [];
-      const next = markdownHeadings(lines).find(({ line }) => line > 0)?.line;
-      const own = lines.slice(0, next).join('\n').trim();
-      if (own.includes('\n') && Buffer.byteLength(own) <= MAX_PARENT_RULE_BYTES)
-        found.push({ section: parent, ruleId: id, key: keyOf(prefix, parent), text: own });
-    }
-    found.sort((a, b) => a.section.localeCompare(b.section, undefined, { numeric: true }));
-    // A nested child (`### 6.1` under `## 6`) is already inside its selected
-    // parent's extract — drop the duplicate so it is neither emitted nor budgeted
-    // twice. Strictly-larger guard: equal-length distinct sections keep both; the
-    // same section routed by two prefixes keeps one copy.
-    const deduped = found.filter(
-      (entry, index) =>
-        !found.some(
-          (other, otherIndex) =>
-            (other.text.length > entry.text.length && other.text.includes(entry.text)) ||
-            (otherIndex < index && other.text === entry.text),
-        ),
-    );
+    const { sections: deduped, found, missing } = routedRuleSections(source.text, rules);
     const sourceTruncated = source.truncated
       ? deduped
           .filter((entry) => source.text.trimEnd().endsWith(entry.text))
@@ -1504,7 +1564,7 @@ export async function discoverGuidelineDocs(
             ? `§${section} (not found before source read limit)`
             : `§${section} (not found)`,
         ),
-        governanceRelPath,
+        `.pr-governance/${governanceRelPath}`,
       ).trim();
       const noteBytes = Buffer.byteLength(note, 'utf8');
       if (noteBytes > remainingCandidateBytes) {
@@ -1544,7 +1604,7 @@ export async function discoverGuidelineDocs(
             : `§${section} (not found)`,
         ),
       ];
-      note = renderOmissionNote(droppedIds, governanceRelPath).trim();
+      note = renderOmissionNote(droppedIds, `.pr-governance/${governanceRelPath}`).trim();
       const separatorBytes = plan.text && note ? 2 : 0;
       const total =
         Buffer.byteLength(plan.text, 'utf8') + separatorBytes + Buffer.byteLength(note, 'utf8');
@@ -1643,22 +1703,56 @@ export async function discoverGuidelineDocs(
       const sectionsByDoc = new Map<string, { prefix: string; section: string }[]>();
       for (const id of matched.ruleIds) {
         const parsed = splitRuleId(id);
-        const doc = parsed && ruleIdDocs.get(parsed.prefix);
-        if (doc) sectionsByDoc.set(doc, [...(sectionsByDoc.get(doc) ?? []), parsed]);
+        const raw = parsed && ruleIdDocs.get(parsed.prefix);
+        if (!raw) continue;
+        // One key per file: two spellings of a path would load or split it twice.
+        const doc = relative(governanceDir, resolve(governanceDir, raw));
+        sectionsByDoc.set(doc, [...(sectionsByDoc.get(doc) ?? []), parsed]);
       }
       // Mixed heading and numbered-rule routes keep the whole file so neither loses rules.
       for (const doc of sectionsByDoc.keys()) {
         const resolved = await resolveExistingInsideWorkspace(resolve(governanceDir, doc));
         if (resolved) routedSections.delete(resolved.realPath);
       }
-      // `docs:` outranks section extraction of the same real path (including
-      // symlinks) and loads first so section candidates cannot consume its budget.
+      // `docs:` loads first so section candidates cannot consume its budget. A doc
+      // loaded whole keeps its cited sections at routed-rule rank by splitting them
+      // out; one reached through a symlink stays whole.
       for (const doc of [...routedDocs].sort())
         await addGuidelineWithReferences(doc, GUIDELINE_RELEVANCE.scoped);
       for (const [doc, sections] of [...sectionsByDoc].sort(([a], [b]) => a.localeCompare(b))) {
-        const resolved = await resolveExistingInsideWorkspace(resolve(governanceDir, doc));
-        if (resolved && wholeDocRealPaths.has(resolved.realPath)) continue;
-        await addRuleSections(doc, sections);
+        const path = resolve(governanceDir, doc);
+        const whole = docs.findIndex((loaded) => resolve(cwd, loaded.label) === path);
+        if (whole < 0) {
+          await addRuleSections(doc, sections);
+          continue;
+        }
+        // Only sections past the whole-file cap add bytes; past the candidate budget
+        // the split falls back to the capped text and names what that leaves out.
+        const added = (loaded: GuidelineDoc[]) =>
+          loaded.reduce((total, { text }) => total + Buffer.byteLength(text), 0) -
+          Buffer.byteLength(docs[whole].text);
+        const capped = () =>
+          splitRoutedSections(
+            docs[whole],
+            sections,
+            undefined,
+            // Only a doc cut on load can hide a rule past the cut.
+            /\[Guidance truncated[^\n]*\]$/.test(docs[whole].text)
+              ? 'not found before the read limit'
+              : 'not found',
+          );
+        const source = await readGovernanceFile(doc);
+        // A read that stopped at its own limit may end mid-rule: trust the capped text instead.
+        let split =
+          source && Buffer.byteLength(source) <= MAX_RULE_DOC_BYTES - 4
+            ? splitRoutedSections(docs[whole], sections, source)
+            : capped();
+        if (added(split) > remainingCandidateBytes) {
+          markBudgetExhausted();
+          split = capped();
+        }
+        remainingCandidateBytes = Math.max(0, remainingCandidateBytes - Math.max(0, added(split)));
+        docs.splice(whole, 1, ...split);
       }
     }
   }
@@ -1675,22 +1769,25 @@ export async function discoverGuidelineDocs(
     await addRuleDirectory(`${dir}/.cursor/rules`, GUIDELINE_RELEVANCE.scoped);
   }
 
-  const readme = await addGuidelineFile(
-    '.pr-governance/README.md',
-    resolve(governanceDir, 'README.md'),
-    GUIDELINE_RELEVANCE.governance,
-  );
+  const readme =
+    (
+      await addGuidelineFile(
+        '.pr-governance/README.md',
+        resolve(governanceDir, 'README.md'),
+        GUIDELINE_RELEVANCE.governance,
+      )
+    )?.text ??
+    // A route already loaded the README, whole or in part; its reading chain still applies.
+    (await readGovernanceFile(GOVERNANCE_INDEX))?.trim();
 
   if (readme) {
     // Governance README references are review rules; they outrank the
     // deferred root-guideline references for the remaining budget.
-    for (const reference of extractMarkdownDocumentReferences(readme.text)) {
+    for (const reference of extractMarkdownDocumentReferences(readme)) {
       await preloadOrListReferencedDoc(governanceDir, reference);
     }
     await flushDeferredReferences();
-    const reading = REVIEW_READING.map(
-      (title) => selectGuidelineSections(readme.text, [title]) ?? '',
-    );
+    const reading = REVIEW_READING.map((title) => selectGuidelineSections(readme, [title]) ?? '');
     const required = extractMarkdownDocumentReferences(reading.join('\n')).flatMap((reference) => {
       const path = resolveMarkdownReference(cwd, governanceDir, reference);
       return path ? [relative(cwd, path)] : [];
@@ -1914,10 +2011,15 @@ export function formatRankedGuidelines(discovered: DiscoveredGuidelines, files: 
         chain.length = section.level - 1;
         chain[section.level - 1] = { order: section.order, heading };
       }
-      const routed = doc.label.includes(' (§');
-      const rank = routed
-        ? Number.MAX_SAFE_INTEGER
-        : section.score + (doc.relevance === GUIDELINE_RELEVANCE.scoped ? ROUTED_DOC_PRIOR : 0);
+      // A route's bounded omission note goes first, or a full budget would leave the
+      // rule IDs it names unreported.
+      const note = / \((?:omissions|unavailable)\)$/.test(doc.label);
+      const routed = note || doc.label.includes(' (§');
+      const rank = note
+        ? Number.MAX_VALUE
+        : routed
+          ? Number.MAX_SAFE_INTEGER
+          : section.score + (doc.relevance === GUIDELINE_RELEVANCE.scoped ? ROUTED_DOC_PRIOR : 0);
       return {
         index,
         doc,
@@ -1931,7 +2033,24 @@ export function formatRankedGuidelines(discovered: DiscoveredGuidelines, files: 
   });
   // The repo requires these docs for every review, so they load in reading order,
   // severity rules included, even when no changed path names them.
-  const requiredLabels = [...new Set(['REVIEW.md', ...(discovered.required ?? [])])];
+  // A doc the README requires that carries its own reading list is a router to the
+  // rule docs: its procedure text earns no reservation and ranks like any other section.
+  const routers = new Set(
+    discovered.docs
+      .filter((doc) =>
+        markdownHeadings(doc.text.split('\n')).some(({ title }) =>
+          /^required reading$/i.test(title),
+        ),
+      )
+      // By path: a split can move the heading into one of the doc's sections.
+      .map((doc) => doc.label.replace(/ \(.*\)$/, '')),
+  );
+  const requiredLabels = [
+    ...new Set([
+      'REVIEW.md',
+      ...(discovered.required ?? []).filter((label) => !routers.has(label)),
+    ]),
+  ];
   requiredLabels.forEach((label, position) => {
     let used = 0;
     for (const unit of units
