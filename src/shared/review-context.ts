@@ -1733,7 +1733,10 @@ export async function discoverGuidelineDocs(
             docs[whole],
             sections,
             undefined,
-            'not found before the whole-file cap',
+            // Only a doc the whole-file cap cut can hide a rule past it.
+            /\[Guidance truncated[^\n]*\]$/.test(docs[whole].text)
+              ? 'not found before the whole-file cap'
+              : 'not found',
           );
         const source = await readGovernanceFile(doc);
         // A read that stopped at its own limit may end mid-rule: trust the capped text instead.
@@ -1772,7 +1775,7 @@ export async function discoverGuidelineDocs(
       )
     )?.text ??
     // A route already loaded the README, whole or in part; its reading chain still applies.
-    (await readGovernanceFile(GOVERNANCE_INDEX));
+    (await readGovernanceFile(GOVERNANCE_INDEX))?.trim();
 
   if (readme) {
     // Governance README references are review rules; they outrank the
