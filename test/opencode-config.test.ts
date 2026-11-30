@@ -21,7 +21,7 @@ import {
 } from '../src/shared/opencode-config.ts';
 
 describe('permissionRules', () => {
-  it('leads with the shell catch-all, denies edits, external directories, questions and skills, never asks', () => {
+  it('leads with the shell catch-all, denies edits, external directories, questions, skills and media generation, never asks', () => {
     const rules = permissionRules();
     assert.deepEqual(rules[0], { action: 'shell', resource: '*', effect: 'allow' });
     assert.ok(
@@ -29,13 +29,17 @@ describe('permissionRules', () => {
         (r) => r.action === 'shell' && r.resource === 'git commit*' && r.effect === 'deny',
       ),
     );
-    assert.deepEqual(rules.slice(-5), [
+    assert.deepEqual(rules.slice(-7), [
       { action: 'edit', resource: '*', effect: 'deny' },
       { action: 'external_directory', resource: '*', effect: 'deny' },
       { action: 'question', resource: '*', effect: 'deny' },
       { action: 'subagent', resource: '*', effect: 'deny' },
       { action: 'skill', resource: '*', effect: 'deny' },
+      { action: 'generate_image', resource: '*', effect: 'deny' },
+      { action: 'generate_video', resource: '*', effect: 'deny' },
     ]);
+    // OpenCode promotes every Code Mode tool to a top-level tool once `execute` is denied; the plugin strips it instead.
+    assert.ok(rules.every((r) => r.action !== 'execute'));
     assert.ok(
       rules.every((r) => r.effect !== 'ask'),
       'a headless run must never ask',
@@ -50,6 +54,7 @@ describe('buildConfig', () => {
       reviewerSystem: 'Review only.',
     });
     assert.equal(config.$schema, 'https://opencode.ai/config.json');
+    assert.equal(config.automations, false);
     assert.deepEqual(
       Object.keys(config.agents).sort(),
       [

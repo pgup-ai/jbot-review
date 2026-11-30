@@ -24,7 +24,7 @@ describe('opencode V2 sessions are hermetic', { skip: !hasV2 }, () => {
     );
     const savedConfigHome = process.env.XDG_CONFIG_HOME;
     process.env.XDG_CONFIG_HOME = ambientHome;
-    // The embedded catalog lists openai/gpt-5; a live models.dev copy without it would replace it.
+    // Pin the embedded catalog: a live models.dev copy drops a model once it is deprecated.
     const savedModelsFetch = process.env.OPENCODE_DISABLE_MODELS_FETCH;
     process.env.OPENCODE_DISABLE_MODELS_FETCH = '1';
     mkdirSync(join(workspace, '.opencode', 'plugins'), { recursive: true });
@@ -40,7 +40,7 @@ describe('opencode V2 sessions are hermetic', { skip: !hasV2 }, () => {
     const runtime = await startOpencode(
       workspace,
       'openai',
-      'gpt-5',
+      'gpt-6.1-terra',
       'sk-not-a-real-key',
       () => undefined,
       { port: 0 },

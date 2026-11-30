@@ -37,6 +37,9 @@ export function permissionRules(): PermissionRule[] {
     { action: 'subagent', resource: '*', effect: 'deny' },
     // opencode lists skills from the operator's HOME (~/.claude, ~/.agents) in every prompt; a deny drops the catalog too.
     { action: 'skill', resource: '*', effect: 'deny' },
+    // Code Mode tools that write media into the workspace; a deny also drops them from the prompt's catalog.
+    { action: 'generate_image', resource: '*', effect: 'deny' },
+    { action: 'generate_video', resource: '*', effect: 'deny' },
   ];
 }
 
@@ -255,6 +258,8 @@ export function buildConfig(input: OpencodeConfigInput): Record<string, any> {
   for (const entry of input.models) mergeProvider(providers, entry);
   return {
     $schema: 'https://opencode.ai/config.json',
+    // 2.4.0+: agents could otherwise schedule prompts and shell commands that outlive the session.
+    automations: false,
     permissions: permissionRules(),
     agents: {
       [REVIEWER_AGENT]: {

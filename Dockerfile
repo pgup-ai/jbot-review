@@ -50,7 +50,7 @@ RUN npm install -g @deepseek-ai/dsh@0.2.2-rc.1 \
 # opencode's npm package installs several builds of its binary (~240MB each) and hard-links
 # one to bin/opencode.exe; the image keeps that one.
 FROM base AS opencode-cli
-RUN npm install -g @opencode/cli@2.3.2 \
+RUN npm install -g @opencode/cli@2.4.3 \
   && npm cache clean --force \
   && cd /usr/local/lib/node_modules/@opencode/cli \
   && for b in node_modules/@opencode/cli-linux-*/bin/opencode; do \
@@ -103,7 +103,7 @@ FROM base AS opencode
 COPY --link --from=dsh-tools /usr/local/lib/node_modules/@deepseek-ai /usr/local/lib/node_modules/@deepseek-ai
 RUN ln -s ../lib/node_modules/@deepseek-ai/dsh/lib/bin.js /usr/local/bin/dsh && dsh --version
 # Use the amd64 baseline binary so runners without AVX2 work too.
-RUN npm install -g @opencode/cli-linux-x64-baseline@2.3.2 \
+RUN npm install -g @opencode/cli-linux-x64-baseline@2.4.3 \
   && ln -s /usr/local/lib/node_modules/@opencode/cli-linux-x64-baseline/bin/opencode /usr/local/bin/opencode \
   && npm cache clean --force \
   && opencode --version
