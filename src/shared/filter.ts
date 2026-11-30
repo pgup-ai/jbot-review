@@ -576,7 +576,7 @@ export function citesPrStatementRule(ruleSections: string[]): boolean {
 // A code finding can cite a section that also holds a PR-statement rule, so the
 // finding itself must say the PR leaves something unstated; a bare mention does not.
 const PR_STATEMENT_CLAIM =
-  /\b(?:PR|pull request)(?:['’]s)? (?:body|description)\b[^.\n]{0,80}?\b(?:does not|doesn['’]t|never|fails to|omits?|lacks?|missing|without|no)\b|\b(?:PR|pull request) (?:does not|doesn['’]t|never|fails to) (?:name|list|state|document|record|describe|explain|mention)\b/i;
+  /\b(?:PR|pull request)(?:['’]s)? (?:body|description)\b[^.\n]{0,80}?\b(?:does not|doesn['’]t|never|fails to|omits?|lacks?|missing|without|no)\b|\b(?:PR|pull request) (?:does not|doesn['’]t|never|fails to) (?:name|list|state|document|record|describe|explain|mention)s?\b/i;
 
 /** True when the finding is about a statement its cited rule asks the PR description for. */
 export function allegesPrStatement(
@@ -586,6 +586,18 @@ export function allegesPrStatement(
   return (
     citesPrStatementRule(ruleSections) &&
     PR_STATEMENT_CLAIM.test(`${finding.title}\n${finding.body}`)
+  );
+}
+
+/** Marks the findings a verifier may judge on the PR description, for every prompt built from them. */
+export function markPrStatementFindings<T extends Pick<Finding, 'title' | 'body'>>(
+  findings: T[],
+  rulesFor: (finding: T) => string[],
+): (T & { prStatementRule?: boolean })[] {
+  return findings.map((finding) =>
+    allegesPrStatement(finding, rulesFor(finding))
+      ? { ...finding, prStatementRule: true }
+      : finding,
   );
 }
 

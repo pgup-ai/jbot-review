@@ -1340,6 +1340,10 @@ describe('checkDescriptionVerdict', () => {
     const rules = ["## 8. Rollouts\nThe PR body's Rollout section names the deploy order."];
     const about = { title: 'No deploy order', body: 'The PR description names no deploy order.' };
     assert.equal(allegesPrStatement(about, rules), true);
+    assert.equal(
+      allegesPrStatement({ title: 't', body: 'The PR never states the deploy order.' }, rules),
+      true,
+    );
     // Code findings citing the same mixed section, even ones that mention the description.
     for (const body of [
       'This PR never checks the tier.',

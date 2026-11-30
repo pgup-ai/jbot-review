@@ -133,6 +133,7 @@ import {
   checkConfirmationEvidence,
   checkDescriptionVerdict,
   allegesPrStatement,
+  markPrStatementFindings,
   filterFindings,
   filterReviewNoise,
   collapseRepeatedFindings,
@@ -3260,7 +3261,7 @@ async function runReviewPipeline(params: {
       const fits = measureReviewPrompt(
         assembleFindingVerificationPrompt(
           verifierPrContext,
-          targets,
+          markPrStatementFindings(targets, (target) => verificationContextFor(target).rules),
           false,
           options.experiment.verificationProof,
         ),
@@ -5200,11 +5201,7 @@ async function verifyShard(
       let extras: { packs: string[]; rules: string[] }[];
       // The verifier is offered the description basis only where the verdict check accepts it.
       const marked = (list: Finding[]) =>
-        list.map((finding) =>
-          allegesPrStatement(finding, extras[targets.indexOf(finding)].rules)
-            ? { ...finding, prStatementRule: true }
-            : finding,
-        );
+        markPrStatementFindings(list, (finding) => extras[targets.indexOf(finding)].rules);
       let optionalCount = 0;
       let reserveSupportingOmission = true;
       // Reserve the omission notice before optional context consumes the remaining room.
