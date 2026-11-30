@@ -1541,7 +1541,8 @@ PR-review list, plus a root `REVIEW.md`, loads right after the routed rules,
 rendered sections, so a repository's own severity rules reach the pass. A listed
 doc that has its own `Required Reading` heading is treated as a router: it gets
 no such reservation and ranks like any other file, so rule text it also holds
-loads only when it names a changed path. `REVIEW.md` always keeps its own.
+loads only when a route cites its rule ID or it names a changed path. `REVIEW.md`
+always keeps its own.
 Guideline sources are read as of the PR's base, from a snapshot outside the
 checkout, so a PR cannot edit, move or rename the rules or ratings that apply to
 it; if the snapshot fails, the review runs without repository guidance and
