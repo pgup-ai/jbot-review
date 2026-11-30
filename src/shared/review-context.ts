@@ -1703,8 +1703,11 @@ export async function discoverGuidelineDocs(
       const sectionsByDoc = new Map<string, { prefix: string; section: string }[]>();
       for (const id of matched.ruleIds) {
         const parsed = splitRuleId(id);
-        const doc = parsed && ruleIdDocs.get(parsed.prefix);
-        if (doc) sectionsByDoc.set(doc, [...(sectionsByDoc.get(doc) ?? []), parsed]);
+        const raw = parsed && ruleIdDocs.get(parsed.prefix);
+        if (!raw) continue;
+        // One key per file: two spellings of a path would load or split it twice.
+        const doc = relative(governanceDir, resolve(governanceDir, raw));
+        sectionsByDoc.set(doc, [...(sectionsByDoc.get(doc) ?? []), parsed]);
       }
       // Mixed heading and numbered-rule routes keep the whole file so neither loses rules.
       for (const doc of sectionsByDoc.keys()) {
@@ -1733,9 +1736,9 @@ export async function discoverGuidelineDocs(
             docs[whole],
             sections,
             undefined,
-            // Only a doc the whole-file cap cut can hide a rule past it.
+            // Only a doc cut on load can hide a rule past the cut.
             /\[Guidance truncated[^\n]*\]$/.test(docs[whole].text)
-              ? 'not found before the whole-file cap'
+              ? 'not found before the read limit'
               : 'not found',
           );
         const source = await readGovernanceFile(doc);
