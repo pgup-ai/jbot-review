@@ -4505,7 +4505,8 @@ async function runReviewPipeline(params: {
           );
         }
       } else if (decision?.status === 'already-approved') {
-        approved = true;
+        // After a carry the comment still posts: it records what the carry settled.
+        approved = !carry?.candidates.length;
         log(`Reviewed head ${reviewedHeadSha} already has a jbot approval; skipping a duplicate.`);
       } else if (decision?.status === 'blocked') {
         log(`Auto-approval skipped: ${decision.reason}.`);

@@ -136,7 +136,8 @@ test('a concern is carried once, unless its verifier never answered', async () =
     first.candidates.map((finding) => finding.path),
     ['src/pay.ts'],
   );
-  // A run that carried posts even with nothing new, or the old marker would carry again.
+  // A quiet follow-up posts nothing, and the unposted marker would carry again: a carry forces the post.
+  assert.equal(shouldPostReviewComment(1, 0, true, false), false);
   assert.equal(shouldPostReviewComment(1, 0, true, first.candidates.length > 0), true);
   assert.equal((await follow(review([], HEAD, first))).reason, 'no-withheld-concerns');
 
