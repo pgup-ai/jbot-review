@@ -1038,7 +1038,7 @@ export function shouldPostReviewComment(
   priorJbotReviewCount: number,
   findingCount: number,
   coverageComplete = true,
-  /** The stored baseline was unusable and this run's body records a new one. */
+  /** This run's body records state a later run reads: a replaced baseline, or spent carries. */
   refreshesBaseline = false,
 ): boolean {
   return !coverageComplete || priorJbotReviewCount === 0 || findingCount > 0 || refreshesBaseline;

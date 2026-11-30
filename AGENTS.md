@@ -42,6 +42,7 @@ cleanup pass and `jbot-review-pr-self-review` before opening or updating a PR.
 | `src/shared/rule-checks.ts`         | Pure deterministic rule checks: parse the repo's committed checks, match added lines, shadow agreement with the guideline pass, compiler validation                                                                                                              |
 | `src/shared/benchmark-judge.ts`     | Pure port of AACR-Bench's comment matcher (path → side → line window → LLM same-concern) and official metrics; judge sessions run via `semantic-judge.ts`                                                                                                        |
 | `src/shared/aacr-bench.ts`          | Pure AACR-Bench dataset model: official commit mapping, seeded per-language sample, finding → comment conversion                                                                                                                                                 |
+| `src/shared/carried-candidates.ts`  | Pure carry-forward of withheld concerns: reads the latest review's Unverified section back through its `carry` marker, picks those on PR files whose patch is unchanged, and counts carries per site so each is verified again once                              |
 | `src/shared/report.ts`              | Pure review-body layout: outside-the-diff findings section + multi-shard summary dedupe                                                                                                                                                                          |
 | `src/shared/github.ts`              | GitHub REST/GraphQL: listing, posting, markers, thread resolution                                                                                                                                                                                                |
 
@@ -111,7 +112,9 @@ cleanup pass and `jbot-review-pr-self-review` before opening or updating a PR.
    `ADDRESSED_MARKER` in `github.ts` and `BODY_FINDING_MARKER` in `filter.ts`
    are how prior runs recognize their own output; each posting path carries the
    marker for its output (use the shared builders): `FINDING_MARKER` on inline
-   and file-level comments, site keys on body-only and unverified entries.
+   and file-level comments, site keys on body-only and unverified entries. The
+   `carry` marker and the Unverified section's block layout are one contract:
+   a later run reads withheld concerns back from them (`carried-candidates.ts`).
 7. **Three-dot diff only** (`base...head`) on GitHub-posting paths: GitHub
    patches — which anchors are validated against — are merge-base-relative.
    Local mode (`src/local/*`) is the one sanctioned exception: it diffs

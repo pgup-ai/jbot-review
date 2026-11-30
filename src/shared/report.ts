@@ -2,7 +2,7 @@ import { escapeHtml, formatFileList, neutralizeMarkers } from './text.ts';
 import type { Finding, Severity } from './types.ts';
 import { SEVERITY_RANK, isUnresolvedFinding, type VerdictApplication } from './filter.ts';
 import { formatFindingLabel, formatFindingLocation } from './github.ts';
-import { truncateUtf8WithNotice } from './prompt.ts';
+import { UNVERIFIED_HYPOTHESIS_LEAD, truncateUtf8WithNotice } from './prompt.ts';
 
 /**
  * Pure review-body layout helpers. `runner.ts` wires these into the posted
@@ -30,6 +30,20 @@ export function renderOrphanedSection(orphaned: Finding[]): string[] {
   return lines;
 }
 
+export const UNVERIFIED_UNAVAILABLE_LEAD = 'Verification did not complete.\n\n';
+
+/** The escaped text of each concern the section shows; the carry marker hashes these. */
+export function unverifiedEntries(findings: Finding[]): string[] {
+  return findings.slice(0, 10).map((finding) => {
+    // Failed-verifier prefixes can contain provider errors; expose only the hypothesis.
+    const body = finding.verificationUnavailable
+      ? UNVERIFIED_UNAVAILABLE_LEAD + (finding.body.split(UNVERIFIED_HYPOTHESIS_LEAD)[1] ?? '')
+      : finding.body;
+    const text = escapeHtml(`${finding.title}\n${formatFindingLocation(finding)}\n\n${body}`);
+    return truncateUtf8WithNotice(text, 2400, 'Concern');
+  });
+}
+
 export function renderUnverifiedSection(
   findings: Finding[],
   owner: string,
@@ -46,17 +60,9 @@ export function renderUnverifiedSection(
     'Unconfirmed hypotheses, not posted as inline findings. Excluded from severity counts.',
     '',
   ];
-  for (const finding of findings.slice(0, 10)) {
-    // Failed-verifier prefixes can contain provider errors; expose only the hypothesis.
-    const body = finding.verificationUnavailable
-      ? 'Verification did not complete.\n\n' +
-        (finding.body.split('\n\nOriginal reviewer hypothesis (unverified):\n\n')[1] ?? '')
-      : finding.body;
-    const text = escapeHtml(`${finding.title}\n${formatFindingLocation(finding)}\n\n${body}`);
-    lines.push(
-      `<pre lang="text"><code>${truncateUtf8WithNotice(text, 2400, 'Concern')}</code></pre>`,
-      '',
-    );
+  for (const [index, text] of unverifiedEntries(findings).entries()) {
+    const finding = findings[index];
+    lines.push(`<pre lang="text"><code>${text}</code></pre>`, '');
     if (headSha && !/(^|\/)\.{1,2}(\/|$)/.test(finding.path)) {
       const path = finding.path
         .split('/')

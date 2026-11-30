@@ -2356,14 +2356,18 @@ export function boundedPromptContext(value: string, maxBytes: number, label: str
   return truncateUtf8WithNotice(value, Math.max(0, maxBytes - noticeBytes), label, bytes);
 }
 
+// Read back by carried-candidates.ts: changing either strands withheld concerns in posted reviews.
+export const UNVERIFIED_TITLE_PREFIX = 'Unverified concern: ';
+export const UNVERIFIED_HYPOTHESIS_LEAD = '\n\nOriginal reviewer hypothesis (unverified):\n\n';
+
 export function formatUnverifiedFinding(
   finding: Pick<Finding, 'title' | 'body'>,
   reason?: string,
   unavailable = false,
 ) {
   return {
-    title: `Unverified concern: ${finding.title}`,
-    body: `**${unavailable ? 'Verification not completed' : 'Verification inconclusive'}.** ${reason || 'The available evidence did not establish or refute this concern.'}\n\nOriginal reviewer hypothesis (unverified):\n\n${finding.body
+    title: `${UNVERIFIED_TITLE_PREFIX}${finding.title}`,
+    body: `**${unavailable ? 'Verification not completed' : 'Verification inconclusive'}.** ${reason || 'The available evidence did not establish or refute this concern.'}${UNVERIFIED_HYPOTHESIS_LEAD}${finding.body
       .split('\n')
       .map((line) => `> ${line}`)
       .join('\n')}`,
