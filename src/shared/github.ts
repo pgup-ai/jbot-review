@@ -1195,7 +1195,7 @@ export function isBotAddressedReply(
   body: string | undefined,
   viewerLogin: string,
 ): boolean {
-  // The bot alias in isViewerActor never matches a human, so marker forgery
+  // The Actions alias in isViewerActor never matches a human, so marker forgery
   // by a PR author is still rejected.
   const isBot = isViewerActor(authorLogin, viewerLogin);
   return isBot && hasInternalMarker(body, ADDRESSED_MARKER);
@@ -1208,10 +1208,13 @@ function actorLogin(author: GraphqlActor | null | undefined): string | undefined
     : author?.login;
 }
 
-// The Actions viewer can be `github-actions` while its comments are `github-actions[bot]`.
-// Only a bot's login carries `[bot]`, so the alias never matches a human.
+// A human `x` and an app `x[bot]` are different accounts, so only the reserved Actions name,
+// which the viewer can report bare, is aliased.
 function isViewerActor(authorLogin: string | undefined, viewerLogin: string): boolean {
-  return authorLogin === viewerLogin || authorLogin === `${viewerLogin}[bot]`;
+  return (
+    authorLogin === viewerLogin ||
+    (viewerLogin === 'github-actions' && authorLogin === 'github-actions[bot]')
+  );
 }
 
 function findLatestJbotDecision(

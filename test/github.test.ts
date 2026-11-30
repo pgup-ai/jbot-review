@@ -409,8 +409,9 @@ describe('isBotAddressedReply', () => {
     // A PR author copying the hidden marker must NOT close the finding.
     assert.equal(isBotAddressedReply('attacker', marker, 'github-actions'), false);
     assert.equal(isBotAddressedReply('attacker', marker, 'jbot'), false);
-    // A human who took the app's bare name is not the app.
+    // A human and an app that share a name are different accounts, in both directions.
     assert.equal(isBotAddressedReply('some-app', marker, 'some-app[bot]'), false);
+    assert.equal(isBotAddressedReply('some-app[bot]', marker, 'some-app'), false);
     assert.equal(isBotAddressedReply('jbot', 'no marker here', 'jbot'), false);
     assert.equal(isBotAddressedReply(undefined, marker, 'jbot'), false);
   });
