@@ -108,6 +108,7 @@ import {
   type DimRuntime,
 } from './dim.ts';
 import {
+  VIBE_MODEL_LIMITS,
   VIBE_PROVIDER_ID,
   VIBE_TELEMETRY_CAPABILITY,
   firstVibeKey,
@@ -118,7 +119,6 @@ import {
   runVibeGuidelineComplianceCheck,
   runVibeReview,
   type VibeRuntime,
-  vibeModelLimits,
 } from './vibe.ts';
 import {
   createDshBackend,
@@ -2845,7 +2845,7 @@ async function runReviewPipeline(params: {
       (providerID === COMMANDCODE_PROVIDER_ID
         ? COMMANDCODE_MODEL_LIMITS[modelID.toLowerCase()]
         : undefined) ??
-      (providerID === VIBE_PROVIDER_ID ? vibeModelLimits(modelID) : undefined),
+      (providerID === VIBE_PROVIDER_ID ? VIBE_MODEL_LIMITS[modelID] : undefined),
   );
   const auxModelBudget = reviewPromptBudget(
     auxBaseBackend.name,
@@ -2858,7 +2858,7 @@ async function runReviewPipeline(params: {
       (auxProviderID === COMMANDCODE_PROVIDER_ID
         ? COMMANDCODE_MODEL_LIMITS[auxModelID.toLowerCase()]
         : undefined) ??
-      (auxProviderID === VIBE_PROVIDER_ID ? vibeModelLimits(auxModelID) : undefined),
+      (auxProviderID === VIBE_PROVIDER_ID ? VIBE_MODEL_LIMITS[auxModelID] : undefined),
   );
   const mainCanReadWorkspace =
     mainBaseBackend.canReadWorkspace ?? !mainRequiresCompleteEmbeddedDiff;

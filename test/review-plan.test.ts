@@ -32,7 +32,7 @@ import {
 } from '../src/shared/prompt.ts';
 import { CLINE_MAX_ARGV_BYTES, CLINE_MODEL_LIMITS } from '../src/shared/cline.ts';
 import { COMMANDCODE_MODEL_LIMITS } from '../src/shared/commandcode.ts';
-import { VIBE_MODEL_LIMITS, vibeModelLimits } from '../src/shared/vibe.ts';
+import { VIBE_MODEL_LIMITS } from '../src/shared/vibe.ts';
 import { runShardedReview } from '../src/shared/runner.ts';
 import { budgetReviewBackend } from '../src/shared/prompt-budget.ts';
 import {
@@ -188,10 +188,6 @@ test('uses known free-model capacity for fewer complete pages and ranks auxiliar
   const listed = reviewPromptBudget('vibe', VIBE_MODEL_LIMITS['deepseek-v4-1-flash-1017']);
   assert.equal(tighterPromptBudget(listed, fallbackBudget), fallbackBudget);
   assert.equal(tighterPromptBudget(fallbackBudget, listed), fallbackBudget);
-  assert.equal(
-    vibeModelLimits('deepseek-v4-1-flash-1017-free'),
-    VIBE_MODEL_LIMITS['deepseek-v4-1-flash-1017'],
-  );
   const ranked = prioritizeAuxiliaryPlans(small);
   assert.ok(ranked[0].assignedFiles.includes('src/api/orders.ts'));
   assert.deepEqual(new Set(ranked), new Set(small));

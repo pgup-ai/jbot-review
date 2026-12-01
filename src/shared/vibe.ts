@@ -34,16 +34,16 @@ const VIBE_WRAP_UP_MS = 20_000;
 const VIBE_REPAIR_PROMPT_BUDGET_BYTES = 80_000;
 const VIBE_REPAIR_RESPONSE_BUDGET_BYTES = 20_000;
 
-// max_context_length from Mistral's /v1/models; unlisted models fall back to the 128K default.
+// max_context_length from GET /v1/model-catalog?surface=vibe-code, keyed by exact id:
+// a `-free` SKU can have a smaller window than its paid alias.
 export const VIBE_MODEL_LIMITS: Record<string, { contextTokens: number }> = {
   'deepseek-v4-1-flash-1017': { contextTokens: 1_048_576 },
+  'mistral-large-4-0': { contextTokens: 1_048_576 },
+  'mistral-medium-latest': { contextTokens: 262_144 },
   'zai-glm-5-3': { contextTokens: 1_048_576 },
   'zai-glm-5-3-flash': { contextTokens: 1_048_576 },
+  'zai-glm-5-3-flash-vibe-free': { contextTokens: 262_144 },
 };
-
-// `-free` is a billing tier of the same model, as in modelConfigFor.
-export const vibeModelLimits = (modelID: string) =>
-  VIBE_MODEL_LIMITS[modelID.replace(/-free$/, '')];
 
 export const VIBE_PROVIDER_ID = 'vibe';
 export const VIBE_CLI_BIN = 'vibe';
