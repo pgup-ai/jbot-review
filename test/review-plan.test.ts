@@ -31,6 +31,7 @@ import {
 } from '../src/shared/prompt.ts';
 import { CLINE_MAX_ARGV_BYTES, CLINE_MODEL_LIMITS } from '../src/shared/cline.ts';
 import { COMMANDCODE_MODEL_LIMITS } from '../src/shared/commandcode.ts';
+import { VIBE_MODEL_LIMITS } from '../src/shared/vibe.ts';
 import { runShardedReview } from '../src/shared/runner.ts';
 import { budgetReviewBackend } from '../src/shared/prompt-budget.ts';
 import {
@@ -157,24 +158,29 @@ test('uses known free-model capacity for fewer complete pages and ranks auxiliar
   for (const plan of plans)
     assert.ok(Buffer.byteLength(renderPrompt(plan.context)) <= CLINE_MAX_ARGV_BYTES);
   assert.equal(reviewDelivery(plans, new Set(plans.map((p) => p.label))).deliveredHunks, 2);
-  const commandCodeFallback = buildShardPlans({
-    ...base,
-    budget: reviewPromptBudget('commandcode'),
-    shards: [files],
-  });
-  for (const limits of Object.values(COMMANDCODE_MODEL_LIMITS)) {
-    const nativeBudget = reviewPromptBudget('commandcode', limits);
-    const nativePlans = buildShardPlans({ ...base, budget: nativeBudget, shards: [files] });
-    assert.ok(nativePlans.length < commandCodeFallback.length);
-    assert.ok(
-      nativePlans.every(
-        (plan) => measureReviewPrompt(renderPrompt(plan.context), nativeBudget).fits,
-      ),
-    );
-    assert.equal(
-      reviewDelivery(nativePlans, new Set(nativePlans.map((p) => p.label))).deliveredHunks,
-      2,
-    );
+  for (const [backend, table] of [
+    ['commandcode', COMMANDCODE_MODEL_LIMITS],
+    ['vibe', VIBE_MODEL_LIMITS],
+  ] as const) {
+    const fallback = buildShardPlans({
+      ...base,
+      budget: reviewPromptBudget(backend),
+      shards: [files],
+    });
+    for (const limits of Object.values(table)) {
+      const nativeBudget = reviewPromptBudget(backend, limits);
+      const nativePlans = buildShardPlans({ ...base, budget: nativeBudget, shards: [files] });
+      assert.ok(nativePlans.length < fallback.length);
+      assert.ok(
+        nativePlans.every(
+          (plan) => measureReviewPrompt(renderPrompt(plan.context), nativeBudget).fits,
+        ),
+      );
+      assert.equal(
+        reviewDelivery(nativePlans, new Set(nativePlans.map((p) => p.label))).deliveredHunks,
+        2,
+      );
+    }
   }
   const ranked = prioritizeAuxiliaryPlans(small);
   assert.ok(ranked[0].assignedFiles.includes('src/api/orders.ts'));

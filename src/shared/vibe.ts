@@ -34,6 +34,12 @@ const VIBE_WRAP_UP_MS = 20_000;
 const VIBE_REPAIR_PROMPT_BUDGET_BYTES = 80_000;
 const VIBE_REPAIR_RESPONSE_BUDGET_BYTES = 20_000;
 
+// max_context_length from Mistral's /v1/models; unlisted models fall back to the 128K default.
+export const VIBE_MODEL_LIMITS: Record<string, { contextTokens: number }> = {
+  'deepseek-v4-1-flash-1017': { contextTokens: 1_048_576 },
+  'zai-glm-5-3': { contextTokens: 1_048_576 },
+};
+
 export const VIBE_PROVIDER_ID = 'vibe';
 export const VIBE_CLI_BIN = 'vibe';
 export const VIBE_TELEMETRY_CAPABILITY = 'opaque' as const;
