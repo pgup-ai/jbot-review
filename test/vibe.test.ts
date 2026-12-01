@@ -288,6 +288,53 @@ describe('vibe backend', () => {
     }
   });
 
+  it('retries once on an upstream 5xx unless the caller retries with a fresh window', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jbot-vibe-fake-'));
+    const bin = join(dir, 'bin');
+    mkdirSync(bin);
+    const answer = JSON.stringify({ verdicts: [{ index: 0, verdict: 'refuted', reason: 'r' }] });
+    writeFileSync(
+      join(bin, 'vibe'),
+      [
+        '#!/bin/sh',
+        `n=$(($(cat "${dir}/calls" 2>/dev/null || echo 0) + 1)); echo $n > "${dir}/calls"`,
+        `if [ $n = 1 ]; then head -c 1200 /dev/zero | tr '\\0' x >&2; echo "body.data.id Field required [input_value={'error': {'raw_status_code': 502}}]" >&2; exit 2; fi`,
+        `printf '%s\\n' '${JSON.stringify({ type: 'message', role: 'assistant', content: [{ type: 'text', text: answer }] })}'`,
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      const verdicts = await runVibeFindingVerification(
+        dir,
+        'vibe/m',
+        'ctx',
+        [{ path: 'a.ts', line: 1, severity: 'P3', title: 't', body: 'b' }],
+        () => {},
+        { runtime: { parent: dir, apiKeyFor: () => 'k' }, timeoutMs: 60_000 },
+      );
+      assert.deepEqual(
+        verdicts?.map((verdict) => verdict.verdict),
+        ['refuted'],
+      );
+      // A main shard's first attempt leaves the 5xx to the shard retry.
+      rmSync(join(dir, 'calls'));
+      const failure = await runVibeReview(dir, 'vibe/m', 'ctx', '', () => {}, {
+        runtime: { parent: dir, apiKeyFor: () => 'k' },
+        timeoutMs: 60_000,
+        skipUpstreamRetry: true,
+      }).catch((error: unknown) => error);
+      assert.deepEqual(classifyMainShardFailure(failure), {
+        failureClass: 'provider-transient',
+        retryable: true,
+      });
+    } finally {
+      process.env.PATH = path;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('uses the first key of a comma-separated pool and rejects an empty one', () => {
     assert.equal(firstVibeKey(' , k1, k2'), 'k1');
     assert.throws(() => firstVibeKey(' , '), /Missing Mistral API key/);

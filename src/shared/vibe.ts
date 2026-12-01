@@ -119,7 +119,12 @@ export function vibeExitError(
   if (exitCode === 3 && outcome === 'deadline')
     return new VibeTimeLimitError(`vibe ${label} timed out at its time limit`, text);
   const why = typeof outcome === 'string' ? ` (${outcome})` : '';
-  return new Error(`vibe ${label} exited ${exitCode}${why}: ${truncateForLog(output, 1000)}`);
+  // Read from the full output: a long traceback can push the status past the truncation.
+  const status = /'raw_status_code': (5\d\d)\b/.exec(output)?.[1];
+  const upstream = status ? ` (upstream ${status})` : '';
+  return new Error(
+    `vibe ${label} exited ${exitCode}${why}${upstream}: ${truncateForLog(output, 1000)}`,
+  );
 }
 
 export function vibeEnv(home: string, apiKey: string): NodeJS.ProcessEnv {
@@ -237,6 +242,7 @@ type VibeOptions = {
   modelOptions?: Record<string, unknown>;
   timeoutMs?: number;
   deadlineAt?: number;
+  skipUpstreamRetry?: boolean;
   onTokenUsage?: TokenUsageRecorder;
   runtime: VibeRuntime;
 };
@@ -461,8 +467,11 @@ async function runVibePrompt(
     return await spawnVibePrompt(workspace, model, prompt, label, log, options);
   } catch (error) {
     // Single sessions fail this way while siblings run the same model on the same key.
-    if (!(error instanceof Error) || !/\bUnknown model: /.test(error.message)) throw error;
-    log(`${label}: Vibe did not list ${model}; retrying once.`);
+    const transient = options.skipUpstreamRetry
+      ? /\bUnknown model: /
+      : /\bUnknown model: |\(upstream 5\d\d\)/;
+    if (!(error instanceof Error) || !transient.test(error.message)) throw error;
+    log(`${label}: Vibe failed transiently on ${model}; retrying once.`);
     return spawnVibePrompt(workspace, model, prompt, label, log, options);
   }
 }
