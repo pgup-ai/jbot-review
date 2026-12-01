@@ -358,7 +358,7 @@ import {
   targetedDiff,
   measureReviewPrompt,
   reviewPromptBudget,
-  tighterPromptBudget,
+  auxiliaryPlanBudget,
   reviewDelivery,
   uncoveredFiles,
   REVIEW_EVIDENCE_BYTES,
@@ -2903,10 +2903,7 @@ async function runReviewPipeline(params: {
     mainCanReadWorkspace === auxCanReadWorkspace &&
     modelSupportsAgenticTools(providerID, modelID) ===
       modelSupportsAgenticTools(auxProviderID, auxModelID);
-  // A rejected aux page reruns unchanged on the main model, so it must fit both.
-  const auxPromptBudget = auxFallbackReady
-    ? tighterPromptBudget(auxModelBudget, mainPromptBudget)
-    : auxModelBudget;
+  const auxPromptBudget = auxiliaryPlanBudget(auxModelBudget, mainPromptBudget, auxFallbackReady);
   const auxBackend = auxFallbackReady
     ? withModelFallback(
         auxRoleBackend,

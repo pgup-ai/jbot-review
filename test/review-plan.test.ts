@@ -20,7 +20,7 @@ import {
   measureReviewPrompt,
   reviewDelivery,
   reviewPromptBudget,
-  tighterPromptBudget,
+  auxiliaryPlanBudget,
   uncoveredFiles,
 } from '../src/shared/review-plan.ts';
 import {
@@ -183,11 +183,6 @@ test('uses known free-model capacity for fewer complete pages and ranks auxiliar
       );
     }
   }
-  // Mixed-limit pool: aux pages for a listed Vibe model must fit an unlisted fallback.
-  const fallbackBudget = reviewPromptBudget('vibe');
-  const listed = reviewPromptBudget('vibe', VIBE_MODEL_LIMITS['deepseek-v4-1-flash-1017']);
-  assert.equal(tighterPromptBudget(listed, fallbackBudget), fallbackBudget);
-  assert.equal(tighterPromptBudget(fallbackBudget, listed), fallbackBudget);
   const ranked = prioritizeAuxiliaryPlans(small);
   assert.ok(ranked[0].assignedFiles.includes('src/api/orders.ts'));
   assert.deepEqual(new Set(ranked), new Set(small));
@@ -792,4 +787,27 @@ test('only the page that got a context pack asks its backend for the pack prompt
   assert.equal(received.get('review-shard-1'), true);
   assert.equal(received.get('review-shard-1-retry'), true);
   assert.ok(!received.get('review-shard-2'));
+});
+
+test('plans auxiliary pages that the main model can rerun on fallback', () => {
+  const listed = reviewPromptBudget('vibe', VIBE_MODEL_LIMITS['deepseek-v4-1-flash-1017']);
+  const unlisted = reviewPromptBudget('vibe');
+  const files = Array.from({ length: 30 }, (_, i) => ({
+    filename: `src/f${i}.ts`,
+    patch: `@@ -1 +1,200 @@\n${'+const value = compute(input);\n'.repeat(200)}`,
+  }));
+  const plan = (mainFallback: boolean) =>
+    buildAuxiliaryPlans({
+      coreContext: '',
+      shards: [files],
+      budget: auxiliaryPlanBudget(listed, unlisted, mainFallback),
+      guidelines: 'Global rules',
+      guidelineLabels: [],
+      renderPrompt: assembleGuidelineCompliancePrompt,
+    }).map((page) => assembleGuidelineCompliancePrompt(page.context, page.guidelines!));
+  const fitsUnlisted = (prompt: string) => measureReviewPrompt(prompt, unlisted).fits;
+  assert.ok(
+    plan(true).every((prompt) => fitsUnlisted(prompt) && measureReviewPrompt(prompt, listed).fits),
+  );
+  assert.ok(!plan(false).every(fitsUnlisted));
 });
