@@ -460,9 +460,14 @@ async function runVibePrompt(
   try {
     return await spawnVibePrompt(workspace, model, prompt, label, log, options);
   } catch (error) {
-    // Single sessions fail this way while siblings run the same model on the same key.
-    if (!(error instanceof Error) || !/\bUnknown model: /.test(error.message)) throw error;
-    log(`${label}: Vibe did not list ${model}; retrying once.`);
+    // Single sessions fail this way while siblings run the same model on the same key; an
+    // upstream 5xx surfaces as Vibe's SDK failing to parse the error body.
+    if (
+      !(error instanceof Error) ||
+      !/\bUnknown model: |'raw_status_code': 5\d\d\b/.test(error.message)
+    )
+      throw error;
+    log(`${label}: Vibe failed transiently on ${model}; retrying once.`);
     return spawnVibePrompt(workspace, model, prompt, label, log, options);
   }
 }
