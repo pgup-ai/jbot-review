@@ -358,6 +358,7 @@ import {
   targetedDiff,
   measureReviewPrompt,
   reviewPromptBudget,
+  tighterPromptBudget,
   reviewDelivery,
   uncoveredFiles,
   REVIEW_EVIDENCE_BYTES,
@@ -2846,7 +2847,7 @@ async function runReviewPipeline(params: {
         : undefined) ??
       (providerID === VIBE_PROVIDER_ID ? vibeModelLimits(modelID) : undefined),
   );
-  const auxPromptBudget = reviewPromptBudget(
+  const auxModelBudget = reviewPromptBudget(
     auxBaseBackend.name,
     (auxBaseBackend.name === 'opencode'
       ? opencodeRuntime?.modelLimits[`${auxProviderID}/${auxModelID}`]
@@ -2891,7 +2892,7 @@ async function runReviewPipeline(params: {
     'aux',
     auxProviderID,
     auxCanReadWorkspace,
-    auxPromptBudget,
+    auxModelBudget,
   );
   // Aux prompts are built for the aux backend's tools, so only a main model
   // that reads them the same way can take its sessions over.
@@ -2902,6 +2903,10 @@ async function runReviewPipeline(params: {
     mainCanReadWorkspace === auxCanReadWorkspace &&
     modelSupportsAgenticTools(providerID, modelID) ===
       modelSupportsAgenticTools(auxProviderID, auxModelID);
+  // A rejected aux page reruns unchanged on the main model, so it must fit both.
+  const auxPromptBudget = auxFallbackReady
+    ? tighterPromptBudget(auxModelBudget, mainPromptBudget)
+    : auxModelBudget;
   const auxBackend = auxFallbackReady
     ? withModelFallback(
         auxRoleBackend,

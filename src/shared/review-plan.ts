@@ -79,6 +79,11 @@ function inputCapacity(budget: ReviewPromptBudget): number {
   );
 }
 
+/** The budget a page must fit when either model may run it. */
+export function tighterPromptBudget(a: ReviewPromptBudget, b: ReviewPromptBudget) {
+  return inputCapacity(b) < inputCapacity(a) ? b : a;
+}
+
 export interface DiffUnit {
   id: string;
   hunk: string;

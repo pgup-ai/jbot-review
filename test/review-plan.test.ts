@@ -20,6 +20,7 @@ import {
   measureReviewPrompt,
   reviewDelivery,
   reviewPromptBudget,
+  tighterPromptBudget,
   uncoveredFiles,
 } from '../src/shared/review-plan.ts';
 import {
@@ -182,6 +183,11 @@ test('uses known free-model capacity for fewer complete pages and ranks auxiliar
       );
     }
   }
+  // Mixed-limit pool: aux pages for a listed Vibe model must fit an unlisted fallback.
+  const fallbackBudget = reviewPromptBudget('vibe');
+  const listed = reviewPromptBudget('vibe', VIBE_MODEL_LIMITS['deepseek-v4-1-flash-1017']);
+  assert.equal(tighterPromptBudget(listed, fallbackBudget), fallbackBudget);
+  assert.equal(tighterPromptBudget(fallbackBudget, listed), fallbackBudget);
   assert.equal(
     vibeModelLimits('deepseek-v4-1-flash-1017-free'),
     VIBE_MODEL_LIMITS['deepseek-v4-1-flash-1017'],
