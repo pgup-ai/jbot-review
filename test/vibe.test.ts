@@ -298,7 +298,7 @@ describe('vibe backend', () => {
       [
         '#!/bin/sh',
         `n=$(($(cat "${dir}/calls" 2>/dev/null || echo 0) + 1)); echo $n > "${dir}/calls"`,
-        `if [ $n = 1 ]; then echo "body.data.id Field required [input_value={'error': {'raw_status_code': 502}}]" >&2; exit 2; fi`,
+        `if [ $n = 1 ]; then head -c 1200 /dev/zero | tr '\\0' x >&2; echo "body.data.id Field required [input_value={'error': {'raw_status_code': 502}}]" >&2; exit 2; fi`,
         `printf '%s\\n' '${JSON.stringify({ type: 'message', role: 'assistant', content: [{ type: 'text', text: answer }] })}'`,
       ].join('\n'),
       { mode: 0o755 },
