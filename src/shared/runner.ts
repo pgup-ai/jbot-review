@@ -5729,6 +5729,7 @@ export async function runShardedReview(params: {
       try {
         const result = await backend.runReview(model, plan.context, guidelinesForPrompt, log, {
           label: plan.label,
+          skipUpstreamRetry: true,
           modelOptions: params.modelOptions,
           guidelineSweep,
           deadlineAt: params.deadlineAt,

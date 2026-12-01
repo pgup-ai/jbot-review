@@ -288,7 +288,7 @@ describe('vibe backend', () => {
     }
   });
 
-  it('retries an auxiliary session once on an upstream 5xx and leaves a main page to the shard retry', async () => {
+  it('retries once on an upstream 5xx unless the caller retries with a fresh window', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jbot-vibe-fake-'));
     const bin = join(dir, 'bin');
     mkdirSync(bin);
@@ -318,11 +318,12 @@ describe('vibe backend', () => {
         verdicts?.map((verdict) => verdict.verdict),
         ['refuted'],
       );
-      // A main page leaves the 5xx to the shard retry, which starts with a full window.
+      // A main shard's first attempt leaves the 5xx to the shard retry.
       rmSync(join(dir, 'calls'));
       const failure = await runVibeReview(dir, 'vibe/m', 'ctx', '', () => {}, {
         runtime: { parent: dir, apiKeyFor: () => 'k' },
         timeoutMs: 60_000,
+        skipUpstreamRetry: true,
       }).catch((error: unknown) => error);
       assert.deepEqual(classifyMainShardFailure(failure), {
         failureClass: 'provider-transient',

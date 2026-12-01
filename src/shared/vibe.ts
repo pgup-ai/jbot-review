@@ -242,7 +242,6 @@ type VibeOptions = {
   modelOptions?: Record<string, unknown>;
   timeoutMs?: number;
   deadlineAt?: number;
-  /** Main pages leave a 5xx to the shard retry, which starts with a full window. */
   skipUpstreamRetry?: boolean;
   onTokenUsage?: TokenUsageRecorder;
   runtime: VibeRuntime;
@@ -274,7 +273,7 @@ export async function runVibeReview(
     label?: string;
   },
 ): Promise<ReviewResult> {
-  const options = { ...withDeadline(unbounded), skipUpstreamRetry: true };
+  const options = withDeadline(unbounded);
   const label = options.label ?? 'review';
   const prompt = assembleReviewPrompt(
     prContext,

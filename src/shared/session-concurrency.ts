@@ -34,6 +34,8 @@ export interface ReviewBackend {
       contextPack?: boolean;
       /** Tools off; backends without that mode ignore it. */
       toolLess?: boolean;
+      /** The caller retries an upstream 5xx with a fresh window; backends without a local retry ignore it. */
+      skipUpstreamRetry?: boolean;
       label?: string;
       timeoutMs?: number;
       onTokenUsage?: TokenUsageRecorder;
