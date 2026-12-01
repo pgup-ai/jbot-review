@@ -237,6 +237,8 @@ type VibeOptions = {
   modelOptions?: Record<string, unknown>;
   timeoutMs?: number;
   deadlineAt?: number;
+  /** Main pages leave a 5xx to the shard retry, which starts with a full window. */
+  skipUpstreamRetry?: boolean;
   onTokenUsage?: TokenUsageRecorder;
   runtime: VibeRuntime;
 };
@@ -267,7 +269,7 @@ export async function runVibeReview(
     label?: string;
   },
 ): Promise<ReviewResult> {
-  const options = withDeadline(unbounded);
+  const options = { ...withDeadline(unbounded), skipUpstreamRetry: true };
   const label = options.label ?? 'review';
   const prompt = assembleReviewPrompt(
     prContext,
@@ -462,11 +464,10 @@ async function runVibePrompt(
   } catch (error) {
     // Single sessions fail this way while siblings run the same model on the same key; an
     // upstream 5xx surfaces as Vibe's SDK failing to parse the error body.
-    if (
-      !(error instanceof Error) ||
-      !/\bUnknown model: |'raw_status_code': 5\d\d\b/.test(error.message)
-    )
-      throw error;
+    const transient = options.skipUpstreamRetry
+      ? /\bUnknown model: /
+      : /\bUnknown model: |'raw_status_code': 5\d\d\b/;
+    if (!(error instanceof Error) || !transient.test(error.message)) throw error;
     log(`${label}: Vibe failed transiently on ${model}; retrying once.`);
     return spawnVibePrompt(workspace, model, prompt, label, log, options);
   }
