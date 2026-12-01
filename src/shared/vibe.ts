@@ -38,7 +38,12 @@ const VIBE_REPAIR_RESPONSE_BUDGET_BYTES = 20_000;
 export const VIBE_MODEL_LIMITS: Record<string, { contextTokens: number }> = {
   'deepseek-v4-1-flash-1017': { contextTokens: 1_048_576 },
   'zai-glm-5-3': { contextTokens: 1_048_576 },
+  'zai-glm-5-3-flash': { contextTokens: 1_048_576 },
 };
+
+// `-free` is a billing tier of the same model, as in modelConfigFor.
+export const vibeModelLimits = (modelID: string) =>
+  VIBE_MODEL_LIMITS[modelID.replace(/-free$/, '')];
 
 export const VIBE_PROVIDER_ID = 'vibe';
 export const VIBE_CLI_BIN = 'vibe';
