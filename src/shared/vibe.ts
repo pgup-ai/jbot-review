@@ -34,6 +34,18 @@ const VIBE_WRAP_UP_MS = 20_000;
 const VIBE_REPAIR_PROMPT_BUDGET_BYTES = 80_000;
 const VIBE_REPAIR_RESPONSE_BUDGET_BYTES = 20_000;
 
+// max_context_length from GET /v1/model-catalog?surface=vibe-code. Vibe may serve an id
+// through any entry naming it as an alias, so each id takes the smallest such window.
+export const VIBE_MODEL_LIMITS: Record<string, { contextTokens: number }> = {
+  'deepseek-v4-1-flash-1017': { contextTokens: 1_048_576 },
+  'mistral-large-4-0': { contextTokens: 1_048_576 },
+  'mistral-medium-latest': { contextTokens: 262_144 },
+  'zai-glm-5-3': { contextTokens: 1_048_576 },
+  // Also an alias of the 262K zai-glm-5-3-flash-vibe-free SKU.
+  'zai-glm-5-3-flash': { contextTokens: 262_144 },
+  'zai-glm-5-3-flash-vibe-free': { contextTokens: 262_144 },
+};
+
 export const VIBE_PROVIDER_ID = 'vibe';
 export const VIBE_CLI_BIN = 'vibe';
 export const VIBE_TELEMETRY_CAPABILITY = 'opaque' as const;

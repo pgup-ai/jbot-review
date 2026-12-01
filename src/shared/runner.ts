@@ -108,6 +108,7 @@ import {
   type DimRuntime,
 } from './dim.ts';
 import {
+  VIBE_MODEL_LIMITS,
   VIBE_PROVIDER_ID,
   VIBE_TELEMETRY_CAPABILITY,
   firstVibeKey,
@@ -357,6 +358,7 @@ import {
   targetedDiff,
   measureReviewPrompt,
   reviewPromptBudget,
+  auxiliaryPlanBudget,
   reviewDelivery,
   uncoveredFiles,
   REVIEW_EVIDENCE_BYTES,
@@ -2842,9 +2844,10 @@ async function runReviewPipeline(params: {
       (isClineProvider(providerID) ? CLINE_MODEL_LIMITS[modelID] : undefined) ??
       (providerID === COMMANDCODE_PROVIDER_ID
         ? COMMANDCODE_MODEL_LIMITS[modelID.toLowerCase()]
-        : undefined),
+        : undefined) ??
+      (providerID === VIBE_PROVIDER_ID ? VIBE_MODEL_LIMITS[modelID] : undefined),
   );
-  const auxPromptBudget = reviewPromptBudget(
+  const auxModelBudget = reviewPromptBudget(
     auxBaseBackend.name,
     (auxBaseBackend.name === 'opencode'
       ? opencodeRuntime?.modelLimits[`${auxProviderID}/${auxModelID}`]
@@ -2854,7 +2857,8 @@ async function runReviewPipeline(params: {
       (isClineProvider(auxProviderID) ? CLINE_MODEL_LIMITS[auxModelID] : undefined) ??
       (auxProviderID === COMMANDCODE_PROVIDER_ID
         ? COMMANDCODE_MODEL_LIMITS[auxModelID.toLowerCase()]
-        : undefined),
+        : undefined) ??
+      (auxProviderID === VIBE_PROVIDER_ID ? VIBE_MODEL_LIMITS[auxModelID] : undefined),
   );
   const mainCanReadWorkspace =
     mainBaseBackend.canReadWorkspace ?? !mainRequiresCompleteEmbeddedDiff;
@@ -2888,7 +2892,7 @@ async function runReviewPipeline(params: {
     'aux',
     auxProviderID,
     auxCanReadWorkspace,
-    auxPromptBudget,
+    auxModelBudget,
   );
   // Aux prompts are built for the aux backend's tools, so only a main model
   // that reads them the same way can take its sessions over.
@@ -2899,6 +2903,7 @@ async function runReviewPipeline(params: {
     mainCanReadWorkspace === auxCanReadWorkspace &&
     modelSupportsAgenticTools(providerID, modelID) ===
       modelSupportsAgenticTools(auxProviderID, auxModelID);
+  const auxPromptBudget = auxiliaryPlanBudget(auxModelBudget, mainPromptBudget, auxFallbackReady);
   const auxBackend = auxFallbackReady
     ? withModelFallback(
         auxRoleBackend,

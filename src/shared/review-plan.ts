@@ -79,6 +79,15 @@ function inputCapacity(budget: ReviewPromptBudget): number {
   );
 }
 
+/** A rejected aux page reruns unchanged on the main model, so with that fallback it must fit both. */
+export function auxiliaryPlanBudget(
+  aux: ReviewPromptBudget,
+  main: ReviewPromptBudget,
+  mainFallback: boolean,
+): ReviewPromptBudget {
+  return mainFallback && inputCapacity(main) < inputCapacity(aux) ? main : aux;
+}
+
 export interface DiffUnit {
   id: string;
   hunk: string;
