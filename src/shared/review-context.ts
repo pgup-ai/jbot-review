@@ -1939,6 +1939,28 @@ function omittedLabelText(labels: string[]): string {
     : `omitted file(s): ${joined}`;
 }
 
+const GUIDANCE_BUDGET_HEADING = '### Review guidance budget';
+
+/** The rule text of a formatted guideline block, without the budget note that names what it left out. */
+export function withoutBudgetNote(formatted: string): string {
+  if (formatted.startsWith(`${GUIDANCE_BUDGET_HEADING}\n`)) return '';
+  const at = formatted.indexOf(`\n${GUIDANCE_BUDGET_HEADING}\n`);
+  return at < 0 ? formatted : formatted.slice(0, at).trimEnd();
+}
+
+/** Paths of the docs whose text `formatted` carries, by the `### label` heading each rendered fragment opens with. */
+export function deliveredGuidelinePaths(formatted: string, labels: string[]): Set<string> {
+  const headings = new Set(
+    formatted
+      .split('\n')
+      .filter((line) => line.startsWith('### '))
+      .map((line) => line.slice(4).replace(/ \[part \d+\/\d+\]$/, '')),
+  );
+  return new Set(
+    labels.filter((label) => headings.has(label)).map((label) => label.replace(/ \(.*\)$/, '')),
+  );
+}
+
 /**
  * Full guideline render: every loaded doc, plus the budget notice (when the
  * total discovery budget was exhausted) and the referenced-but-not-loaded
@@ -1973,7 +1995,7 @@ function guidelineBudgetNote(discovered: DiscoveredGuidelines, omissions: string
       `Referenced Markdown documents not preloaded: ${boundedJoin(discovered.referenced, MAX_OMITTED_LABEL_BYTES)}. Read any that apply to the changed files or review question.`,
     );
   }
-  return notes.length > 0 ? `### Review guidance budget\n${notes.join(' ')}` : '';
+  return notes.length > 0 ? `${GUIDANCE_BUDGET_HEADING}\n${notes.join(' ')}` : '';
 }
 
 // Replaying 159 rules cited in real reviews: 50 kept 97% of routed ones while lifting unrouted 37% → 83%.
@@ -2262,7 +2284,7 @@ export function formatFinderGuidelines(
           : options.baseRevision
             ? `The guideline-compliance pass is not running this run. Read any omitted guideline file that applies to the changed files from the base revision with \`git show ${options.baseRevision}:<path>\`; never read guideline files from the working tree, which holds the PR's own version.`
             : 'The guideline-compliance pass is not running this run. Read any omitted file that applies to the changed files.';
-      return `### Review guidance budget\n${budgetNotes.join('; ')}. ${coverage}`;
+      return `${GUIDANCE_BUDGET_HEADING}\n${budgetNotes.join('; ')}. ${coverage}`;
     },
   );
 }

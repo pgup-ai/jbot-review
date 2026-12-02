@@ -17,6 +17,7 @@ import {
   impactedReviewFiles,
   planIncrementalReview,
   reviewBaseline,
+  guidanceChangedSince,
   ruleDocsChanged,
   withReviewBaseline,
 } from '../src/shared/incremental-review.ts';
@@ -950,6 +951,45 @@ test('rule docs count as changed between heads only when their content moved', a
     // Rename detection must not hide a guideline file moved to a non-guideline name.
     git('mv', 'AGENTS.md', 'NOTES.txt');
     assert.equal(await changed([], unrelated, commit()), true);
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
+test('guidance counts as changed only where the formatted prompt text differs', async () => {
+  const { workspace, git, write, commit } = gitRepo('jbot-guidance-');
+  try {
+    git('init', '-q', '-b', 'main');
+    write('AGENTS.md', 'Rules.\n');
+    write('docs/LOG.md', 'D1. Decided.\n');
+    write('src/a.ts', 'export const a = 1;\n');
+    commit();
+    git('checkout', '-q', '-b', 'pr');
+    write('src/a.ts', 'export const a = 2;\n');
+    const reviewed = commit();
+    git('checkout', '-q', 'main');
+    // Delivers AGENTS.md alone, as a ranked prompt that leaves the other docs out.
+    const format = (found: { docs: { label: string; text: string }[] }) =>
+      found.docs.find((doc) => doc.label === 'AGENTS.md')?.text ?? '';
+    write('docs/LOG.md', 'D1. Decided.\nD2. Decided later.\n');
+    const logged = commit();
+    const changed = (base: string, head = reviewed) =>
+      guidanceChangedSince(workspace, base, head, ['src/a.ts'], format, 'Rules.');
+    assert.equal(await changed(logged), false);
+    write('AGENTS.md', 'Rules, now stricter.\n');
+    commit();
+    assert.equal(
+      await guidanceChangedSince(
+        workspace,
+        'main',
+        reviewed,
+        ['src/a.ts'],
+        format,
+        'Rules, now stricter.',
+      ),
+      true,
+    );
+    assert.equal(await changed(logged, 'f'.repeat(40)), true);
   } finally {
     rmSync(workspace, { recursive: true, force: true });
   }

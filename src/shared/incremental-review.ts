@@ -18,6 +18,7 @@ import {
 import { PATH_PATTERNS } from './diff-context.ts';
 import {
   applicableGuidelines,
+  discoverBaseGuidelineDocs,
   isGuidelineSource,
   type DiscoveredGuidelines,
 } from './review-context.ts';
@@ -1074,6 +1075,31 @@ export async function fetchMissingCommit(
     await git('fetch', '-q', '--no-tags', ...(shallow ? ['--depth=50'] : []), url, sha);
   } catch {
     // Fails open: the planner then treats the follow-up as having no readable history.
+  }
+}
+
+/**
+ * Whether `format` renders different guidance at the reviewed head's fork than `current`, for the
+ * same files. A failed or partial discovery counts as different.
+ */
+export async function guidanceChangedSince(
+  workspace: string,
+  base: string,
+  reviewed: string,
+  files: string[],
+  format: (found: DiscoveredGuidelines) => string,
+  current: string,
+): Promise<boolean> {
+  try {
+    const fork = (
+      await exec('git', ['merge-base', reviewed, base], { cwd: workspace, timeout: 5000 })
+    ).stdout.trim();
+    const before = await discoverBaseGuidelineDocs(workspace, fork, files);
+    if (before.budgetExhausted || before.snapshotError || before.snapshotSkipped?.length)
+      return true;
+    return format(applicableGuidelines(before, files)) !== current;
+  } catch {
+    return true;
   }
 }
 

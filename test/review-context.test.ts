@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { describe, it } from 'node:test';
+import { describe, it, test } from 'node:test';
 
 import { GIT_DIFF_ARGS } from '../src/shared/git.ts';
 import { renderUnverifiedSection } from '../src/shared/report.ts';
@@ -12,6 +12,8 @@ import {
   discoverGuidelineDocs,
   applicableGuidelines,
   canCheckGlobalGuidelinesInMain,
+  deliveredGuidelinePaths,
+  withoutBudgetNote,
   citedGuidelineSections,
   discoverGuidelines,
   formatContextBudget,
@@ -327,6 +329,31 @@ it('ranks rules for business logic ahead of rules for its tests', () => {
   // Every business-logic rule fits; the budget runs out inside the test rules.
   assert.equal(out.match(/^## Charge rule \d$/gm)?.length, 10);
   assert.ok((out.match(/^## Refund rule \d$/gm)?.length ?? 0) < 10);
+});
+
+test('delivered guideline paths are the docs a formatted block opens a fragment for', () => {
+  const formatted = [
+    '### AGENTS.md',
+    'Rules.',
+    '### Inner heading',
+    '### docs/a.md (§2) [part 1/2]',
+    'More rules.',
+    '### Review guidance budget',
+    'docs/LOG.md was skipped.',
+  ].join('\n');
+  assert.deepEqual(
+    [...deliveredGuidelinePaths(formatted, ['AGENTS.md', 'docs/a.md (§2)', 'docs/LOG.md'])],
+    ['AGENTS.md', 'docs/a.md'],
+  );
+});
+
+test('the budget note is not part of the rule text', () => {
+  assert.equal(
+    withoutBudgetNote('### AGENTS.md\nRules.\n\n### Review guidance budget\nD9 skipped.'),
+    '### AGENTS.md\nRules.',
+  );
+  assert.equal(withoutBudgetNote('### Review guidance budget\nAll skipped.'), '');
+  assert.equal(withoutBudgetNote('### AGENTS.md\nRules.'), '### AGENTS.md\nRules.');
 });
 
 describe('formatContextBudget', () => {

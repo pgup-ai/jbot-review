@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import {
   auxiliaryBaselines,
   auxiliaryPolicy,
+  complianceRuleSources,
   isRoutineDocumentation,
   planAuxiliaryReuse,
   planComplianceRecheck,
@@ -176,4 +177,28 @@ test('a follow-up re-checks compliance only on files whose edits differ from the
     assert.equal(plan.reason, reason);
     assert.equal(plan.files, undefined);
   }
+});
+
+test('compliance watches delivered rule documents plus the always-watched sources', () => {
+  const rules = {
+    paths: [
+      'AGENTS.md',
+      'docs/LOG.md',
+      '.pr-governance/README.md',
+      '.github/jbot-review-checks.json',
+    ],
+    prEdited: ['docs/API.md', 'docs/REGISTRY.md'],
+    complete: true,
+  };
+  assert.deepEqual(
+    complianceRuleSources(rules, new Set(['AGENTS.md', 'docs/API.md']), [
+      '.pr-governance/README.md',
+      '.github/jbot-review-checks.json',
+    ]),
+    {
+      paths: ['AGENTS.md', '.pr-governance/README.md', '.github/jbot-review-checks.json'],
+      prEdited: ['docs/API.md'],
+      complete: true,
+    },
+  );
 });
