@@ -64,7 +64,7 @@ export async function planComplianceRecheck(input: {
   audited: (base: string, head: string) => Promise<PrFile[]>;
   /** Paths of the rule documents the pass checks. */
   ruleDocs: string[];
-  /** Rule sources changed since a head; undefined when a change cannot be pinned to them. */
+  /** Rule sources changed since a head, plus documents that pass never loaded; undefined when unknown. */
   changedRules: (head: string) => Promise<string[] | undefined>;
 }): Promise<{
   reason: string;

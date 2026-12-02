@@ -224,6 +224,7 @@ import {
   planIncrementalReview,
   reviewBaseline,
   changedRuleSources,
+  ruleDocsNewSince,
   withReviewBaseline,
   type ReviewBaseline,
 } from './incremental-review.ts';
@@ -3105,6 +3106,10 @@ async function runReviewPipeline(params: {
     );
     // Compliance folded into main review (sweep) or a lens (joint) keeps its full scope.
     // Explicit reruns re-attest every file.
+    // Control files and the rule-checks list are not documents: their changes recheck everything.
+    const complianceRuleDocs = rules.paths
+      .concat(rules.prEdited)
+      .filter((path) => path !== RULE_CHECKS_PATH && !GUIDELINE_CONTROL_FILES.includes(path));
     const complianceRecheck =
       !complianceDecided &&
       guidelineCandidate &&
@@ -3122,13 +3127,19 @@ async function runReviewPipeline(params: {
             head: headSha,
             files,
             audited: (base, head) => compareCommitFiles(octokit, owner, repo, base, head),
-            // Control files and the rule-checks list are not documents: their changes recheck everything.
-            ruleDocs: rules.paths
-              .concat(rules.prEdited)
-              .filter(
-                (path) => path !== RULE_CHECKS_PATH && !GUIDELINE_CONTROL_FILES.includes(path),
-              ),
-            changedRules,
+            ruleDocs: complianceRuleDocs,
+            changedRules: async (reviewed) => {
+              const changed = await changedRules(reviewed);
+              if (!changed?.length) return changed;
+              const unseen = await ruleDocsNewSince(
+                workspace,
+                baseSha,
+                reviewed,
+                files.map((file) => file.filename),
+                complianceRuleDocs,
+              );
+              return unseen && [...new Set([...changed, ...unseen])];
+            },
           })
         : undefined;
     let recheckFiles = complianceRecheck?.files;

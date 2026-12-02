@@ -18,6 +18,7 @@ import {
   planIncrementalReview,
   reviewBaseline,
   changedRuleSources,
+  ruleDocsNewSince,
   withReviewBaseline,
 } from '../src/shared/incremental-review.ts';
 import { parseGitDiff, GIT_DIFF_ARGS } from '../src/shared/git.ts';
@@ -963,6 +964,34 @@ test('rule docs count as changed between heads only when their content moved', a
     // Rename detection must not hide a guideline file moved to a non-guideline name.
     git('mv', 'AGENTS.md', 'NOTES.txt');
     assert.equal(await changed([], unrelated, commit()), true);
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
+test('a document a base edit starts referencing is new to the audited pass', async () => {
+  const { workspace, git, write, commit } = gitRepo('jbot-rules-new-');
+  try {
+    git('init', '-q', '-b', 'main');
+    write('AGENTS.md', 'Rules.\n');
+    write('docs/API.md', 'Handlers validate their input.\n');
+    write('src/a.ts', 'export const a = 1;\n');
+    commit();
+    git('checkout', '-q', '-b', 'pr');
+    write('src/a.ts', 'export const a = 2;\n');
+    const reviewed = commit();
+    git('checkout', '-q', 'main');
+    write('AGENTS.md', 'Rules. See [the API rules](docs/API.md).\n');
+    const base = commit();
+    const docs = ['AGENTS.md', 'docs/API.md'];
+    assert.deepEqual(await ruleDocsNewSince(workspace, base, reviewed, ['src/a.ts'], docs), [
+      'docs/API.md',
+    ]);
+    assert.deepEqual(await ruleDocsNewSince(workspace, base, base, ['src/a.ts'], docs), []);
+    assert.equal(
+      await ruleDocsNewSince(workspace, base, 'f'.repeat(40), ['src/a.ts'], docs),
+      undefined,
+    );
   } finally {
     rmSync(workspace, { recursive: true, force: true });
   }

@@ -18,6 +18,7 @@ import {
 import { PATH_PATTERNS } from './diff-context.ts';
 import {
   applicableGuidelines,
+  discoverBaseGuidelineDocs,
   isGuidelineSource,
   type DiscoveredGuidelines,
 } from './review-context.ts';
@@ -1074,6 +1075,32 @@ export async function fetchMissingCommit(
     await git('fetch', '-q', '--no-tags', ...(shallow ? ['--depth=50'] : []), url, sha);
   } catch {
     // Fails open: the planner then treats the follow-up as having no readable history.
+  }
+}
+
+/**
+ * Of `docs`, those discovery would not have loaded at the reviewed head's fork for the same files:
+ * a changed doc can reference one the audited pass never saw. Undefined when that discovery fails.
+ */
+export async function ruleDocsNewSince(
+  workspace: string,
+  base: string,
+  reviewed: string,
+  files: string[],
+  docs: string[],
+): Promise<string[] | undefined> {
+  try {
+    const fork = (
+      await exec('git', ['merge-base', reviewed, base], { cwd: workspace, timeout: 5000 })
+    ).stdout.trim();
+    const before = await discoverBaseGuidelineDocs(workspace, fork, files);
+    if (before.snapshotError || before.snapshotSkipped?.length) return undefined;
+    const loaded = new Set(
+      applicableGuidelines(before, files).docs.map((doc) => doc.label.replace(/ \(.*\)$/, '')),
+    );
+    return docs.filter((doc) => !loaded.has(doc));
+  } catch {
+    return undefined;
   }
 }
 
