@@ -460,7 +460,7 @@ export async function planIncrementalReview(input: {
       )
         return full('base-changed');
     }
-    // Prose the PR reverted to its base text has left the PR and loads nothing; ruleDocsChanged
+    // Prose the PR reverted to its base text has left the PR and loads nothing; changedRuleSources
     // settles what reverting a rule doc means for the guidance.
     const prose = entries.filter((path, i) => i % 2 && !paths.has(path) && PROSE_FILE.test(path));
     const unreverted = new Set(
