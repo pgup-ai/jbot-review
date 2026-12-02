@@ -80,7 +80,7 @@ cleanup pass and `jbot-review-pr-self-review` before opening or updating a PR.
    follow-up may run the guideline pass only on files whose own edits changed
    since the latest review's completed pass under the same pass policy; when
    rule documents changed since then, it may check those documents against every
-   file and the unchanged ones against those files, and a change it cannot pin
+   file and the unchanged ones only against files whose own edits changed, and a change it cannot pin
    to documents (a control file, the rule-checks list, a deleted or unlisted
    guide) checks every file against every rule. The
    report and telemetry show that scope, and explicit reruns and

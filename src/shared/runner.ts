@@ -4058,9 +4058,11 @@ async function runReviewPipeline(params: {
       ),
     ]);
     graceDone();
-    // Shadow checks earn promotion by matching what a completed guideline pass reported.
+    // Shadow checks earn promotion by matching what a completed guideline pass reported. A
+    // per-document split audited no single file set against every rule, so it scores nothing.
     if (
       guidelineCandidate &&
+      !fullDocs &&
       auxCoverage.get('guideline-compliance')?.complete &&
       !partialSessions.has('guideline-compliance') &&
       ruleCheckHits &&
