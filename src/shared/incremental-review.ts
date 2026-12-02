@@ -1078,10 +1078,11 @@ export async function fetchMissingCommit(
 }
 
 /**
- * Whether the rules changed between two heads. Callers pass only docs the PR does not edit
- * (those are reviewed as changed files); history git cannot read counts as a change.
+ * The rule sources that changed between two heads, or undefined when a change cannot be pinned
+ * to listed sources (a deleted or unlisted guideline, unreadable history). Docs the PR edits are
+ * reviewed as changed files, so only their base-side text counts.
  */
-export async function ruleDocsChanged(
+export async function changedRuleSources(
   workspace: string,
   rules: {
     /** Rule sources the PR does not edit. */
@@ -1095,14 +1096,27 @@ export async function ruleDocsChanged(
   },
   from: string,
   to: string,
-): Promise<boolean> {
+): Promise<string[] | undefined> {
   const git = async (...args: string[]) =>
     (await exec('git', args, { cwd: workspace, timeout: 5000, maxBuffer: 1024 * 1024 })).stdout;
-  const changed = async (a: string, b: string, paths: string[]) =>
-    paths.length > 0 &&
+  const names = async (...args: string[]) =>
     (
-      await git('--literal-pathspecs', 'diff', '--no-ext-diff', '--name-only', a, b, '--', ...paths)
-    ).trim() !== '';
+      await git(
+        '--literal-pathspecs',
+        'diff',
+        '--no-ext-diff',
+        '--no-renames',
+        '--name-only',
+        '-z',
+        ...args,
+      )
+    )
+      .split('\0')
+      .filter(Boolean);
+  const changed = new Set<string>();
+  const collect = async (a: string, b: string, paths: string[]) => {
+    if (paths.length) for (const path of await names(a, b, '--', ...paths)) changed.add(path);
+  };
   try {
     const [oldFork, newFork] = rules.base
       ? await Promise.all(
@@ -1111,70 +1125,36 @@ export async function ruleDocsChanged(
       : [from, to];
     // The PR edits none of these docs now, so the head holds their base text. Compared with the
     // reviewed fork, an edit the PR made and then reverted is no change: the baseline applied that text too.
-    if (await changed(oldFork, to, rules.paths)) return true;
-    // Guidance is read at the base, so a base edit counts before the PR merges it.
-    if (rules.base && (await changed(oldFork, rules.base, [...rules.paths, ...rules.prEdited])))
-      return true;
+    await collect(oldFork, to, rules.paths);
     if (rules.base) {
-      const baseDeleted = await git(
-        'diff',
-        '--no-ext-diff',
-        '--no-renames',
-        '--name-only',
-        '--diff-filter=D',
-        '-z',
+      // Guidance is read at the base, so a base edit counts before the PR merges it.
+      await collect(oldFork, rules.base, [...rules.paths, ...rules.prEdited]);
+      // Discovery that ran out of budget did not list every rule source: any guidance the base changed counts.
+      const baseEdits = await names(
+        ...(rules.complete ? ['--diff-filter=D'] : []),
         oldFork,
         rules.base,
       );
-      if (baseDeleted.split('\0').some((path) => path && isGuidelineSource(path))) return true;
-    }
-    if (rules.base && !rules.complete) {
-      const baseEdits = await git(
-        'diff',
-        '--no-ext-diff',
-        '--no-renames',
-        '--name-only',
-        '-z',
-        oldFork,
-        rules.base,
-      );
-      if (baseEdits.split('\0').some((path) => path && isGuidelineSource(path))) return true;
+      if (baseEdits.some((path) => isGuidelineSource(path))) return undefined;
     }
     // What a base merge brought in shows between the two heads' fork points, without the PR's edits.
     if (rules.prEdited.length || !rules.complete) {
-      if (!rules.base) return true;
+      if (!rules.base) return undefined;
       if (oldFork !== newFork) {
-        if (await changed(oldFork, newFork, rules.prEdited)) return true;
-        // Discovery that ran out of budget did not list every rule source: any guidance the base changed counts.
-        if (!rules.complete) {
-          const merged = await git(
-            'diff',
-            '--no-ext-diff',
-            '--no-renames',
-            '--name-only',
-            '-z',
-            oldFork,
-            newFork,
-          );
-          if (merged.split('\0').some((path) => path && isGuidelineSource(path))) return true;
-        }
+        await collect(oldFork, newFork, rules.prEdited);
+        if (
+          !rules.complete &&
+          (await names(oldFork, newFork)).some((path) => isGuidelineSource(path))
+        )
+          return undefined;
       }
     }
     // Today's discovery cannot list a doc the base deleted, and removing one (an exemption) can add obligations.
-    const deleted = await git(
-      'diff',
-      '--no-ext-diff',
-      '--no-renames',
-      '--name-only',
-      '--diff-filter=D',
-      '-z',
-      oldFork,
-      to,
-    );
-    return deleted
-      .split('\0')
-      .some((path) => path && isGuidelineSource(path) && !rules.prPaths.has(path));
+    const deleted = await names('--diff-filter=D', oldFork, to);
+    if (deleted.some((path) => isGuidelineSource(path) && !rules.prPaths.has(path)))
+      return undefined;
+    return [...changed];
   } catch {
-    return true;
+    return undefined;
   }
 }

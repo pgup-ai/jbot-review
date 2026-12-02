@@ -151,7 +151,8 @@ test('a follow-up re-checks compliance only on files whose edits differ from the
     // The pass's own base...head, whatever the PR's base is today.
     audited: async (...range: string[]) =>
       range.join() === `${base},${reviewed}` ? auditedFiles : [],
-    rulesChangedSince: async () => false,
+    ruleDocs: ['AGENTS.md', 'docs/API.md'],
+    changedRules: async (): Promise<string[] | undefined> => [],
   };
   assert.deepEqual(await planComplianceRecheck(input), {
     reason: 'edits-since-review',
@@ -167,7 +168,7 @@ test('a follow-up re-checks compliance only on files whose edits differ from the
     [{ priorBody: '<sup>driver</sup>' }, 'no-completed-baseline'],
     [{ policy: auxiliaryPolicy('changed rules') }, 'policy-changed'],
     [{ head: reviewed }, 'same-head-rerun'],
-    [{ rulesChangedSince: async () => true }, 'guidelines-changed'],
+    [{ changedRules: async () => undefined }, 'guidelines-changed'],
     [{ files: Array.from({ length: 300 }, (_, i) => ({ filename: `f${i}.ts` })) }, 'large-pr'],
     [{ audited: () => Promise.reject(new Error('compare capped')) }, 'history-unavailable'],
     [{ files: [{ filename: 'b.ts', patch: '@@ -1 +1 @@\n-p\n+r' }] }, 'every-file-changed'],
@@ -175,5 +176,52 @@ test('a follow-up re-checks compliance only on files whose edits differ from the
     const plan = await planComplianceRecheck({ ...input, ...override });
     assert.equal(plan.reason, reason);
     assert.equal(plan.files, undefined);
+  }
+});
+
+test('a changed rule document is re-checked on every file, the others only on edited files', async () => {
+  const [reviewed, base] = ['a'.repeat(40), 'b'.repeat(40)];
+  const policy = auxiliaryPolicy('compliance');
+  const row = { session: 'guideline-compliance', head: reviewed, base, policy };
+  const patch = '@@ -1 +1 @@\n-p\n+q';
+  const input = {
+    priorBody: withAuxiliaryBaselines('<sup>driver</sup>', [row]),
+    policy,
+    head: 'c'.repeat(40),
+    files: [
+      { filename: 'a.ts', patch },
+      { filename: 'b.ts', patch: '@@ -1 +1 @@\n-p\n+r' },
+    ],
+    audited: async () => [
+      { filename: 'a.ts', patch },
+      { filename: 'b.ts', patch },
+    ],
+    ruleDocs: ['AGENTS.md', 'docs/API.md'],
+    changedRules: async (): Promise<string[] | undefined> => ['docs/API.md'],
+  };
+  assert.deepEqual(await planComplianceRecheck(input), {
+    reason: 'guideline-documents-changed',
+    baseline: row,
+    files: ['b.ts'],
+    fullDocs: ['docs/API.md'],
+  });
+  // No file edits changed: only the changed document runs.
+  assert.deepEqual(
+    (await planComplianceRecheck({ ...input, audited: async () => input.files })).files,
+    [],
+  );
+  // Anything that cannot narrow the split checks every document against every file.
+  for (const override of [
+    { changedRules: async () => undefined },
+    { changedRules: async () => ['.github/jbot-review-checks.json'] },
+    { changedRules: async () => ['AGENTS.md', 'docs/API.md'] },
+    { audited: () => Promise.reject(new Error('compare capped')) },
+    { files: Array.from({ length: 300 }, (_, i) => ({ filename: `f${i}.ts` })) },
+    { audited: async () => [] },
+  ]) {
+    const plan = await planComplianceRecheck({ ...input, ...override });
+    assert.equal(plan.reason, 'guidelines-changed');
+    assert.equal(plan.files, undefined);
+    assert.equal(plan.fullDocs, undefined);
   }
 });

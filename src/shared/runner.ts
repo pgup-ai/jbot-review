@@ -220,7 +220,7 @@ import {
   fetchMissingCommit,
   planIncrementalReview,
   reviewBaseline,
-  ruleDocsChanged,
+  changedRuleSources,
   withReviewBaseline,
   type ReviewBaseline,
 } from './incremental-review.ts';
@@ -341,6 +341,7 @@ import {
   rankGuidelineSections,
   selectFinderGuidelineText,
   truncatePrBody,
+  type DiscoveredGuidelines,
   type LinkedIssue,
   type ReviewCommit,
 } from './review-context.ts';
@@ -1589,9 +1590,10 @@ async function runReviewPipeline(params: {
   // edit changing since the baseline (a base-branch merge) is checked on its own.
   // Every PR file, noise and patchless ones included: the PR's own edits and deletions are not base changes.
   const prPaths = new Set(rawFiles.map((file) => file.filename));
+  const guidelinePath = (label: string) => label.replace(/ \(.*\)$/, '');
   const ruleSources = [
     ...new Set([
-      ...applicable.docs.map((doc) => doc.label.replace(/ \(.*\)$/, '')),
+      ...applicable.docs.map((doc) => guidelinePath(doc.label)),
       ...GUIDELINE_CONTROL_FILES,
       RULE_CHECKS_PATH,
     ]),
@@ -1603,12 +1605,14 @@ async function runReviewPipeline(params: {
     base: baseSha,
     complete: !loadedGuidelines.budgetExhausted && !guidelinesIncomplete,
   };
-  const ruleChanges = new Map<string, Promise<boolean>>();
-  const rulesChangedSince = (reviewed: string) => {
+  const ruleChanges = new Map<string, Promise<string[] | undefined>>();
+  const changedRules = (reviewed: string) => {
     if (!ruleChanges.has(reviewed))
-      ruleChanges.set(reviewed, ruleDocsChanged(workspace, rules, reviewed, headSha ?? 'HEAD'));
+      ruleChanges.set(reviewed, changedRuleSources(workspace, rules, reviewed, headSha ?? 'HEAD'));
     return ruleChanges.get(reviewed)!;
   };
+  const rulesChangedSince = async (reviewed: string) =>
+    (await changedRules(reviewed))?.length !== 0;
   // A force-push leaves the reviewed head out of the checkout, and without it every check against
   // that head reads as changed and the follow-up runs in full.
   const reviewedHeads = new Set(
@@ -1954,9 +1958,16 @@ async function runReviewPipeline(params: {
   const discoveredGuidelines = rankGuidelineSections(applicable, reviewedFiles);
   // JBOT_GUIDELINE_RANK=legacy restores the per-file round-robin guideline budget.
   const rankedGuidelines = process.env.JBOT_GUIDELINE_RANK !== 'legacy';
-  const guidelines = rankedGuidelines
-    ? formatRankedGuidelines(applicableGuidelines(applicable, reviewedFiles), files)
-    : formatGuidelines(discoveredGuidelines);
+  const guidelinesWhere = (keep: (path: string) => boolean) => {
+    const only = (set: DiscoveredGuidelines) => ({
+      ...set,
+      docs: set.docs.filter((doc) => keep(guidelinePath(doc.label))),
+    });
+    return rankedGuidelines
+      ? formatRankedGuidelines(applicableGuidelines(only(applicable), reviewedFiles), files)
+      : formatGuidelines(only(discoveredGuidelines));
+  };
+  const guidelines = guidelinesWhere(() => true);
   if (guidelines) {
     const finderGuidelines = formatFinderGuidelines(discoveredGuidelines, {
       forFiles: reviewedFiles,
@@ -3108,27 +3119,35 @@ async function runReviewPipeline(params: {
             head: headSha,
             files,
             audited: (base, head) => compareCommitFiles(octokit, owner, repo, base, head),
-            rulesChangedSince,
+            // Control files and the rule-checks list are not documents: their changes recheck everything.
+            ruleDocs: rules.paths
+              .concat(rules.prEdited)
+              .filter(
+                (path) => path !== RULE_CHECKS_PATH && !GUIDELINE_CONTROL_FILES.includes(path),
+              ),
+            changedRules,
           })
         : undefined;
     const recheckFiles = complianceRecheck?.files;
+    const fullDocs = complianceRecheck?.fullDocs;
     const auditedHead = complianceRecheck?.baseline?.head;
     const complianceScope = complianceRecheck && {
       reason: complianceRecheck.reason,
       files: recheckFiles?.length ?? files.length,
       totalFiles: files.length,
       ...(auditedHead ? { reviewedHead: auditedHead } : {}),
+      ...(fullDocs ? { fullDocs } : {}),
     };
+    const complianceReused = recheckFiles?.length === 0 && !fullDocs;
     if (!complianceDecided)
       log(
         `Auxiliary scheduling: ${JSON.stringify({
           session: 'guideline-compliance',
-          action:
-            recheckFiles?.length === 0
-              ? 'reuse'
-              : guidelineCandidate && complianceGuidelines
-                ? 'run'
-                : 'skip',
+          action: complianceReused
+            ? 'reuse'
+            : guidelineCandidate && complianceGuidelines
+              ? 'run'
+              : 'skip',
           reason: !guidelineCandidate
             ? 'disabled-or-fanout'
             : !complianceGuidelines
@@ -3137,7 +3156,7 @@ async function runReviewPipeline(params: {
           ...complianceScope,
         })}`,
       );
-    if (recheckFiles?.length === 0 && auditedHead && headSha && baseSha) {
+    if (complianceReused && auditedHead && headSha && baseSha) {
       reusedAux.set('guideline-compliance', {
         session: 'guideline-compliance',
         head: headSha,
@@ -3247,14 +3266,45 @@ async function runReviewPipeline(params: {
       { requestedShards: options.reviewShards },
     );
     const recheck = new Set(recheckFiles);
-    const complianceShards = recheck.size
-      ? shardFilesForReview(
-          files.filter((file) => recheck.has(file.filename)),
-          { requestedShards: options.reviewShards },
-        )
-      : rulesOnly.size
-        ? shardFilesForReview(files, { requestedShards: options.reviewShards })
-        : shards;
+    const everyFileShards = rulesOnly.size
+      ? shardFilesForReview(files, { requestedShards: options.reviewShards })
+      : shards;
+    const recheckShards =
+      recheck.size &&
+      shardFilesForReview(
+        files.filter((file) => recheck.has(file.filename)),
+        { requestedShards: options.reviewShards },
+      );
+    // Changed rule documents against every file, the rest against the files whose edits changed.
+    const complianceGroups = (
+      fullDocs
+        ? [
+            {
+              shards: everyFileShards,
+              rules: guidelinesWhere((path) => fullDocs.includes(path)),
+              recheckNote: false,
+            },
+            ...(recheckShards
+              ? [
+                  {
+                    shards: recheckShards,
+                    rules: guidelinesWhere((path) => !fullDocs.includes(path)),
+                    recheckNote: true,
+                  },
+                ]
+              : []),
+          ].map((group) => ({
+            ...group,
+            rules: withEnforcedRuleChecks(group.rules, enforcedRules),
+          }))
+        : [
+            {
+              shards: recheckShards || everyFileShards,
+              rules: complianceGuidelines,
+              recheckNote: Boolean(recheckShards),
+            },
+          ]
+    ).filter((group) => group.rules);
     const buildPagePack = async (plan: ShardPlan, budgetBytes: number, signal: AbortSignal) =>
       buildContextPack(
         planPageFiles(plan.units ?? []),
@@ -3581,28 +3631,44 @@ async function runReviewPipeline(params: {
       const packPages = options.experiment.contextPack && (!lens || toolLessAux);
       // The pack's callers replace the usage list; pages it cannot serve get it back as a trailer.
       const usageTrailer = lens && packPages ? blastRadiusBlock : '';
-      const plans = buildAuxiliaryPlans({
-        coreContext: lens
-          ? joinContext(
-              UNTRUSTED_PR_CONTENT_NOTE,
-              ...lensContextBlocks.filter((block) => block !== usageTrailer),
-              rulesOnlyContext,
-            )
-          : joinContext(
+      const groups = lens
+        ? [
+            {
+              coreContext: joinContext(
+                UNTRUSTED_PR_CONTENT_NOTE,
+                ...lensContextBlocks.filter((block) => block !== usageTrailer),
+                rulesOnlyContext,
+              ),
+              shards,
+              rules: lensRules,
+            },
+          ]
+        : complianceGroups.map((group) => ({
+            ...group,
+            coreContext: joinContext(
               fullCoreContext,
               packPages ? COMPLIANCE_PACK_NOTE : '',
-              recheckFiles?.length ? COMPLIANCE_RECHECK_NOTE : '',
+              group.recheckNote ? COMPLIANCE_RECHECK_NOTE : '',
             ),
-        shards: lens ? shards : complianceShards,
-        budget: auxPromptBudget,
-        renderPrompt: render,
-        guidelines: lens ? lensRules : complianceGuidelines,
-        guidelineLabels: (followupGuidelines ?? discoveredGuidelines).docs.map((doc) => doc.label),
-        evidenceReserveBytes:
-          REVIEW_EVIDENCE_BYTES + (usageTrailer ? Buffer.byteLength(usageTrailer) + 2 : 0),
-        embeddedFirstPrompt: packPages,
-        numberedDiff: packPages,
-      });
+          }));
+      const plans = groups
+        .flatMap((group) =>
+          buildAuxiliaryPlans({
+            coreContext: group.coreContext,
+            shards: group.shards,
+            budget: auxPromptBudget,
+            renderPrompt: render,
+            guidelines: group.rules,
+            guidelineLabels: (followupGuidelines ?? discoveredGuidelines).docs.map(
+              (doc) => doc.label,
+            ),
+            evidenceReserveBytes:
+              REVIEW_EVIDENCE_BYTES + (usageTrailer ? Buffer.byteLength(usageTrailer) + 2 : 0),
+            embeddedFirstPrompt: packPages,
+            numberedDiff: packPages,
+          }),
+        )
+        .map((page, index) => ({ ...page, label: `auxiliary-page-${index + 1}` }));
       const packs = packPages
         ? await addContextPack({
             plans,
@@ -4293,6 +4359,7 @@ async function runReviewPipeline(params: {
               files: recheckFiles.length,
               totalFiles: files.length,
               reviewedHead: auditedHead,
+              ...(fullDocs ? { fullDocs } : {}),
             },
           }
         : {}),
@@ -6459,7 +6526,12 @@ export function buildBody(
     auxiliaryBaselines: AuxiliaryBaseline[];
     diagnosticsUrl?: string;
     reviewScope?: { mode: 'full' | 'incremental'; files: number; totalFiles: number };
-    complianceScope?: { files: number; totalFiles: number; reviewedHead: string };
+    complianceScope?: {
+      files: number;
+      totalFiles: number;
+      reviewedHead: string;
+      fullDocs?: string[];
+    };
     rulesOnlyTests?: string[];
     /** An incremental review's files, so a later run judges body-only repeats per file. */
     coveredFiles?: string[];
@@ -6477,10 +6549,13 @@ export function buildBody(
   const recheck = experiment?.complianceScope;
   if (recheck) {
     const since = `[\`${recheck.reviewedHead.slice(0, 12)}\`](https://github.com/${owner}/${repo}/commit/${recheck.reviewedHead})`;
+    const docs = recheck.fullDocs?.map((path) => `\`${path}\``);
     lines.push(
-      recheck.files
-        ? `**Guideline compliance:** re-checked ${recheck.files} of ${recheck.totalFiles} files; the others have the same edits as at ${since} and keep that review's results.`
-        : `**Guideline compliance:** every file has the same edits as at ${since}, so that review's results stand.`,
+      docs
+        ? `**Guideline compliance:** re-checked every file against ${formatFileList(docs)}, which changed since ${since}, and ${recheck.files} of ${recheck.totalFiles} files against the other rules; the rest have the same edits as then and keep that review's results.`
+        : recheck.files
+          ? `**Guideline compliance:** re-checked ${recheck.files} of ${recheck.totalFiles} files; the others have the same edits as at ${since} and keep that review's results.`
+          : `**Guideline compliance:** every file has the same edits as at ${since}, so that review's results stand.`,
       '',
     );
   }

@@ -247,7 +247,13 @@ export interface RunExecutionTelemetry {
       planningMs: number;
     };
   };
-  complianceScope?: { reason: string; files: number; totalFiles: number; reviewedHead?: string };
+  complianceScope?: {
+    reason: string;
+    files: number;
+    totalFiles: number;
+    reviewedHead?: string;
+    fullDocs?: string[];
+  };
   rulesOnlyTests?: { files: number; patchBytes: number };
   reviewPasses: number;
   reviewShards: number;

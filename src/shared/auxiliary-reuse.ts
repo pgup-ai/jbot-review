@@ -50,7 +50,11 @@ export function withAuxiliaryBaselines(body: string, rows: AuxiliaryBaseline[]):
   return rows.length ? `${body}\n<!-- jbot-review:auxiliary:${JSON.stringify(rows)} -->` : body;
 }
 
-/** `files` undefined means check every file; empty means none changed. */
+/**
+ * `files` undefined means check every file against every rule; empty means none changed.
+ * With `fullDocs`, those rule documents changed since the baseline and are checked against every
+ * file, and the rest only against `files`.
+ */
 export async function planComplianceRecheck(input: {
   priorBody: string;
   policy: string;
@@ -58,21 +62,40 @@ export async function planComplianceRecheck(input: {
   files: PrFile[];
   /** The base...head patches a completed pass audited. */
   audited: (base: string, head: string) => Promise<PrFile[]>;
-  rulesChangedSince: (head: string) => Promise<boolean>;
-}): Promise<{ reason: string; baseline?: AuxiliaryBaseline; files?: string[] }> {
+  /** Paths of the rule documents the pass checks. */
+  ruleDocs: string[];
+  /** Rule sources changed since a head; undefined when a change cannot be pinned to them. */
+  changedRules: (head: string) => Promise<string[] | undefined>;
+}): Promise<{
+  reason: string;
+  baseline?: AuxiliaryBaseline;
+  files?: string[];
+  fullDocs?: string[];
+}> {
   const baseline = auxiliaryBaselines(input.priorBody).find(
     (row) => row.session === 'guideline-compliance',
   );
   if (!baseline) return { reason: 'no-completed-baseline' };
   if (baseline.policy !== input.policy) return { reason: 'policy-changed', baseline };
   if (baseline.head === input.head) return { reason: 'same-head-rerun', baseline };
-  if (await input.rulesChangedSince(baseline.head))
-    return { reason: 'guidelines-changed', baseline };
+  const full = { reason: 'guidelines-changed', baseline };
+  const changed = await input.changedRules(baseline.head);
+  if (!changed) return full;
+  // A changed control file or rule-checks list reshapes every document's rules.
+  if (
+    changed.length &&
+    (changed.some((path) => !input.ruleDocs.includes(path)) ||
+      input.ruleDocs.every((path) => changed.includes(path)))
+  )
+    return full;
+  const fullDocs = changed.length ? changed : undefined;
+  // Without the files' own edits, changed rules mean every document is checked against every file.
+  const unnarrowed = (reason: string) => (fullDocs ? full : { reason, baseline });
   // The compare API lists at most 300 files; PRs that large always check every file.
-  if (input.files.length >= COMPARE_FILES_CAP) return { reason: 'large-pr', baseline };
+  if (input.files.length >= COMPARE_FILES_CAP) return unnarrowed('large-pr');
   // The audited diff, not today's base: a retargeted PR must not carry over files it never had.
   const audited = await input.audited(baseline.base, baseline.head).catch(() => undefined);
-  if (!audited) return { reason: 'history-unavailable', baseline };
+  if (!audited) return unnarrowed('history-unavailable');
   // Only +/- lines count: merging the base branch shifts hunks and context, not the PR's edits.
   const edits = (patch?: string) =>
     patch
@@ -83,7 +106,8 @@ export async function planComplianceRecheck(input: {
   const files = input.files
     .filter((file) => !file.patch || prior.get(file.filename) !== edits(file.patch))
     .map((file) => file.filename);
-  if (files.length === input.files.length) return { reason: 'every-file-changed', baseline };
+  if (files.length === input.files.length) return unnarrowed('every-file-changed');
+  if (fullDocs) return { reason: 'guideline-documents-changed', baseline, files, fullDocs };
   return {
     reason: files.length ? 'edits-since-review' : 'no-edits-since-review',
     baseline,

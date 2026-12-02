@@ -1835,11 +1835,15 @@ it('marks incomplete review bodies without claiming an all-clear result', () => 
     { auxiliaryBaselines: [], reviewScope: { mode: 'incremental', files: 2, totalFiles: 8 } },
   );
   assert.match(incremental, /2 of 8 PR files re-reviewed/);
-  const recheck = (files: number) =>
+  const recheck = (files: number, fullDocs?: string[]) =>
     buildBody('', '', [], [], 'model', 'owner', 'repo', head, undefined, undefined, undefined, [], {
       auxiliaryBaselines: [],
-      complianceScope: { files, totalFiles: 40, reviewedHead: 'b'.repeat(40) },
+      complianceScope: { files, totalFiles: 40, reviewedHead: 'b'.repeat(40), fullDocs },
     });
+  assert.match(
+    recheck(0, ['docs/API.md']),
+    /re-checked every file against `docs\/API\.md`, which changed since \[`b{12}`\].*, and 0 of 40 files against the other rules/,
+  );
   assert.match(
     recheck(1),
     /re-checked 1 of 40 files; the others have the same edits as at \[`b{12}`\]/,

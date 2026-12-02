@@ -17,7 +17,7 @@ import {
   impactedReviewFiles,
   planIncrementalReview,
   reviewBaseline,
-  ruleDocsChanged,
+  changedRuleSources,
   withReviewBaseline,
 } from '../src/shared/incremental-review.ts';
 import { parseGitDiff, GIT_DIFF_ARGS } from '../src/shared/git.ts';
@@ -46,6 +46,9 @@ function gitRepo(prefix: string) {
   };
   return { workspace, git, write, commit };
 }
+
+const ruleDocsChanged = async (...args: Parameters<typeof changedRuleSources>) =>
+  (await changedRuleSources(...args))?.length !== 0;
 
 test('incremental baselines require driver metadata and completed coverage', () => {
   const head = 'a'.repeat(40),
@@ -936,10 +939,20 @@ test('rule docs count as changed between heads only when their content moved', a
     assert.equal(await changed(['AGENTS.md'], reviewed, ruleEdit), true);
     assert.equal(await changed([], reviewed, ruleEdit), false);
     assert.equal(await changed(['AGENTS.md'], 'f'.repeat(40), ruleEdit), true);
+    // Only the documents whose text moved are named; a deletion cannot be pinned to a listed one.
+    const sources = (from: string, to: string) =>
+      changedRuleSources(
+        workspace,
+        { paths: ['AGENTS.md', 'docs/EXEMPTIONS.md'], prEdited: [], prPaths: none, complete: true },
+        from,
+        to,
+      );
+    assert.deepEqual(await sources(reviewed, ruleEdit), ['AGENTS.md']);
     // A deleted doc is not in today's discovery; only the PR's own deletions are left out.
     rmSync(join(workspace, 'docs/EXEMPTIONS.md'));
     const deletion = commit();
     assert.equal(await changed([], ruleEdit, deletion), true);
+    assert.equal(await sources(ruleEdit, deletion), undefined);
     assert.equal(await changed([], ruleEdit, deletion, new Set(['docs/EXEMPTIONS.md'])), false);
     rmSync(join(workspace, '.cursorrules'));
     const cursorRules = commit();
