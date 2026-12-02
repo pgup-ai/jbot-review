@@ -147,7 +147,7 @@ describe('vibe backend', () => {
         payload: { action_id, result: { result: { usage } } },
       });
     // Shape of a real run: call 1 issues a tool, the tool runs, call 2 answers.
-    const journal = [
+    const calls = [
       at(1000),
       intent('c1', 'completion'),
       result('c1', { input_tokens: 7643, cached_input_tokens: 3328, output_tokens: 107 }),
@@ -164,11 +164,19 @@ describe('vibe backend', () => {
       }),
       at(5538),
       'not json',
-    ].join('\n');
-    assert.deepEqual(vibeCallTimings(journal), [
-      { ms: 3190, context: 7643, cached: 3328, output: 107 },
-      { ms: 958, context: 8879, cached: 7552, output: 30 },
-    ]);
+    ];
+    const opening = JSON.stringify({ sequence: 1, type: 'command_reserved' });
+    // Reasoning is part of output_tokens, so it is not added again.
+    assert.deepEqual(vibeCallTimings([opening, ...calls].join('\n')), {
+      complete: true,
+      calls: [
+        { ms: 3190, context: 7643, cached: 3328, output: 107 },
+        { ms: 958, context: 8879, cached: 7552, output: 25 },
+      ],
+    });
+    // A journal whose first segment Vibe dropped after a snapshot is marked incomplete.
+    const resumed = JSON.stringify({ sequence: 31, type: 'command_reserved' });
+    assert.equal(vibeCallTimings([resumed, ...calls].join('\n')).complete, false);
   });
 
   it('reports uncached input separately from cache reads', () => {

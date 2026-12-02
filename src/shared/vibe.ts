@@ -223,13 +223,16 @@ export function vibeGenerationMs(stdout: string): number | undefined {
  * Wall time and usage of each model call, from Vibe's session journal. Vibe records
  * no first-token time, so a call's ms holds queueing, prefill, decode and the SDK's own
  * retries; set against its context and output tokens, that separates slow decode from
- * waiting on a large context or an upstream retry.
+ * waiting on a large context or an upstream retry. Vibe drops journal segments older
+ * than its latest snapshot, so `complete` is false once the first record is gone.
  */
-export function vibeCallTimings(
-  journal: string,
-): { ms: number; context: number; cached: number; output: number }[] {
+export function vibeCallTimings(journal: string): {
+  complete: boolean;
+  calls: { ms: number; context: number; cached: number; output: number }[];
+} {
   type Record = {
     type?: string;
+    sequence?: number;
     payload?: {
       kind?: string;
       action_id?: string;
@@ -241,6 +244,7 @@ export function vibeCallTimings(
   const started = new Map<string, number>();
   let now: number | undefined;
   let finished: { start: number; usage: { [key: string]: number } } | undefined;
+  let first: number | undefined;
   for (const line of journal.split('\n')) {
     let record: Record;
     try {
@@ -249,6 +253,7 @@ export function vibeCallTimings(
       continue;
     }
     const { type, payload } = record;
+    first ??= record.sequence;
     // The core input after a call's result carries the time the call returned.
     const time = payload?.input?.determinism?.time_unix_ms;
     if (type === 'core_input' && typeof time === 'number') {
@@ -258,7 +263,8 @@ export function vibeCallTimings(
           ms: time - finished.start,
           context: usage.input_tokens ?? 0,
           cached: usage.cached_input_tokens ?? 0,
-          output: (usage.output_tokens ?? 0) + (usage.reasoning_tokens ?? 0),
+          // Reasoning is a breakdown of output_tokens, not an addition to it.
+          output: usage.output_tokens ?? 0,
         });
         finished = undefined;
       }
@@ -270,7 +276,7 @@ export function vibeCallTimings(
       if (start !== undefined) finished = { start, usage: payload.result?.result?.usage ?? {} };
     }
   }
-  return calls;
+  return { complete: first === 1, calls };
 }
 
 function readVibeJournal(outputDir: string): string {
@@ -600,9 +606,7 @@ async function spawnVibePrompt(
     // A run killed before Vibe wrote its export reports no usage.
   }
   try {
-    log(
-      `${label} vibe timing: ${JSON.stringify({ calls: vibeCallTimings(readVibeJournal(outputDir)) })}`,
-    );
+    log(`${label} vibe timing: ${JSON.stringify(vibeCallTimings(readVibeJournal(outputDir)))}`);
   } catch {
     // No journal: Vibe stopped before its first model call.
   }
