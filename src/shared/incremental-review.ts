@@ -1080,7 +1080,7 @@ export async function fetchMissingCommit(
 
 /**
  * Whether `format` renders different guidance at the reviewed head's fork than `current`, for the
- * same files. A failed discovery counts as different.
+ * same files. A failed or partial discovery counts as different.
  */
 export async function guidanceChangedSince(
   workspace: string,
@@ -1095,7 +1095,8 @@ export async function guidanceChangedSince(
       await exec('git', ['merge-base', reviewed, base], { cwd: workspace, timeout: 5000 })
     ).stdout.trim();
     const before = await discoverBaseGuidelineDocs(workspace, fork, files);
-    if (before.snapshotError || before.snapshotSkipped?.length) return true;
+    if (before.budgetExhausted || before.snapshotError || before.snapshotSkipped?.length)
+      return true;
     return format(applicableGuidelines(before, files)) !== current;
   } catch {
     return true;

@@ -961,6 +961,7 @@ test('guidance counts as changed only where the formatted prompt text differs', 
   try {
     git('init', '-q', '-b', 'main');
     write('AGENTS.md', 'Rules.\n');
+    write('docs/LOG.md', 'D1. Decided.\n');
     write('src/a.ts', 'export const a = 1;\n');
     commit();
     git('checkout', '-q', '-b', 'pr');
@@ -970,7 +971,7 @@ test('guidance counts as changed only where the formatted prompt text differs', 
     // Delivers AGENTS.md alone, as a ranked prompt that leaves the other docs out.
     const format = (found: { docs: { label: string; text: string }[] }) =>
       found.docs.find((doc) => doc.label === 'AGENTS.md')?.text ?? '';
-    write('docs/LOG.md', 'D1. Decided.\n');
+    write('docs/LOG.md', 'D1. Decided.\nD2. Decided later.\n');
     const logged = commit();
     const changed = (base: string, head = reviewed) =>
       guidanceChangedSince(workspace, base, head, ['src/a.ts'], format, 'Rules.');
