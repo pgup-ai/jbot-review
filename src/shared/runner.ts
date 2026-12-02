@@ -23,6 +23,7 @@ import { isDefinitiveApprovalRejection, type AutoApprovalDecision } from './appr
 import {
   auxiliaryPolicy,
   planAuxiliaryReuse,
+  complianceRuleSources,
   planComplianceRecheck,
   withAuxiliaryBaselines,
   type AuxiliaryBaseline,
@@ -218,6 +219,7 @@ import {
 import {
   BASELINE_REFRESH_REASONS,
   fetchMissingCommit,
+  guidanceChangedSince,
   planIncrementalReview,
   reviewBaseline,
   ruleDocsChanged,
@@ -332,6 +334,7 @@ import {
   canCheckGlobalGuidelinesInMain,
   citedGuidelineSections,
   deliveredGuidelinePaths,
+  withoutBudgetNote,
   formatGuidelines,
   formatRankedGuidelines,
   formatFinderGuidelines,
@@ -342,6 +345,7 @@ import {
   rankGuidelineSections,
   selectFinderGuidelineText,
   truncatePrBody,
+  type DiscoveredGuidelines,
   type LinkedIssue,
   type ReviewCommit,
 } from './review-context.ts';
@@ -1570,7 +1574,8 @@ async function runReviewPipeline(params: {
     baseSha
       ? discoverBaseGuidelineDocs(workspace, baseSha, files)
       : discoverGuidelineDocs(workspace, files);
-  const loadedGuidelines = await discoverGuidelines(changedFiles);
+  const guidelineFiles = [...changedFiles];
+  const loadedGuidelines = await discoverGuidelines(guidelineFiles);
   const guidelineSnapshotError =
     'snapshotError' in loadedGuidelines ? loadedGuidelines.snapshotError : undefined;
   if (guidelineSnapshotError)
@@ -1955,9 +1960,11 @@ async function runReviewPipeline(params: {
   const discoveredGuidelines = rankGuidelineSections(applicable, reviewedFiles);
   // JBOT_GUIDELINE_RANK=legacy restores the per-file round-robin guideline budget.
   const rankedGuidelines = process.env.JBOT_GUIDELINE_RANK !== 'legacy';
-  const guidelines = rankedGuidelines
-    ? formatRankedGuidelines(applicableGuidelines(applicable, reviewedFiles), files)
-    : formatGuidelines(discoveredGuidelines);
+  const formatRuleText = (found: DiscoveredGuidelines) =>
+    rankedGuidelines
+      ? formatRankedGuidelines(applicableGuidelines(found, reviewedFiles), files)
+      : formatGuidelines(rankGuidelineSections(found, reviewedFiles));
+  const guidelines = formatRuleText(applicable);
   if (guidelines) {
     const finderGuidelines = formatFinderGuidelines(discoveredGuidelines, {
       forFiles: reviewedFiles,
@@ -3090,21 +3097,16 @@ async function runReviewPipeline(params: {
     const complianceDecided = auxiliaryDecisions.some(
       (decision) => decision.session === 'guideline-compliance',
     );
-    // A recheck applies only the rule text its prompt delivers: other docs changing leaves the
-    // earlier audit of unchanged edits standing. Control files and the rule-checks list always count.
-    const deliveredRules = deliveredGuidelinePaths(
-      complianceGuidelines,
-      applicable.docs.map((doc) => doc.label),
+    // A recheck applies only the rule text its prompt delivers, so changes to other documents
+    // leave the earlier audit of unchanged edits standing.
+    const complianceRules = complianceRuleSources(
+      rules,
+      deliveredGuidelinePaths(
+        complianceGuidelines,
+        applicable.docs.map((doc) => doc.label),
+      ),
+      [...GUIDELINE_CONTROL_FILES, RULE_CHECKS_PATH],
     );
-    const delivered = (path: string) =>
-      deliveredRules.has(path) ||
-      path === RULE_CHECKS_PATH ||
-      GUIDELINE_CONTROL_FILES.includes(path);
-    const complianceRules = {
-      ...rules,
-      paths: rules.paths.filter(delivered),
-      prEdited: rules.prEdited.filter(delivered),
-    };
     // Compliance folded into main review (sweep) or a lens (joint) keeps its full scope.
     // Explicit reruns re-attest every file.
     const complianceRecheck =
@@ -3124,8 +3126,18 @@ async function runReviewPipeline(params: {
             head: headSha,
             files,
             audited: (base, head) => compareCommitFiles(octokit, owner, repo, base, head),
-            rulesChangedSince: (reviewed) =>
-              ruleDocsChanged(workspace, complianceRules, reviewed, headSha),
+            // A change outside the prompt can still reshuffle what the ranked prompt delivers.
+            rulesChangedSince: async (reviewed) =>
+              (await rulesChangedSince(reviewed)) &&
+              ((await ruleDocsChanged(workspace, complianceRules, reviewed, headSha)) ||
+                (await guidanceChangedSince(
+                  workspace,
+                  baseSha,
+                  reviewed,
+                  guidelineFiles,
+                  (found) => withoutBudgetNote(formatRuleText(found)),
+                  withoutBudgetNote(guidelines),
+                ))),
           })
         : undefined;
     const recheckFiles = complianceRecheck?.files;

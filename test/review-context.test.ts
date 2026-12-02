@@ -13,6 +13,7 @@ import {
   applicableGuidelines,
   canCheckGlobalGuidelinesInMain,
   deliveredGuidelinePaths,
+  withoutBudgetNote,
   citedGuidelineSections,
   discoverGuidelines,
   formatContextBudget,
@@ -344,6 +345,15 @@ test('delivered guideline paths are the docs a formatted block opens a fragment 
     [...deliveredGuidelinePaths(formatted, ['AGENTS.md', 'docs/a.md (§2)', 'docs/LOG.md'])],
     ['AGENTS.md', 'docs/a.md'],
   );
+});
+
+test('the budget note is not part of the rule text', () => {
+  assert.equal(
+    withoutBudgetNote('### AGENTS.md\nRules.\n\n### Review guidance budget\nD9 skipped.'),
+    '### AGENTS.md\nRules.',
+  );
+  assert.equal(withoutBudgetNote('### Review guidance budget\nAll skipped.'), '');
+  assert.equal(withoutBudgetNote('### AGENTS.md\nRules.'), '### AGENTS.md\nRules.');
 });
 
 describe('formatContextBudget', () => {

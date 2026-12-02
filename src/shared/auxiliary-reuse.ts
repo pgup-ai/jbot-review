@@ -91,6 +91,16 @@ export async function planComplianceRecheck(input: {
   };
 }
 
+/** The rule sources compliance's change check watches: the documents its prompt delivers, plus `always`. */
+export function complianceRuleSources<T extends { paths: string[]; prEdited: string[] }>(
+  rules: T,
+  delivered: Set<string>,
+  always: string[],
+): T {
+  const watched = (path: string) => delivered.has(path) || always.includes(path);
+  return { ...rules, paths: rules.paths.filter(watched), prEdited: rules.prEdited.filter(watched) };
+}
+
 export function isRoutineDocumentation(paths: string[]): boolean {
   return (
     paths.length > 0 &&
