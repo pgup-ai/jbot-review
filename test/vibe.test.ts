@@ -16,6 +16,7 @@ import {
   runVibeReview,
   vibeEnv,
   vibeExportUsage,
+  vibeCallTimings,
   vibeGenerationMs,
 } from '../src/shared/vibe.ts';
 import { selectReviewBackends } from '../src/shared/backend-selection.ts';
@@ -133,6 +134,49 @@ describe('vibe backend', () => {
     ].join('\n');
     assert.equal(vibeGenerationMs(streamed), 1000);
     assert.equal(vibeGenerationMs('not json'), undefined);
+  });
+
+  it('times each model call from the journal with its own usage, skipping tool actions', () => {
+    const at = (time_unix_ms: number) =>
+      JSON.stringify({ type: 'core_input', payload: { input: { determinism: { time_unix_ms } } } });
+    const intent = (action_id: string, kind: string) =>
+      JSON.stringify({ type: 'action_intent', payload: { action_id, kind } });
+    const result = (action_id: string, usage?: object) =>
+      JSON.stringify({
+        type: 'action_result',
+        payload: { action_id, result: { result: { usage } } },
+      });
+    // Shape of a real run: call 1 issues a tool, the tool runs, call 2 answers.
+    const calls = [
+      at(1000),
+      intent('c1', 'completion'),
+      result('c1', { input_tokens: 7643, cached_input_tokens: 3328, output_tokens: 107 }),
+      at(4190),
+      intent('t1', 'tool'),
+      result('t1'),
+      at(4580),
+      intent('c2', 'completion'),
+      result('c2', {
+        input_tokens: 8879,
+        cached_input_tokens: 7552,
+        output_tokens: 25,
+        reasoning_tokens: 5,
+      }),
+      at(5538),
+      'not json',
+    ];
+    const opening = JSON.stringify({ sequence: 1, type: 'command_reserved' });
+    // Reasoning is part of output_tokens, so it is not added again.
+    assert.deepEqual(vibeCallTimings([opening, ...calls].join('\n')), {
+      complete: true,
+      calls: [
+        { ms: 3190, context: 7643, cached: 3328, output: 107 },
+        { ms: 958, context: 8879, cached: 7552, output: 25 },
+      ],
+    });
+    // A journal whose first segment Vibe dropped after a snapshot is marked incomplete.
+    const resumed = JSON.stringify({ sequence: 31, type: 'command_reserved' });
+    assert.equal(vibeCallTimings([resumed, ...calls].join('\n')).complete, false);
   });
 
   it('reports uncached input separately from cache reads', () => {
