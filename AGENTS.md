@@ -76,14 +76,15 @@ cleanup pass and `jbot-review-pr-self-review` before opening or updating a PR.
    documentation-only follow-ups with unchanged base and policy. Incremental
    follow-ups may also reuse a matching completed guideline pass when no scoped
    rule applies and complete global guidance is delivered in the main prompt;
-   unknown scope or incomplete guidance keeps the pass enabled. A full
-   follow-up may run the guideline pass only on files whose own edits changed
-   since the latest review's completed pass under the same pass policy and the
-   same text of the rule documents its prompt delivers, plus the control files
-   and rule-checks list (a doc the prompt leaves out cannot change what a recheck
-   applies); the
-   report and telemetry show that scope, and explicit reruns and
-   unavailable history check every file. Main review
+   unknown scope or incomplete guidance keeps the pass enabled. Within a full
+   review, the guideline pass may check only files whose own edits changed
+   since the latest review's completed pass, under the same pass policy and with
+   the same delivered rules: the documents its prompt carries, the control files
+   and the rule-checks list unchanged, and the prompt's rule text identical to
+   the one formatted at that pass's fork for today's files (a document the prompt
+   leaves out cannot change what a recheck applies). Deleted guideline sources,
+   incomplete discovery, explicit reruns and unavailable history check every
+   file; the report and telemetry show that scope. Main review
    still covers its selected scope and verification remains enabled. Repeat-comment noise is handled downstream by
    `suppressPreviouslyReported`, not by narrowing the model's input.
    With `JBOT_RULES_ONLY_TESTS` (on by default), new test-case files (matched by
