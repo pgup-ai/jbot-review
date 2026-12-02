@@ -279,15 +279,6 @@ export function vibeCallTimings(journal: string): {
   return { complete: first === 1, calls };
 }
 
-function readVibeJournal(outputDir: string): string {
-  const dir = join(outputDir, 'session', 'journal');
-  return readdirSync(dir)
-    .filter((name) => name.endsWith('.jsonl'))
-    .sort()
-    .map((name) => readFileSync(join(dir, name), 'utf8'))
-    .join('\n');
-}
-
 export function vibeExportUsage(raw: string): PromptTokenUsage | undefined {
   const usage = (JSON.parse(raw) as { usage?: Record<string, unknown> }).usage;
   if (!usage) return undefined;
@@ -606,7 +597,13 @@ async function spawnVibePrompt(
     // A run killed before Vibe wrote its export reports no usage.
   }
   try {
-    log(`${label} vibe timing: ${JSON.stringify(vibeCallTimings(readVibeJournal(outputDir)))}`);
+    const journalDir = join(outputDir, 'session', 'journal');
+    const journal = readdirSync(journalDir)
+      .filter((name) => name.endsWith('.jsonl'))
+      .sort()
+      .map((name) => readFileSync(join(journalDir, name), 'utf8'))
+      .join('\n');
+    log(`${label} vibe timing: ${JSON.stringify(vibeCallTimings(journal))}`);
   } catch {
     // No journal: Vibe stopped before its first model call.
   }
