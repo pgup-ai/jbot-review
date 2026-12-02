@@ -331,6 +331,7 @@ import {
   applicableGuidelines,
   canCheckGlobalGuidelinesInMain,
   citedGuidelineSections,
+  deliveredGuidelinePaths,
   formatGuidelines,
   formatRankedGuidelines,
   formatFinderGuidelines,
@@ -3089,6 +3090,21 @@ async function runReviewPipeline(params: {
     const complianceDecided = auxiliaryDecisions.some(
       (decision) => decision.session === 'guideline-compliance',
     );
+    // A recheck applies only the rule text its prompt delivers: other docs changing leaves the
+    // earlier audit of unchanged edits standing. Control files and the rule-checks list always count.
+    const deliveredRules = deliveredGuidelinePaths(
+      complianceGuidelines,
+      applicable.docs.map((doc) => doc.label),
+    );
+    const delivered = (path: string) =>
+      deliveredRules.has(path) ||
+      path === RULE_CHECKS_PATH ||
+      GUIDELINE_CONTROL_FILES.includes(path);
+    const complianceRules = {
+      ...rules,
+      paths: rules.paths.filter(delivered),
+      prEdited: rules.prEdited.filter(delivered),
+    };
     // Compliance folded into main review (sweep) or a lens (joint) keeps its full scope.
     // Explicit reruns re-attest every file.
     const complianceRecheck =
@@ -3108,7 +3124,8 @@ async function runReviewPipeline(params: {
             head: headSha,
             files,
             audited: (base, head) => compareCommitFiles(octokit, owner, repo, base, head),
-            rulesChangedSince,
+            rulesChangedSince: (reviewed) =>
+              ruleDocsChanged(workspace, complianceRules, reviewed, headSha),
           })
         : undefined;
     const recheckFiles = complianceRecheck?.files;
@@ -3118,6 +3135,9 @@ async function runReviewPipeline(params: {
       files: recheckFiles?.length ?? files.length,
       totalFiles: files.length,
       ...(auditedHead ? { reviewedHead: auditedHead } : {}),
+      ...(recheckFiles && auditedHead && (await rulesChangedSince(auditedHead))
+        ? { rulesChangedOutsidePrompt: true }
+        : {}),
     };
     if (!complianceDecided)
       log(

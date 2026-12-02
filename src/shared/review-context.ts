@@ -1939,6 +1939,19 @@ function omittedLabelText(labels: string[]): string {
     : `omitted file(s): ${joined}`;
 }
 
+/** Paths of the docs whose text `formatted` carries, by the `### label` heading each rendered fragment opens with. */
+export function deliveredGuidelinePaths(formatted: string, labels: string[]): Set<string> {
+  const headings = new Set(
+    formatted
+      .split('\n')
+      .filter((line) => line.startsWith('### '))
+      .map((line) => line.slice(4).replace(/ \[part \d+\/\d+\]$/, '')),
+  );
+  return new Set(
+    labels.filter((label) => headings.has(label)).map((label) => label.replace(/ \(.*\)$/, '')),
+  );
+}
+
 /**
  * Full guideline render: every loaded doc, plus the budget notice (when the
  * total discovery budget was exhausted) and the referenced-but-not-loaded

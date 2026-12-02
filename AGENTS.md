@@ -78,8 +78,10 @@ cleanup pass and `jbot-review-pr-self-review` before opening or updating a PR.
    rule applies and complete global guidance is delivered in the main prompt;
    unknown scope or incomplete guidance keeps the pass enabled. A full
    follow-up may run the guideline pass only on files whose own edits changed
-   since the latest review's completed pass under the same pass policy and rule
-   documents; the
+   since the latest review's completed pass under the same pass policy and the
+   same text of the rule documents its prompt delivers, plus the control files
+   and rule-checks list (a doc the prompt leaves out cannot change what a recheck
+   applies); the
    report and telemetry show that scope, and explicit reruns and
    unavailable history check every file. Main review
    still covers its selected scope and verification remains enabled. Repeat-comment noise is handled downstream by
