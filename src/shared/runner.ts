@@ -3341,7 +3341,7 @@ async function runReviewPipeline(params: {
         };
         // Supersedes the scheduling line above, so the log and telemetry name the same scope.
         log(
-          `Auxiliary scheduling: ${JSON.stringify({ session: 'guideline-compliance', action: 'run', reason: 'full-review', ...complianceScope })}`,
+          `Auxiliary scheduling: ${JSON.stringify({ session: 'guideline-compliance', action: 'run', ...complianceScope })}`,
         );
       }
     }
