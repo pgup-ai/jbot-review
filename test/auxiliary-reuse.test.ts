@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import {
   auxiliaryBaselines,
   auxiliaryPolicy,
+  complianceGroups,
+  documentSplitPays,
   isRoutineDocumentation,
   planAuxiliaryReuse,
   planComplianceRecheck,
@@ -224,4 +226,32 @@ test('a changed rule document is re-checked on every file, the others only on ed
     assert.equal(plan.files, undefined);
     assert.equal(plan.fullDocs, undefined);
   }
+});
+
+test('the document split runs when it adds no page or shrinks the slowest page', () => {
+  assert.equal(documentSplitPays([900], [1000]), true);
+  assert.equal(documentSplitPays([600, 600], [900, 900]), true);
+  // Small pages are mostly PR context: a second page repeats it for no shorter page.
+  assert.equal(documentSplitPays([980, 1010], [1000]), false);
+  assert.equal(documentSplitPays([700, 300], [1000]), true);
+  assert.equal(documentSplitPays(undefined, [1000]), false);
+  assert.equal(documentSplitPays([700, 300], undefined), true);
+});
+
+test('the compliance fallback for changed documents checks every rule on every file', () => {
+  const every = [{ files: 'every', docs: 'every' }];
+  assert.deepEqual(complianceGroups({ files: ['b.ts'], fullDocs: ['docs/API.md'] }), {
+    full: every,
+    split: [
+      { files: 'every', docs: 'changed' },
+      { files: 'edited', docs: 'unchanged' },
+    ],
+  });
+  assert.deepEqual(complianceGroups({ files: [], fullDocs: ['docs/API.md'] }).split, [
+    { files: 'every', docs: 'changed' },
+  ]);
+  assert.deepEqual(complianceGroups({ files: ['b.ts'] }), {
+    full: [{ files: 'edited', docs: 'every' }],
+  });
+  assert.deepEqual(complianceGroups({}), { full: every });
 });

@@ -23,7 +23,10 @@ import { isDefinitiveApprovalRejection, type AutoApprovalDecision } from './appr
 import {
   auxiliaryPolicy,
   planAuxiliaryReuse,
+  complianceGroups,
+  documentSplitPays,
   planComplianceRecheck,
+  type ComplianceGroup,
   withAuxiliaryBaselines,
   type AuxiliaryBaseline,
 } from './auxiliary-reuse.ts';
@@ -3128,10 +3131,10 @@ async function runReviewPipeline(params: {
             changedRules,
           })
         : undefined;
-    const recheckFiles = complianceRecheck?.files;
-    const fullDocs = complianceRecheck?.fullDocs;
+    let recheckFiles = complianceRecheck?.files;
+    let fullDocs = complianceRecheck?.fullDocs;
     const auditedHead = complianceRecheck?.baseline?.head;
-    const complianceScope = complianceRecheck && {
+    let complianceScope = complianceRecheck && {
       reason: complianceRecheck.reason,
       files: recheckFiles?.length ?? files.length,
       totalFiles: files.length,
@@ -3275,36 +3278,69 @@ async function runReviewPipeline(params: {
         files.filter((file) => recheck.has(file.filename)),
         { requestedShards: options.reviewShards },
       );
-    // Changed rule documents against every file, the rest against the files whose edits changed.
-    const complianceGroups = (
-      fullDocs
-        ? [
-            {
-              shards: everyFileShards,
-              rules: guidelinesWhere((path) => fullDocs.includes(path)),
-              recheckNote: false,
-            },
-            ...(recheckShards
-              ? [
-                  {
-                    shards: recheckShards,
-                    rules: guidelinesWhere((path) => !fullDocs.includes(path)),
-                    recheckNote: true,
-                  },
-                ]
-              : []),
-          ].map((group) => ({
-            ...group,
-            rules: withEnforcedRuleChecks(group.rules, enforcedRules),
-          }))
-        : [
-            {
-              shards: recheckShards || everyFileShards,
-              rules: complianceGuidelines,
-              recheckNote: Boolean(recheckShards),
-            },
-          ]
-    ).filter((group) => group.rules);
+    const complianceRules = (docs: ComplianceGroup['docs']) =>
+      docs === 'every'
+        ? complianceGuidelines
+        : withEnforcedRuleChecks(
+            guidelinesWhere((path) => Boolean(fullDocs?.includes(path)) === (docs === 'changed')),
+            enforcedRules,
+          );
+    const planCompliance = (groups: ComplianceGroup[]) =>
+      groups
+        .map((group) => ({
+          shards: group.files === 'edited' && recheckShards ? recheckShards : everyFileShards,
+          rules: complianceRules(group.docs),
+          recheckNote: group.files === 'edited',
+        }))
+        .filter((group) => group.rules)
+        .flatMap((group) =>
+          buildAuxiliaryPlans({
+            coreContext: joinContext(
+              fullCoreContext,
+              options.experiment.contextPack ? COMPLIANCE_PACK_NOTE : '',
+              group.recheckNote ? COMPLIANCE_RECHECK_NOTE : '',
+            ),
+            shards: group.shards,
+            budget: auxPromptBudget,
+            renderPrompt: (context, rules) =>
+              assembleGuidelineCompliancePrompt(context, rules, complianceReportTool),
+            guidelines: group.rules,
+            guidelineLabels: (followupGuidelines ?? discoveredGuidelines).docs.map(
+              (doc) => doc.label,
+            ),
+            evidenceReserveBytes: REVIEW_EVIDENCE_BYTES,
+            embeddedFirstPrompt: options.experiment.contextPack,
+            numberedDiff: options.experiment.contextPack,
+          }),
+        )
+        .map((page, index) => ({ ...page, label: `auxiliary-page-${index + 1}` }));
+    const groupOptions = complianceGroups({ files: recheckFiles, fullDocs });
+    let compliancePageGroups = groupOptions.full;
+    if (groupOptions.split) {
+      const pageBytes = (groups: ComplianceGroup[]) => {
+        try {
+          return planCompliance(groups).map((page) => page.promptBytes ?? 0);
+        } catch {
+          return undefined;
+        }
+      };
+      const splitPages = pageBytes(groupOptions.split);
+      const fullPages = pageBytes(groupOptions.full);
+      if (documentSplitPays(splitPages, fullPages)) compliancePageGroups = groupOptions.split;
+      else {
+        log(
+          `Compliance recheck: the per-document split's pages (${splitPages?.join(', ') ?? 'unplannable'} bytes) do not beat every rule on every file (${fullPages?.join(', ')} bytes); checking every file against every rule.`,
+        );
+        recheckFiles = undefined;
+        fullDocs = undefined;
+        complianceScope = {
+          reason: 'guidelines-changed',
+          files: files.length,
+          totalFiles: files.length,
+          ...(auditedHead ? { reviewedHead: auditedHead } : {}),
+        };
+      }
+    }
     const buildPagePack = async (plan: ShardPlan, budgetBytes: number, signal: AbortSignal) =>
       buildContextPack(
         planPageFiles(plan.units ?? []),
@@ -3631,34 +3667,17 @@ async function runReviewPipeline(params: {
       const packPages = options.experiment.contextPack && (!lens || toolLessAux);
       // The pack's callers replace the usage list; pages it cannot serve get it back as a trailer.
       const usageTrailer = lens && packPages ? blastRadiusBlock : '';
-      const groups = lens
-        ? [
-            {
-              coreContext: joinContext(
-                UNTRUSTED_PR_CONTENT_NOTE,
-                ...lensContextBlocks.filter((block) => block !== usageTrailer),
-                rulesOnlyContext,
-              ),
-              shards,
-              rules: lensRules,
-            },
-          ]
-        : complianceGroups.map((group) => ({
-            ...group,
+      const plans = lens
+        ? buildAuxiliaryPlans({
             coreContext: joinContext(
-              fullCoreContext,
-              packPages ? COMPLIANCE_PACK_NOTE : '',
-              group.recheckNote ? COMPLIANCE_RECHECK_NOTE : '',
+              UNTRUSTED_PR_CONTENT_NOTE,
+              ...lensContextBlocks.filter((block) => block !== usageTrailer),
+              rulesOnlyContext,
             ),
-          }));
-      const plans = groups
-        .flatMap((group) =>
-          buildAuxiliaryPlans({
-            coreContext: group.coreContext,
-            shards: group.shards,
+            shards,
             budget: auxPromptBudget,
             renderPrompt: render,
-            guidelines: group.rules,
+            guidelines: lensRules,
             guidelineLabels: (followupGuidelines ?? discoveredGuidelines).docs.map(
               (doc) => doc.label,
             ),
@@ -3666,9 +3685,8 @@ async function runReviewPipeline(params: {
               REVIEW_EVIDENCE_BYTES + (usageTrailer ? Buffer.byteLength(usageTrailer) + 2 : 0),
             embeddedFirstPrompt: packPages,
             numberedDiff: packPages,
-          }),
-        )
-        .map((page, index) => ({ ...page, label: `auxiliary-page-${index + 1}` }));
+          })
+        : planCompliance(compliancePageGroups);
       const packs = packPages
         ? await addContextPack({
             plans,

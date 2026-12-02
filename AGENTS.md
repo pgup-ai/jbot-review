@@ -79,7 +79,7 @@ cleanup pass and `jbot-review-pr-self-review` before opening or updating a PR.
    unknown scope or incomplete guidance keeps the pass enabled. A full
    follow-up may run the guideline pass only on files whose own edits changed
    since the latest review's completed pass under the same pass policy; when
-   rule documents changed since then, it checks those documents against every
+   rule documents changed since then, it may check those documents against every
    file and the unchanged ones against those files, and a change it cannot pin
    to documents (a control file, the rule-checks list, a deleted or unlisted
    guide) checks every file against every rule. The

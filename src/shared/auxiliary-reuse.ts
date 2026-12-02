@@ -115,6 +115,39 @@ export async function planComplianceRecheck(input: {
   };
 }
 
+export interface ComplianceGroup {
+  files: 'every' | 'edited';
+  docs: 'every' | 'changed' | 'unchanged';
+}
+
+/** The page groups a recheck plan allows: `full` always, `split` only when documents changed. */
+export function complianceGroups(plan: { files?: string[]; fullDocs?: string[] }): {
+  full: ComplianceGroup[];
+  split?: ComplianceGroup[];
+} {
+  const edited = Boolean(plan.files?.length);
+  if (!plan.fullDocs) return { full: [{ files: edited ? 'edited' : 'every', docs: 'every' }] };
+  // Without the split, changed rules reach every file.
+  return {
+    full: [{ files: 'every', docs: 'every' }],
+    split: [
+      { files: 'every', docs: 'changed' },
+      ...(edited ? [{ files: 'edited' as const, docs: 'unchanged' as const }] : []),
+    ],
+  };
+}
+
+/**
+ * Each page repeats the PR context, and pages run in parallel. The per-document split pays when it
+ * adds no page, or when its extra page buys a slowest page at least a quarter smaller. Arguments are
+ * each plan's page prompt sizes; unplannable means undefined.
+ */
+export function documentSplitPays(split?: number[], full?: number[]): boolean {
+  if (!split) return false;
+  if (!full || split.length <= full.length) return true;
+  return Math.max(...split) <= 0.75 * Math.max(...full);
+}
+
 export function isRoutineDocumentation(paths: string[]): boolean {
   return (
     paths.length > 0 &&
