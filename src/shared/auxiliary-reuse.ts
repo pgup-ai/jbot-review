@@ -143,7 +143,8 @@ export function complianceGroups(plan: { files?: string[]; fullDocs?: string[] }
  * each plan's page prompt sizes; unplannable means undefined.
  */
 export function documentSplitPays(split?: number[], full?: number[]): boolean {
-  if (!split) return false;
+  // An empty split checks nothing, so it never replaces the full recheck.
+  if (!split?.length) return false;
   if (!full || split.length <= full.length) return true;
   return Math.max(...split) <= 0.75 * Math.max(...full);
 }

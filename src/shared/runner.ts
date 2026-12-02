@@ -6587,7 +6587,7 @@ export function buildBody(
     const docs = recheck.fullDocs?.map((path) => `\`${path}\``);
     lines.push(
       docs
-        ? `**Guideline compliance:** re-checked every file against ${formatFileList(docs)}, which changed since ${since}, and ${recheck.files} of ${recheck.totalFiles} files against the other rules; the rest have the same edits as then and keep that review's results.`
+        ? `**Guideline compliance:** re-checked every file against ${formatFileList(docs)}, which changed or became newly referenced since ${since}, and ${recheck.files} of ${recheck.totalFiles} files against the other rules; the rest have the same edits as then and keep that review's results.`
         : recheck.files
           ? `**Guideline compliance:** re-checked ${recheck.files} of ${recheck.totalFiles} files; the others have the same edits as at ${since} and keep that review's results.`
           : `**Guideline compliance:** every file has the same edits as at ${since}, so that review's results stand.`,

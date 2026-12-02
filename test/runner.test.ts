@@ -1842,7 +1842,7 @@ it('marks incomplete review bodies without claiming an all-clear result', () => 
     });
   assert.match(
     recheck(0, ['docs/API.md']),
-    /re-checked every file against `docs\/API\.md`, which changed since \[`b{12}`\].*, and 0 of 40 files against the other rules/,
+    /re-checked every file against `docs\/API\.md`, which changed or became newly referenced since \[`b{12}`\].*, and 0 of 40 files against the other rules/,
   );
   assert.match(
     recheck(1),

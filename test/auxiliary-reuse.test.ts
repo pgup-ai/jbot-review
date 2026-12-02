@@ -235,6 +235,7 @@ test('the document split runs when it adds no page or shrinks the slowest page',
   assert.equal(documentSplitPays([980, 1010], [1000]), false);
   assert.equal(documentSplitPays([700, 300], [1000]), true);
   assert.equal(documentSplitPays(undefined, [1000]), false);
+  assert.equal(documentSplitPays([], [1000]), false);
   assert.equal(documentSplitPays([700, 300], undefined), true);
 });
 
