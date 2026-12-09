@@ -243,10 +243,10 @@ describe('xiaomi-token-plan-sgp (native Models.dev provider)', () => {
 });
 
 describe('Claude effort ladders', () => {
-  it('defaults Haiku 5+ to xhigh on every OpenCode route and keeps other Claude defaults', () => {
+  it('defaults Haiku 5+ to high on every OpenCode route and keeps other Claude defaults', () => {
     for (const providerID of ['anthropic', 'opencode', 'opencode-go']) {
       assert.deepEqual(defaultModelOptions(providerID, 'claude-haiku-5-5'), {
-        reasoningEffort: 'xhigh',
+        reasoningEffort: 'high',
       });
     }
     assert.deepEqual(defaultModelOptions('anthropic', 'claude-sonnet-4-6'), {

@@ -650,8 +650,8 @@ function claudeModelConfig(modelID: string): ModelConfig | undefined {
   if (version === 46) return { reasoningEfforts: ['low', 'medium', 'high', 'max'] };
   return {
     reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-    // Operator default: Haiku reviews at xhigh unless model-options says otherwise.
-    ...(family === 'haiku' ? { defaultReasoningEffort: 'xhigh' } : {}),
+    // Operator default: Haiku reviews at high unless model-options says otherwise.
+    ...(family === 'haiku' ? { defaultReasoningEffort: 'high' } : {}),
   };
 }
 
