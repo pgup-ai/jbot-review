@@ -50,7 +50,7 @@ RUN npm install -g @deepseek-ai/dsh@0.2.2-rc.1 \
 # opencode's npm package installs several builds of its binary (~240MB each) and hard-links
 # one to bin/opencode.exe; the image keeps that one.
 FROM base AS opencode-cli
-RUN npm install -g @opencode/cli@2.4.3 \
+RUN npm install -g @opencode/cli@2.5.0 \
   && npm cache clean --force \
   && cd /usr/local/lib/node_modules/@opencode/cli \
   && for b in node_modules/@opencode/cli-linux-*/bin/opencode; do \
@@ -67,7 +67,7 @@ RUN npm install -g @opencode/cli@2.4.3 \
 FROM base AS vibe-tools
 COPY --from=ghcr.io/astral-sh/uv:0.12.1@sha256:cf4eedcaa81655197f625739489effcbe71b61ceb1506f332c3facae5deceded /uv /usr/local/bin/uv
 RUN UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_INSTALL_DIR=/opt/uv/python \
-    uv tool install --python 3.14 mistral-vibe==3.1.5 \
+    uv tool install --python 3.14 mistral-vibe==3.2.2 \
   && rm -rf /root/.cache/uv \
   && vibe --version \
   && mkdir -p /vibe/opt /vibe/usr/local/bin \
@@ -103,7 +103,7 @@ FROM base AS opencode
 COPY --link --from=dsh-tools /usr/local/lib/node_modules/@deepseek-ai /usr/local/lib/node_modules/@deepseek-ai
 RUN ln -s ../lib/node_modules/@deepseek-ai/dsh/lib/bin.js /usr/local/bin/dsh && dsh --version
 # Use the amd64 baseline binary so runners without AVX2 work too.
-RUN npm install -g @opencode/cli-linux-x64-baseline@2.4.3 \
+RUN npm install -g @opencode/cli-linux-x64-baseline@2.5.0 \
   && ln -s /usr/local/lib/node_modules/@opencode/cli-linux-x64-baseline/bin/opencode /usr/local/bin/opencode \
   && npm cache clean --force \
   && opencode --version
