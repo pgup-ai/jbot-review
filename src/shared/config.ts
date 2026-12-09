@@ -300,12 +300,13 @@ const EFFORT_RESTRICTED_MODELS = {
   'glm-5.3-flash': GLM_5_3,
 } satisfies Record<string, ModelConfig>;
 
-// "only `"auto"` is supported for `tool_choice`" (opencode-go and Zen free, 2026-09-24; 1.2 on opencode-go, 2026-09-25).
+// "only `"auto"` is supported for `tool_choice`" (opencode-go and Zen free, 2026-09-24; 1.2 on opencode-go, 2026-09-25; ember on Zen free, 2026-12-08).
 const AUTO_TOOL_CHOICE_MODELS = {
   'muse-spark-1.2': { forcedToolChoice: false },
   'muse-spark-1.2-contributor': { forcedToolChoice: false },
   'muse-spark-1.3': { forcedToolChoice: false },
   'muse-spark-1.3-contributor': { forcedToolChoice: false },
+  'muse-ember-1.1': { forcedToolChoice: false },
 } satisfies Record<string, ModelConfig>;
 
 // Paired recall trials found more known defects at high effort, at greater latency.
