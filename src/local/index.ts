@@ -365,7 +365,7 @@ const INSTALL_HINTS: Record<string, string> = {
   [GROK_CLI_BIN]: 'npm i -g @xai-official/grok',
   [KILO_CLI_BIN]: 'npm i -g @kilocode/cli',
   [DIM_CLI_BIN]: 'npm i -g dimcode',
-  [VIBE_CLI_BIN]: 'uv tool install --python 3.14 mistral-vibe==3.1.5',
+  [VIBE_CLI_BIN]: 'uv tool install --python 3.14 mistral-vibe==3.2.2',
   [CURSOR_CLI_BIN]: 'curl -fsSL https://cursor.com/install | sh',
   [DEVIN_CLI_BIN]: 'curl -fsSL https://static.devin.ai/cli/3000.14.30821/setup.sh | bash',
 };

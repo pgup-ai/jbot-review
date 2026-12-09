@@ -29,7 +29,7 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 | `mistral`               | Models.dev           |      26 | `mistral/mistral-large-4`                                       |
 | `tokenrouter`           | Models.dev           |       2 | `tokenrouter/z-ai/glm-5.3-free`                                 |
 | `poolside`              | Models.dev           |       3 | `poolside/laguna-s-2.1`                                         |
-| `opencode`              | CLI snapshot         |      84 | `opencode/deepseek-v4.1-flash`                                  |
+| `opencode`              | CLI snapshot         |      87 | `opencode/deepseek-v4.1-flash`                                  |
 | `opencode-go`           | CLI snapshot         |      30 | `opencode-go/deepseek-v4.1-flash`                               |
 | `devin`                 | CLI (not enumerable) |       — | `devin/default`                                                 |
 | `commandcode`           | CLI snapshot         |      92 | `commandcode/default`                                           |
@@ -826,13 +826,13 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 
 ### `opencode`
 
-- Source: Docker-pinned npm package [`@opencode/cli@2.4.3`](https://www.npmjs.com/package/@opencode/cli) live provider catalog.
+- Source: Docker-pinned npm package [`@opencode/cli@2.5.0`](https://www.npmjs.com/package/@opencode/cli) live provider catalog.
 - Refresh/list: `npm run models:update` (read over a private V2 server’s API; export `OPENCODE_API_KEY`).
 - Note: Exact model values exposed by the pinned OpenCode V2 runtime; the server refreshes its Models.dev catalog at boot.
 
-84 J-Bot model values:
+87 J-Bot model values:
 
-- `opencode/beam-free`
+- `opencode/amazon-ergo-1.0`
 - `opencode/big-pickle`
 - `opencode/claude-fable-5`
 - `opencode/claude-fable-5-1`
@@ -845,13 +845,13 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `opencode/claude-opus-4-8`
 - `opencode/claude-opus-5`
 - `opencode/claude-opus-5-5`
-- `opencode/claude-sonnet-4-5`
 - `opencode/claude-sonnet-4-6`
 - `opencode/claude-sonnet-5`
 - `opencode/claude-sonnet-5-5`
 - `opencode/deepseek-v4-pro`
 - `opencode/deepseek-v4.1-flash` **(default)**
 - `opencode/deepseek-v4.1-flash-free`
+- `opencode/deepseek-v4.1-flash-ultra-fast`
 - `opencode/flint-40b-free`
 - `opencode/gemini-3.5-flash`
 - `opencode/gemini-3.5-flash-lite`
@@ -896,7 +896,6 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `opencode/grok-build-0.1`
 - `opencode/hy4-flash-free`
 - `opencode/iceman-free`
-- `opencode/kimi-k2.7-code`
 - `opencode/kimi-k3`
 - `opencode/kimi-k3.1-pro`
 - `opencode/mimo-v2.6-flash-free`
@@ -905,6 +904,7 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `opencode/minimax-m3`
 - `opencode/mistral-large-4`
 - `opencode/muse-ember-1.0`
+- `opencode/muse-ember-1.1-free`
 - `opencode/muse-spark-1.2`
 - `opencode/muse-spark-1.3`
 - `opencode/muse-wonder-1.0`
@@ -914,33 +914,34 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `opencode/qwen3.6-plus`
 - `opencode/qwen3.8-flash`
 - `opencode/qwen3.8-max`
+- `opencode/qwen3.8-omni-flash`
 - `opencode/seaglass-alpha-free`
+- `opencode/subq-savant-1.4-free`
 - `opencode/tidepool-alpha-free`
+- `opencode/tinsel-alpha-free`
 
 ### `opencode-go`
 
-- Source: Docker-pinned npm package [`@opencode/cli@2.4.3`](https://www.npmjs.com/package/@opencode/cli) live provider catalog.
+- Source: Docker-pinned npm package [`@opencode/cli@2.5.0`](https://www.npmjs.com/package/@opencode/cli) live provider catalog.
 - Refresh/list: `npm run models:update` (read over a private V2 server’s API; needs `OPENCODE_API_KEY`).
 - Note: Exact model values exposed by the pinned OpenCode V2 runtime; the server refreshes its Models.dev catalog at boot.
 
 30 J-Bot model values:
 
-- `opencode-go/beam-free`
+- `opencode-go/beam-contributor`
 - `opencode-go/claude-haiku-5-5`
 - `opencode-go/deepseek-v4-pro`
 - `opencode-go/deepseek-v4.1-flash` **(default)**
 - `opencode-go/gemini-4-argon`
 - `opencode-go/glm-5.3`
 - `opencode-go/glm-5.3-flash`
+- `opencode-go/glm-5.4`
 - `opencode-go/gpt-5.6-luna`
 - `opencode-go/gpt-6-luna`
 - `opencode-go/grok-4.7`
-- `opencode-go/hy3`
 - `opencode-go/hy4`
 - `opencode-go/hy4-flash`
-- `opencode-go/hy4-preview`
 - `opencode-go/iceman-contributor-free`
-- `opencode-go/kimi-k2.7-code`
 - `opencode-go/kimi-k3`
 - `opencode-go/kimi-k3.1-pro`
 - `opencode-go/longcat-2.5`
@@ -948,6 +949,7 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `opencode-go/mimo-v2.6-pro`
 - `opencode-go/minimax-m3`
 - `opencode-go/minimax-m3.1-flash`
+- `opencode-go/minimax-m4`
 - `opencode-go/muse-spark-1.2-contributor`
 - `opencode-go/muse-spark-1.3-contributor`
 - `opencode-go/qwen3.7-plus`
@@ -955,6 +957,7 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `opencode-go/qwen3.8-max`
 - `opencode-go/qwen4-max`
 - `opencode-go/step-5`
+- `opencode-go/subq-savant-1.4-free`
 
 ### `devin`
 
