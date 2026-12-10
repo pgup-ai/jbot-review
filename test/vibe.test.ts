@@ -8,7 +8,7 @@ import {
   buildVibeCliArgs,
   firstVibeKey,
   parseVibeStream,
-  vibeToolLogger,
+  vibeProgress,
   vibeExitError,
   VibeTimeLimitError,
   removeVibeHome,
@@ -111,9 +111,9 @@ describe('vibe backend', () => {
     assert.equal(parseVibeStream(`${stdout}\n${toolOnlyLast}`), '');
   });
 
-  it('logs each streamed tool call once, across chunk boundaries', () => {
+  it('logs each completed tool call once across chunks, and a heartbeat in between', () => {
     const logs: string[] = [];
-    const feed = vibeToolLogger('review', (msg) => logs.push(msg));
+    const progress = vibeProgress('review', (msg) => logs.push(msg), 0);
     const bash = JSON.stringify({
       type: 'effect',
       id: 'e1',
@@ -124,13 +124,16 @@ describe('vibe backend', () => {
       id: 'e2',
       detail: { kind: 'file_read', input: { file_path: 'src/a.ts', offset: 10 } },
     });
-    feed(
+    progress.feed(
       `${JSON.stringify({ type: 'message', role: 'assistant', content: [] })}\n${bash.slice(0, 20)}`,
+      1000,
     );
-    feed(`${bash.slice(20)}\n${bash}\n${read}\n`);
+    progress.feed(`${bash.slice(20)}\n${bash}\n${read}\n`, 5000);
+    progress.heartbeat(65_000);
     assert.deepEqual(logs, [
-      'review tool: command=git diff main...HEAD',
-      'review tool: file_path=src/a.ts',
+      'review tool done: command=git diff main...HEAD',
+      'review tool done: file_path=src/a.ts',
+      'review vibe progress: {"elapsedS":65,"toolCalls":2,"sinceLastEntryS":60}',
     ]);
   });
 

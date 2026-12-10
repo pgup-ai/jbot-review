@@ -181,29 +181,44 @@ export function parseVibeStream(stdout: string): string {
 }
 
 /**
- * Logs each tool call as Vibe streams it, so a long session shows activity before it
- * exits. An entry streamed again on update logs once.
+ * Live progress of one Vibe session. Vibe streams an entry only once it completes, so
+ * tool lines name finished calls; the heartbeat covers a long or hung model step or
+ * tool, which streams nothing until it ends.
  */
-export function vibeToolLogger(label: string, log: (msg: string) => void): (chunk: string) => void {
+export function vibeProgress(
+  label: string,
+  log: (msg: string) => void,
+  startedAt = Date.now(),
+): { feed: (chunk: string, now?: number) => void; heartbeat: (now?: number) => void } {
   const seen = new Set<unknown>();
   let pending = '';
-  return (chunk) => {
-    const lines = (pending + chunk).split('\n');
-    pending = lines.pop()!;
-    for (const line of lines) {
-      try {
-        const { type, id, detail } = JSON.parse(line) as {
-          type?: unknown;
-          id?: unknown;
-          detail?: { input?: unknown };
-        };
-        if (type !== 'effect' || seen.has(id)) continue;
-        seen.add(id);
-        log(`${label} tool: ${describeToolCall({ input: detail?.input })}`);
-      } catch {
-        // Non-JSON lines carry no tool call.
+  let lastEntryAt = startedAt;
+  return {
+    feed(chunk, now = Date.now()) {
+      const lines = (pending + chunk).split('\n');
+      pending = lines.pop()!;
+      for (const line of lines) {
+        try {
+          const { type, id, detail } = JSON.parse(line) as {
+            type?: unknown;
+            id?: unknown;
+            detail?: { input?: unknown };
+          };
+          lastEntryAt = now;
+          if (type !== 'effect' || seen.has(id)) continue;
+          seen.add(id);
+          log(`${label} tool done: ${describeToolCall({ input: detail?.input })}`);
+        } catch {
+          // Non-JSON lines carry no entry.
+        }
       }
-    }
+    },
+    heartbeat(now = Date.now()) {
+      const s = (ms: number) => Math.round(ms / 1000);
+      log(
+        `${label} vibe progress: ${JSON.stringify({ elapsedS: s(now - startedAt), toolCalls: seen.size, sinceLastEntryS: s(now - lastEntryAt) })}`,
+      );
+    },
   };
 }
 
@@ -596,6 +611,9 @@ async function spawnVibePrompt(
   writeFileSync(promptFile, prompt, { mode: 0o600 });
   writeFileSync(join(home, '.gitconfig'), safeDirectoryGitConfig(workspace), { mode: 0o600 });
   log(`Calling ${label} prompt (agent=vibe-cli, model=${model})`);
+  const progress = vibeProgress(label, log);
+  const heartbeat = setInterval(() => progress.heartbeat(), 60_000);
+  heartbeat.unref();
   // Under the backend's process scope, so an aborted session kills Vibe's process group.
   const result = await runCliProcess(
     VIBE_CLI_BIN,
@@ -611,9 +629,9 @@ async function spawnVibePrompt(
       env: vibeEnv(home, options.runtime.apiKeyFor(model)),
       timeoutMs: Math.max(1, budgetMs),
       timeoutMessage: `vibe ${label} prompt timed out after ${Math.round(budgetMs / 1000)}s (model=${model})`,
-      onStdout: vibeToolLogger(label, log),
+      onStdout: (chunk) => progress.feed(chunk),
     },
-  );
+  ).finally(() => clearInterval(heartbeat));
   let outcome: unknown;
   try {
     const exported = readFileSync(join(outputDir, 'export.json'), 'utf8');
