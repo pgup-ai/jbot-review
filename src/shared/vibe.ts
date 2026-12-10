@@ -20,6 +20,7 @@ import {
   type PromptTokenUsage,
   type TokenUsageRecorder,
 } from './opencode.ts';
+import { describeToolCall } from './opencode-session.ts';
 import { defaultModelOptions, supportedModelOptions } from './config.ts';
 import { safeDirectoryGitConfig } from './git.ts';
 import { IncompleteReviewError } from './types.ts';
@@ -177,6 +178,48 @@ export function parseVibeStream(stdout: string): string {
       .join('');
   }
   return text.trim();
+}
+
+/**
+ * Live progress of one Vibe session. Vibe streams an entry only once it completes, so
+ * tool lines name finished calls; the heartbeat covers a long or hung model step or
+ * tool, which streams nothing until it ends.
+ */
+export function vibeProgress(
+  label: string,
+  log: (msg: string) => void,
+  startedAt = Date.now(),
+): { feed: (chunk: string, now?: number) => void; heartbeat: (now?: number) => void } {
+  const seen = new Set<unknown>();
+  let pending = '';
+  let lastEntryAt = startedAt;
+  return {
+    feed(chunk, now = Date.now()) {
+      const lines = (pending + chunk).split('\n');
+      pending = lines.pop()!;
+      for (const line of lines) {
+        try {
+          const { type, id, detail } = JSON.parse(line) as {
+            type?: unknown;
+            id?: unknown;
+            detail?: { input?: unknown };
+          };
+          lastEntryAt = now;
+          if (type !== 'effect' || seen.has(id)) continue;
+          seen.add(id);
+          log(`${label} tool done: ${describeToolCall({ input: detail?.input })}`);
+        } catch {
+          // Non-JSON lines carry no entry.
+        }
+      }
+    },
+    heartbeat(now = Date.now()) {
+      const s = (ms: number) => Math.round(ms / 1000);
+      log(
+        `${label} vibe progress: ${JSON.stringify({ elapsedS: s(now - startedAt), toolCalls: seen.size, sinceLastEntryS: s(now - lastEntryAt) })}`,
+      );
+    },
+  };
 }
 
 /**
@@ -568,23 +611,33 @@ async function spawnVibePrompt(
   writeFileSync(promptFile, prompt, { mode: 0o600 });
   writeFileSync(join(home, '.gitconfig'), safeDirectoryGitConfig(workspace), { mode: 0o600 });
   log(`Calling ${label} prompt (agent=vibe-cli, model=${model})`);
-  // Under the backend's process scope, so an aborted session kills Vibe's process group.
-  const result = await runCliProcess(
-    VIBE_CLI_BIN,
-    buildVibeCliArgs({
-      model,
-      modelOptions: options.modelOptions,
-      promptFile,
-      outputDir,
-      timeLimitSeconds: Math.max(1, Math.ceil((budgetMs - VIBE_WRAP_UP_MS) / 1000)),
-    }),
-    {
-      cwd: workspace,
-      env: vibeEnv(home, options.runtime.apiKeyFor(model)),
-      timeoutMs: Math.max(1, budgetMs),
-      timeoutMessage: `vibe ${label} prompt timed out after ${Math.round(budgetMs / 1000)}s (model=${model})`,
-    },
-  );
+  const progress = vibeProgress(label, log);
+  const heartbeat = setInterval(() => progress.heartbeat(), 60_000);
+  heartbeat.unref();
+  let result: Awaited<ReturnType<typeof runCliProcess>>;
+  try {
+    // Under the backend's process scope, so an aborted session kills Vibe's process group.
+    result = await runCliProcess(
+      VIBE_CLI_BIN,
+      buildVibeCliArgs({
+        model,
+        modelOptions: options.modelOptions,
+        promptFile,
+        outputDir,
+        timeLimitSeconds: Math.max(1, Math.ceil((budgetMs - VIBE_WRAP_UP_MS) / 1000)),
+      }),
+      {
+        cwd: workspace,
+        env: vibeEnv(home, options.runtime.apiKeyFor(model)),
+        timeoutMs: Math.max(1, budgetMs),
+        timeoutMessage: `vibe ${label} prompt timed out after ${Math.round(budgetMs / 1000)}s (model=${model})`,
+        onStdout: (chunk) => progress.feed(chunk),
+      },
+    );
+  } finally {
+    // runCliProcess can throw before returning its promise.
+    clearInterval(heartbeat);
+  }
   let outcome: unknown;
   try {
     const exported = readFileSync(join(outputDir, 'export.json'), 'utf8');
