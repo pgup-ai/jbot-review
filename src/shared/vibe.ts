@@ -614,24 +614,30 @@ async function spawnVibePrompt(
   const progress = vibeProgress(label, log);
   const heartbeat = setInterval(() => progress.heartbeat(), 60_000);
   heartbeat.unref();
-  // Under the backend's process scope, so an aborted session kills Vibe's process group.
-  const result = await runCliProcess(
-    VIBE_CLI_BIN,
-    buildVibeCliArgs({
-      model,
-      modelOptions: options.modelOptions,
-      promptFile,
-      outputDir,
-      timeLimitSeconds: Math.max(1, Math.ceil((budgetMs - VIBE_WRAP_UP_MS) / 1000)),
-    }),
-    {
-      cwd: workspace,
-      env: vibeEnv(home, options.runtime.apiKeyFor(model)),
-      timeoutMs: Math.max(1, budgetMs),
-      timeoutMessage: `vibe ${label} prompt timed out after ${Math.round(budgetMs / 1000)}s (model=${model})`,
-      onStdout: (chunk) => progress.feed(chunk),
-    },
-  ).finally(() => clearInterval(heartbeat));
+  let result: Awaited<ReturnType<typeof runCliProcess>>;
+  try {
+    // Under the backend's process scope, so an aborted session kills Vibe's process group.
+    result = await runCliProcess(
+      VIBE_CLI_BIN,
+      buildVibeCliArgs({
+        model,
+        modelOptions: options.modelOptions,
+        promptFile,
+        outputDir,
+        timeLimitSeconds: Math.max(1, Math.ceil((budgetMs - VIBE_WRAP_UP_MS) / 1000)),
+      }),
+      {
+        cwd: workspace,
+        env: vibeEnv(home, options.runtime.apiKeyFor(model)),
+        timeoutMs: Math.max(1, budgetMs),
+        timeoutMessage: `vibe ${label} prompt timed out after ${Math.round(budgetMs / 1000)}s (model=${model})`,
+        onStdout: (chunk) => progress.feed(chunk),
+      },
+    );
+  } finally {
+    // runCliProcess can throw before returning its promise.
+    clearInterval(heartbeat);
+  }
   let outcome: unknown;
   try {
     const exported = readFileSync(join(outputDir, 'export.json'), 'utf8');
