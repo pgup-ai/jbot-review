@@ -8,6 +8,7 @@ import {
   buildVibeCliArgs,
   firstVibeKey,
   parseVibeStream,
+  vibeToolLogger,
   vibeExitError,
   VibeTimeLimitError,
   removeVibeHome,
@@ -108,6 +109,29 @@ describe('vibe backend', () => {
     assert.equal(parseVibeStream(stdout), '{"findings":[]}');
     const toolOnlyLast = JSON.stringify({ type: 'message', role: 'assistant', content: [] });
     assert.equal(parseVibeStream(`${stdout}\n${toolOnlyLast}`), '');
+  });
+
+  it('logs each streamed tool call once, across chunk boundaries', () => {
+    const logs: string[] = [];
+    const feed = vibeToolLogger('review', (msg) => logs.push(msg));
+    const bash = JSON.stringify({
+      type: 'effect',
+      id: 'e1',
+      detail: { kind: 'shell', input: { command: 'git diff main...HEAD' } },
+    });
+    const read = JSON.stringify({
+      type: 'effect',
+      id: 'e2',
+      detail: { kind: 'file_read', input: { file_path: 'src/a.ts', offset: 10 } },
+    });
+    feed(
+      `${JSON.stringify({ type: 'message', role: 'assistant', content: [] })}\n${bash.slice(0, 20)}`,
+    );
+    feed(`${bash.slice(20)}\n${bash}\n${read}\n`);
+    assert.deepEqual(logs, [
+      'review tool: command=git diff main...HEAD',
+      'review tool: file_path=src/a.ts',
+    ]);
   });
 
   it('counts model time between the prompt, tool calls and answer, excluding tool runs', () => {

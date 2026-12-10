@@ -1038,7 +1038,7 @@ export function abortOpencodeSessionsByLabel(
 }
 
 /** V2's tool events carry the call input but no tool name; its identifying string argument stands in. */
-function describeToolCall(props: Record<string, unknown>): string {
+export function describeToolCall(props: Record<string, unknown>): string {
   const input = props.input as Record<string, unknown> | undefined;
   const strings = new Map(
     Object.entries(input ?? {}).filter(

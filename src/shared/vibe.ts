@@ -20,6 +20,7 @@ import {
   type PromptTokenUsage,
   type TokenUsageRecorder,
 } from './opencode.ts';
+import { describeToolCall } from './opencode-session.ts';
 import { defaultModelOptions, supportedModelOptions } from './config.ts';
 import { safeDirectoryGitConfig } from './git.ts';
 import { IncompleteReviewError } from './types.ts';
@@ -177,6 +178,33 @@ export function parseVibeStream(stdout: string): string {
       .join('');
   }
   return text.trim();
+}
+
+/**
+ * Logs each tool call as Vibe streams it, so a long session shows activity before it
+ * exits. An entry streamed again on update logs once.
+ */
+export function vibeToolLogger(label: string, log: (msg: string) => void): (chunk: string) => void {
+  const seen = new Set<unknown>();
+  let pending = '';
+  return (chunk) => {
+    const lines = (pending + chunk).split('\n');
+    pending = lines.pop()!;
+    for (const line of lines) {
+      try {
+        const { type, id, detail } = JSON.parse(line) as {
+          type?: unknown;
+          id?: unknown;
+          detail?: { input?: unknown };
+        };
+        if (type !== 'effect' || seen.has(id)) continue;
+        seen.add(id);
+        log(`${label} tool: ${describeToolCall({ input: detail?.input })}`);
+      } catch {
+        // Non-JSON lines carry no tool call.
+      }
+    }
+  };
 }
 
 /**
@@ -583,6 +611,7 @@ async function spawnVibePrompt(
       env: vibeEnv(home, options.runtime.apiKeyFor(model)),
       timeoutMs: Math.max(1, budgetMs),
       timeoutMessage: `vibe ${label} prompt timed out after ${Math.round(budgetMs / 1000)}s (model=${model})`,
+      onStdout: vibeToolLogger(label, log),
     },
   );
   let outcome: unknown;
