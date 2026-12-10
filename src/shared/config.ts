@@ -306,7 +306,8 @@ const AUTO_TOOL_CHOICE_MODELS = {
   'muse-spark-1.2-contributor': { forcedToolChoice: false },
   'muse-spark-1.3': { forcedToolChoice: false },
   'muse-spark-1.3-contributor': { forcedToolChoice: false },
-  'muse-ember-1.1': { forcedToolChoice: false },
+  // High found 4/12 known issues in two 2-PR runs vs 3/12 at low, for ~20 s more per PR.
+  'muse-ember-1.1': { forcedToolChoice: false, defaultReasoningEffort: 'high' },
 } satisfies Record<string, ModelConfig>;
 
 // Paired recall trials found more known defects at high effort, at greater latency.
