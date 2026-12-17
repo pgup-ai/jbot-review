@@ -1515,25 +1515,29 @@ async function runReviewPipeline(params: {
     }
     log(`Outcome telemetry: recorded ${priorThreadOutcomes.length} prior finding thread(s).`);
   }
-  const finalizedReviewIds = new Set<number>();
-  const finalizePriorResolvedReviews = async (resolvedThisRun: readonly string[]) => {
-    if (options.dryRun) return;
-    const finalized = await finalizeResolvedReviews({
-      octokit,
-      threadResolutionOctokit: params.threadResolutionOctokit,
-      owner,
-      repo,
-      pullNumber,
-      reviews: priorJbotReviewGroups.filter((review) => !finalizedReviewIds.has(review.id)),
-      resolvedThisRun,
-      log,
-    });
-    for (const id of finalized) finalizedReviewIds.add(id);
-  };
+  const finalizePriorResolvedReviews = async (
+    resolvedThisRun: readonly string[],
+    done: ReadonlySet<number> = new Set(),
+  ): Promise<number[]> =>
+    options.dryRun
+      ? []
+      : finalizeResolvedReviews({
+          octokit,
+          threadResolutionOctokit: params.threadResolutionOctokit,
+          owner,
+          repo,
+          pullNumber,
+          reviews: priorJbotReviewGroups.filter((review) => !done.has(review.id)),
+          resolvedThisRun,
+          log,
+        });
   // Started before any skip gate or model session, so a run cancelled by a
   // newer push still collapses reviews whose threads were all resolved by hand.
   // Not awaited here: its GitHub writes must not eat the review's time budget.
-  const earlyFinalize = finalizePriorResolvedReviews([]);
+  // Model-fallback attempts share the first attempt's pass.
+  const earlyFinalize = params.fallbackState
+    ? (params.fallbackState.earlyFinalize ??= finalizePriorResolvedReviews([]))
+    : finalizePriorResolvedReviews([]);
   let files = rawFiles.filter((f) => f.patch && !isNoiseFile(f.filename));
   // The "review done" 🚀 reaction means "the PR has no open jbot findings".
   // Skip paths below do NOT touch it: a no-reviewable-files or docs-only push
@@ -4494,8 +4498,7 @@ async function runReviewPipeline(params: {
       });
       resolvedThisRun.push(...reResolved);
     }
-    await earlyFinalize;
-    await finalizePriorResolvedReviews(resolvedThisRun);
+    await finalizePriorResolvedReviews(resolvedThisRun, new Set(await earlyFinalize));
     // React 🚀 only when the PR has NO open jbot findings after this run.
     // Open = threads that are not already resolved AND were not resolved this
     // run (a model-claimed "addressed" whose reply/resolve failed stays open,
@@ -4662,6 +4665,8 @@ export async function runPrReview(params: Parameters<typeof runReviewPipeline>[0
     reportRun(state);
     throw error;
   } finally {
+    // Settle before the entry arms its lingering-handle kill clock.
+    await fallbackState.earlyFinalize;
     // The streaming tee holds the event loop open, so this explicit close is
     // what lets an observer-enabled process exit (beforeExit can't fire).
     await closeObserver();
@@ -4672,6 +4677,8 @@ export interface ModelFallbackState {
   startedAt: number;
   rejections: ModelRejection[];
   fallbacks: ModelFallback[];
+  /** The resolved-review pass every attempt shares: ids it finalized. */
+  earlyFinalize?: Promise<number[]>;
 }
 
 function formatModelFallback({ role, model, to, rejection }: ModelFallback): string {
