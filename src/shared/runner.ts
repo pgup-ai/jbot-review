@@ -1530,9 +1530,10 @@ async function runReviewPipeline(params: {
     });
     for (const id of finalized) finalizedReviewIds.add(id);
   };
-  // Before any skip gate or model session: a run cancelled by a newer push
-  // still collapses reviews whose threads were all resolved by hand.
-  await finalizePriorResolvedReviews([]);
+  // Started before any skip gate or model session, so a run cancelled by a
+  // newer push still collapses reviews whose threads were all resolved by hand.
+  // Not awaited here: its GitHub writes must not eat the review's time budget.
+  const earlyFinalize = finalizePriorResolvedReviews([]);
   let files = rawFiles.filter((f) => f.patch && !isNoiseFile(f.filename));
   // The "review done" 🚀 reaction means "the PR has no open jbot findings".
   // Skip paths below do NOT touch it: a no-reviewable-files or docs-only push
@@ -1540,6 +1541,7 @@ async function runReviewPipeline(params: {
   // honest (a prior clean 🚀 stays; a PR with open findings stays 🚀-less).
   if (files.length === 0) {
     log('No reviewable files after filtering; leaving the review reaction unchanged.');
+    await earlyFinalize;
     finishTelemetry('skipped');
     return;
   }
@@ -1569,6 +1571,7 @@ async function runReviewPipeline(params: {
   // full review.
   if (options.skipDocOnly && isDocOnlyChange(changedFiles)) {
     log(`Doc-only PR (${changedFiles.length} file(s)); skipping the full review.`);
+    await earlyFinalize;
     finishTelemetry('skipped');
     return;
   }
@@ -1684,6 +1687,7 @@ async function runReviewPipeline(params: {
         log(
           `Diff unchanged since the last posted review (head ${reviewedHead.slice(0, 7)}); skipping the full review.`,
         );
+        await earlyFinalize;
         finishTelemetry('skipped');
         return;
       }
@@ -3835,6 +3839,7 @@ async function runReviewPipeline(params: {
         mainExecutionDone('failed');
         log(`Review abandoned before retry: ${error.message}. Posting nothing.`);
         recordCoverage({ session: 'stale-before-retry', state: 'skipped' });
+        await earlyFinalize;
         finishTelemetry('skipped');
         return;
       }
@@ -4489,6 +4494,7 @@ async function runReviewPipeline(params: {
       });
       resolvedThisRun.push(...reResolved);
     }
+    await earlyFinalize;
     await finalizePriorResolvedReviews(resolvedThisRun);
     // React 🚀 only when the PR has NO open jbot findings after this run.
     // Open = threads that are not already resolved AND were not resolved this
@@ -6396,8 +6402,12 @@ async function finalizeResolvedReviews(params: {
   resolvedThisRun: readonly string[];
   log: (msg: string) => void;
 }): Promise<number[]> {
-  const reviews = selectResolvedJbotReviewsToFinalize(params.reviews, params.resolvedThisRun);
-  for (const review of reviews) {
+  const finalized: number[] = [];
+  for (const review of selectResolvedJbotReviewsToFinalize(
+    params.reviews,
+    params.resolvedThisRun,
+  )) {
+    let failed = false;
     const body = compactJbotReviewBody(review.body, review.threads.length);
     if (body !== review.body) {
       try {
@@ -6411,25 +6421,29 @@ async function finalizeResolvedReviews(params: {
         );
         params.log(`Compacted resolved jbot-review ${review.id}.`);
       } catch (error) {
+        failed = true;
         params.log(
           `Failed to compact resolved jbot-review ${review.id}: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     }
-    if (review.isMinimized) continue;
-    try {
-      await minimizePullRequestReview(
-        params.threadResolutionOctokit ?? params.octokit,
-        review.nodeId,
-      );
-      params.log(`Minimized resolved jbot-review ${review.id}.`);
-    } catch (error) {
-      params.log(
-        `Failed to minimize resolved jbot-review ${review.id}: ${error instanceof Error ? error.message : String(error)}`,
-      );
+    if (!review.isMinimized) {
+      try {
+        await minimizePullRequestReview(
+          params.threadResolutionOctokit ?? params.octokit,
+          review.nodeId,
+        );
+        params.log(`Minimized resolved jbot-review ${review.id}.`);
+      } catch (error) {
+        failed = true;
+        params.log(
+          `Failed to minimize resolved jbot-review ${review.id}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
+    if (!failed) finalized.push(review.id);
   }
-  return reviews.map((review) => review.id);
+  return finalized;
 }
 
 /** Collapses earlier "no new findings" reviews so re-runs don't stack them. Best-effort. */

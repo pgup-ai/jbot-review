@@ -889,6 +889,8 @@ describe('runPrReview local mode and early exits', () => {
         files: [{ filename: 'src/a.ts', patch: '@@ -1 +1 @@\n-a\n+b', changes: 2 }],
         reviewBody: `${RESOLVED_JBOT_REVIEW}\n<!-- jbot-review:compacted -->`,
         expectedBodyUpdates: 0,
+        // The empty workspace fails the checkout read after the early finalize.
+        rejects: /ENOENT/,
       },
     ];
 
@@ -978,13 +980,15 @@ describe('runPrReview local mode and early exits', () => {
         },
       };
 
-      await runPrReview({
+      const run = runPrReview({
         ...base,
         octokit: octokit as unknown as Octokit,
         headSha: 'headsha',
         options: { autoApprove: true, skipDocOnly: true },
         log: () => {},
-      }).catch(() => {});
+      });
+      if ('rejects' in scenario) await assert.rejects(run, scenario.rejects, scenario.name);
+      else await run;
 
       assert.equal(updatedBodies.length, scenario.expectedBodyUpdates, scenario.name);
       if (updatedBodies[0]) {
