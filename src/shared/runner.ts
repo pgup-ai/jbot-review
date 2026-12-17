@@ -1515,19 +1515,24 @@ async function runReviewPipeline(params: {
     }
     log(`Outcome telemetry: recorded ${priorThreadOutcomes.length} prior finding thread(s).`);
   }
+  const finalizedReviewIds = new Set<number>();
   const finalizePriorResolvedReviews = async (resolvedThisRun: readonly string[]) => {
     if (options.dryRun) return;
-    await finalizeResolvedReviews({
+    const finalized = await finalizeResolvedReviews({
       octokit,
       threadResolutionOctokit: params.threadResolutionOctokit,
       owner,
       repo,
       pullNumber,
-      reviews: priorJbotReviewGroups,
+      reviews: priorJbotReviewGroups.filter((review) => !finalizedReviewIds.has(review.id)),
       resolvedThisRun,
       log,
     });
+    for (const id of finalized) finalizedReviewIds.add(id);
   };
+  // Before any skip gate or model session: a run cancelled by a newer push
+  // still collapses reviews whose threads were all resolved by hand.
+  await finalizePriorResolvedReviews([]);
   let files = rawFiles.filter((f) => f.patch && !isNoiseFile(f.filename));
   // The "review done" 🚀 reaction means "the PR has no open jbot findings".
   // Skip paths below do NOT touch it: a no-reviewable-files or docs-only push
@@ -1535,7 +1540,6 @@ async function runReviewPipeline(params: {
   // honest (a prior clean 🚀 stays; a PR with open findings stays 🚀-less).
   if (files.length === 0) {
     log('No reviewable files after filtering; leaving the review reaction unchanged.');
-    await finalizePriorResolvedReviews([]);
     finishTelemetry('skipped');
     return;
   }
@@ -1565,7 +1569,6 @@ async function runReviewPipeline(params: {
   // full review.
   if (options.skipDocOnly && isDocOnlyChange(changedFiles)) {
     log(`Doc-only PR (${changedFiles.length} file(s)); skipping the full review.`);
-    await finalizePriorResolvedReviews([]);
     finishTelemetry('skipped');
     return;
   }
@@ -1681,7 +1684,6 @@ async function runReviewPipeline(params: {
         log(
           `Diff unchanged since the last posted review (head ${reviewedHead.slice(0, 7)}); skipping the full review.`,
         );
-        await finalizePriorResolvedReviews([]);
         finishTelemetry('skipped');
         return;
       }
@@ -6393,7 +6395,7 @@ async function finalizeResolvedReviews(params: {
   reviews: readonly JbotReviewGroup[];
   resolvedThisRun: readonly string[];
   log: (msg: string) => void;
-}): Promise<void> {
+}): Promise<number[]> {
   const reviews = selectResolvedJbotReviewsToFinalize(params.reviews, params.resolvedThisRun);
   for (const review of reviews) {
     const body = compactJbotReviewBody(review.body, review.threads.length);
@@ -6427,6 +6429,7 @@ async function finalizeResolvedReviews(params: {
       );
     }
   }
+  return reviews.map((review) => review.id);
 }
 
 /** Collapses earlier "no new findings" reviews so re-runs don't stack them. Best-effort. */

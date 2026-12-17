@@ -884,6 +884,12 @@ describe('runPrReview local mode and early exits', () => {
         reviewBody: `${RESOLVED_JBOT_REVIEW}\n<!-- jbot-review:compacted -->`,
         expectedBodyUpdates: 0,
       },
+      {
+        name: 'full review that fails before posting',
+        files: [{ filename: 'src/a.ts', patch: '@@ -1 +1 @@\n-a\n+b', changes: 2 }],
+        reviewBody: `${RESOLVED_JBOT_REVIEW}\n<!-- jbot-review:compacted -->`,
+        expectedBodyUpdates: 0,
+      },
     ];
 
     for (const scenario of scenarios) {
@@ -978,7 +984,7 @@ describe('runPrReview local mode and early exits', () => {
         headSha: 'headsha',
         options: { autoApprove: true, skipDocOnly: true },
         log: () => {},
-      });
+      }).catch(() => {});
 
       assert.equal(updatedBodies.length, scenario.expectedBodyUpdates, scenario.name);
       if (updatedBodies[0]) {
