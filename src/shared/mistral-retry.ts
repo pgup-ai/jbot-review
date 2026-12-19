@@ -1,4 +1,5 @@
 import { IncompleteReviewError, type Finding } from './types.ts';
+import { withTimeout } from './opencode.ts';
 import type { ReviewBackend } from './session-concurrency.ts';
 
 export function mistralBillingError(error: unknown): boolean {
@@ -42,7 +43,7 @@ export function withMistralRetry(
         },
       ));
   }
-  const active = new Set<{ label: string; cancelled: boolean }>();
+  const active = new Set<{ label: string; controller: AbortController }>();
   async function run<T>(
     model: string,
     label: string,
@@ -51,20 +52,30 @@ export function withMistralRetry(
   ): Promise<T> {
     if (!model.startsWith('mistral/')) return call(first, timeoutMs);
     const deadline = timeoutMs === undefined ? undefined : Date.now() + timeoutMs;
-    const token = { label, cancelled: false };
+    const token = { label, controller: new AbortController() };
+    const { signal } = token.controller;
+    const cancelled = new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
     active.add(token);
     try {
       for (;;) {
         const attempt = current;
-        const backend = await attempt();
-        if (token.cancelled) throw new Error('Mistral session aborted.');
+        const waitMs = deadline === undefined ? Infinity : deadline - Date.now();
+        if (waitMs <= 0) throw new Error('Mistral session timed out.');
+        // The boot belongs to the pool. Only this caller's wait expires.
+        const pending = Promise.race([cancelled, attempt()]);
+        const backend = Number.isFinite(waitMs)
+          ? await withTimeout(pending, waitMs, 'Mistral session timed out during startup.')
+          : await pending;
+        signal.throwIfAborted();
         try {
           const remaining = deadline === undefined ? undefined : deadline - Date.now();
           if (remaining !== undefined && remaining <= 0)
             throw new Error('Mistral session timed out.');
           return await call(backend, remaining);
         } catch (error) {
-          if (!mistralBillingError(error) || token.cancelled) throw error;
+          if (!mistralBillingError(error) || signal.aborted) throw error;
           if (current === attempt) rotate();
         }
       }
@@ -134,7 +145,8 @@ export function withMistralRetry(
         b.runChangesSinceLastReview(model, context, logger, remaining, usage),
       ),
     abortSessionsByLabel(label, logger) {
-      for (const token of active) if (token.label === label) token.cancelled = true;
+      for (const token of active)
+        if (token.label === label) token.controller.abort(new Error('Mistral session aborted.'));
       return backends.reduce((n, b) => n + (b.abortSessionsByLabel?.(label, logger) ?? 0), 0);
     },
     finalizeSessionsByLabel: (label, logger, ms) =>

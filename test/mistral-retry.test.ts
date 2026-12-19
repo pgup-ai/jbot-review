@@ -229,3 +229,35 @@ test('compliance preserves reported findings and honours group cancellation duri
     assert.equal(calls, cancel ? 0 : 1);
   }
 });
+
+test(
+  'a timed-out or cancelled waiter leaves shared startup available to other tasks',
+  { timeout: 3000 },
+  async () => {
+    let finish!: (value: ReviewBackend) => void;
+    const pending = new Promise<ReviewBackend>((resolve) => {
+      finish = resolve;
+    });
+    let boots = 0;
+    const retry = withMistralRetry(
+      backend(async () => {
+        throw Error('HTTP 402');
+      }),
+      () => 'next',
+      () => {
+        boots++;
+        return pending;
+      },
+      quiet,
+    );
+    const survivor = retry.runChangesSinceLastReview(model, '', quiet);
+    const short = retry.runChangesSinceLastReview(model, '', quiet, 50);
+    await assert.rejects(short, /timed out during startup/);
+    const cancelled = retry.runAddressedPriorCommentsCheck(model, '', quiet);
+    retry.abortSessionsByLabel!('addressed-prior-comments', quiet);
+    await assert.rejects(cancelled, /aborted/);
+    finish(backend(async () => 'done'));
+    assert.equal(await survivor, 'done');
+    assert.equal(boots, 1);
+  },
+);
