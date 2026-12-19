@@ -237,6 +237,8 @@ import {
 } from './model-fallback.ts';
 import { NativeEvidenceStore } from './native-evidence.ts';
 import { closeObserver, reportRun, setRunName } from './observer.ts';
+import { withMistralRetry } from './mistral-retry.ts';
+import type { StartOpencodeOptions } from './opencode-server.ts';
 import { resolveApiKeyLists } from './mistral-usage.ts';
 import {
   abortOpencodeSessionsByLabel,
@@ -1726,7 +1728,7 @@ async function runReviewPipeline(params: {
     };
   // Only the main role's pick can throw (an auxiliary one fails open), so a
   // rejection here names the main provider.
-  const { apiKey, auxApiKey } = await resolveApiKeyLists(
+  const { apiKey, auxApiKey, nextMistralKey } = await resolveApiKeyLists(
     {
       providerID,
       apiKey: rawApiKey,
@@ -2324,6 +2326,8 @@ async function runReviewPipeline(params: {
 
   let opencodeRuntime: Awaited<ReturnType<typeof startOpencode>> | undefined;
   let opencodeBackend: ReviewBackend | undefined;
+  const extraServers: Array<() => void> = [];
+  let stopped = false;
   // With a gateway configured, these providers run on a remote companion's
   // agent instead of a local CLI — so their local setup (credentials, temp
   // homes) is skipped entirely.
@@ -2743,54 +2747,81 @@ async function runReviewPipeline(params: {
         throw new Error(`Missing API key for provider "${opencodeProviderID}".`);
       }
       log('Starting opencode server');
-      opencodeRuntime = await startOpencode(
-        workspace,
-        opencodeProviderID,
-        opencodeModelID,
-        opencodeApiKey,
-        log,
-        {
-          // When main is not on opencode the root model IS the aux model, so it
-          // carries the aux options — and the verifier alias, since
-          // verification runs on the aux model.
-          modelOptions: mainOnOpencode ? options.modelOptions : auxModelOptions,
-          ...((!mainOnOpencode && verifierNeedsOwnOptions) || verifierOnMainEntry
-            ? { verificationModelOptions: verifyModelOptions }
-            : {}),
-          baseURL: mainOnOpencode ? baseURL : options.auxBaseURL,
-          promptCache: mainOnOpencode
-            ? promptCachePolicy.providerPromptCache
-            : promptCachePolicy.auxProviderPromptCache,
-          port: options.opencodePort > 0 ? options.opencodePort : undefined,
-          scrubEnv: options.scrubSessionEnv !== false,
-          proxyEnv: options.opencodeProxyEnv,
-          transcriptDir: process.env.JBOT_TRANSCRIPT_DIR?.trim() || undefined,
-          verifyFork: process.env.JBOT_VERIFY_FORK === '1',
-          onSourceRead: evidence.reuse.handoff
-            ? (tool, input) => evidence.observe(tool, input)
-            : undefined,
-          suppliedContext: (session: string) => packSupplied.get(session),
-          reviewerAgent: process.env.JBOT_REVIEWER_AGENT === '1',
-          runStats: process.env.JBOT_RUN_STATS === '1',
-          explorationExperiment: options.experiment.exploration,
-          additionalProviderKeys: auxNeedsOpencodeConfig
-            ? [
-                {
-                  providerID: auxProviderID,
-                  apiKey: auxNeedsOwnKey ? auxApiKey : opencodeApiKey,
-                  modelID: auxModelID,
-                  baseURL: auxNeedsOwnKey ? options.auxBaseURL : baseURL,
-                  promptCache: promptCachePolicy.auxProviderPromptCache,
-                  ...(auxModelOptions ? { modelOptions: auxModelOptions } : {}),
-                  ...(verifierNeedsOwnOptions
-                    ? { verificationModelOptions: verifyModelOptions }
-                    : {}),
-                },
-              ]
-            : undefined,
-        },
-      );
+      const serverOptions: StartOpencodeOptions = {
+        // When main is not on opencode the root model IS the aux model, so it
+        // carries the aux options — and the verifier alias, since
+        // verification runs on the aux model.
+        modelOptions: mainOnOpencode ? options.modelOptions : auxModelOptions,
+        ...((!mainOnOpencode && verifierNeedsOwnOptions) || verifierOnMainEntry
+          ? { verificationModelOptions: verifyModelOptions }
+          : {}),
+        baseURL: mainOnOpencode ? baseURL : options.auxBaseURL,
+        promptCache: mainOnOpencode
+          ? promptCachePolicy.providerPromptCache
+          : promptCachePolicy.auxProviderPromptCache,
+        port: options.opencodePort > 0 ? options.opencodePort : undefined,
+        scrubEnv: options.scrubSessionEnv !== false,
+        proxyEnv: options.opencodeProxyEnv,
+        transcriptDir: process.env.JBOT_TRANSCRIPT_DIR?.trim() || undefined,
+        verifyFork: process.env.JBOT_VERIFY_FORK === '1',
+        onSourceRead: evidence.reuse.handoff
+          ? (tool, input) => evidence.observe(tool, input)
+          : undefined,
+        suppliedContext: (session: string) => packSupplied.get(session),
+        reviewerAgent: process.env.JBOT_REVIEWER_AGENT === '1',
+        runStats: process.env.JBOT_RUN_STATS === '1',
+        explorationExperiment: options.experiment.exploration,
+        additionalProviderKeys: auxNeedsOpencodeConfig
+          ? [
+              {
+                providerID: auxProviderID,
+                apiKey: auxNeedsOwnKey ? auxApiKey : opencodeApiKey,
+                modelID: auxModelID,
+                baseURL: auxNeedsOwnKey ? options.auxBaseURL : baseURL,
+                promptCache: promptCachePolicy.auxProviderPromptCache,
+                ...(auxModelOptions ? { modelOptions: auxModelOptions } : {}),
+                ...(verifierNeedsOwnOptions
+                  ? { verificationModelOptions: verifyModelOptions }
+                  : {}),
+              },
+            ]
+          : undefined,
+      };
+      const start = (replacement?: string) =>
+        startOpencode(
+          workspace,
+          opencodeProviderID,
+          opencodeModelID,
+          replacement && opencodeProviderID === 'mistral' ? replacement : opencodeApiKey,
+          log,
+          replacement
+            ? {
+                ...serverOptions,
+                port: 0,
+                additionalProviderKeys: serverOptions.additionalProviderKeys?.map((entry) =>
+                  entry.providerID === 'mistral' ? { ...entry, apiKey: replacement } : entry,
+                ),
+              }
+            : serverOptions,
+        );
+      opencodeRuntime = await start();
       opencodeBackend = createOpencodeBackend(opencodeRuntime, backendToolTelemetry);
+      if (nextMistralKey) {
+        opencodeBackend = withMistralRetry(
+          opencodeBackend,
+          nextMistralKey,
+          async (key) => {
+            const runtime = await start(key);
+            if (stopped) {
+              runtime.stop();
+              throw new Error('Review stopped during Mistral key rotation.');
+            }
+            extraServers.push(runtime.stop);
+            return createOpencodeBackend(runtime, backendToolTelemetry);
+          },
+          log,
+        );
+      }
     } catch (error) {
       if (mainOnOpencode) {
         await dshRuntime
@@ -2972,10 +3003,13 @@ async function runReviewPipeline(params: {
   // independent — a fault in one neither strands the other's temp dir nor hides
   // its error.
   const stop = () => {
-    try {
-      opencodeRuntime?.stop();
-    } catch (error) {
-      log(`opencode teardown failed: ${error instanceof Error ? error.message : String(error)}`);
+    stopped = true;
+    for (const close of [opencodeRuntime?.stop, ...extraServers]) {
+      try {
+        close?.();
+      } catch (error) {
+        log(`opencode teardown failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
   };
   teardownPending = true;

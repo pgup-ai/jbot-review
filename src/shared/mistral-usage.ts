@@ -203,6 +203,7 @@ async function selectMistralApiKey(
   rawValue: string,
   log: (msg: string) => void,
   modelID?: string,
+  onApiPick?: (next: () => string) => void,
 ): Promise<string> {
   const pot = mistralPot(providerID);
   if (!pot) return rawValue;
@@ -218,6 +219,17 @@ async function selectMistralApiKey(
   );
   const picked = pickMistralApiKey(probes, now, pot);
   if (keys.length > 1) log(`${label}: ${picked.reason}`);
+  if (pot === 'api' && onApiPick) {
+    let remaining = probes;
+    let selected = picked.key;
+    onApiPick(() => {
+      remaining = remaining.filter((probe) => probe.key !== selected);
+      if (!remaining.length)
+        throw new Error('Mistral API credits exhausted after billing rejections.');
+      selected = pickMistralApiKey(remaining, Date.now()).key;
+      return selected;
+    });
+  }
   return picked.key;
 }
 
@@ -225,15 +237,20 @@ async function selectMistralApiKey(
 export async function resolveApiKeyLists(
   roles: KeyRoles,
   log: (msg: string) => void,
-): Promise<{ apiKey: string; auxApiKey: string }> {
-  return resolveRoleKeys(
+): Promise<{ apiKey: string; auxApiKey: string; nextMistralKey?: () => string }> {
+  let nextMistralKey: (() => string) | undefined;
+  const keys = await resolveRoleKeys(
     { ...roles, ...(await resolveOpencodeApiKeys(roles, log)) },
     // Vibe plans gate models, so a Vibe pick holds only for the model it was made for.
     (providerID, modelID) => {
       const pot = mistralPot(providerID);
       return pot === 'vibe' ? `mistral-vibe:${modelID}` : pot && 'mistral-api';
     },
-    selectMistralApiKey,
+    (provider, raw, logger, model) =>
+      selectMistralApiKey(provider, raw, logger, model, (next) => {
+        nextMistralKey ??= next;
+      }),
     log,
   );
+  return { ...keys, nextMistralKey };
 }

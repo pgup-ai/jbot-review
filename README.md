@@ -392,6 +392,10 @@ enumerable catalog command and is documented as that explicit boundary.
 | `dim`                   | `dim/dimcode-api-oauth/deepseek-v4-flash`                       | `dim-auth`                      | `DIM_AUTH_BUNDLE`                    |
 | `vibe`                  | `vibe/deepseek-v4-1-flash-1017`                                 | `mistral-api-key`               | `MISTRAL_API_KEY`                    |
 
+If the direct Mistral API rejects a request for billing reasons, J-Bot retries
+the same task with the next eligible key. Other sessions skip the rejected key
+for the rest of that review attempt. Vibe uses its own allowance.
+
 #### Credentials and backend behavior
 
 Pass the credential for each provider in your model pool. Empty key inputs are
