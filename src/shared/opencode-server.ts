@@ -161,6 +161,7 @@ function spawnServer(
   env: Record<string, string>,
   log: (msg: string) => void,
   onExit: () => void,
+  signal?: AbortSignal,
 ): Promise<SpawnedServer> {
   const child = spawn(bin, ['serve', '--hostname', '127.0.0.1', '--port', String(port)], {
     env,
@@ -175,10 +176,13 @@ function spawnServer(
   child.once('exit', gone);
   let stopping = false;
   const close = () => {
+    if (stopping || exited) return;
     stopping = true;
     child.kill('SIGTERM');
     setTimeout(() => child.kill('SIGKILL'), KILL_GRACE_MS).unref();
   };
+  signal?.addEventListener('abort', close, { once: true });
+  child.once('close', () => signal?.removeEventListener('abort', close));
   return new Promise<SpawnedServer>((resolve, reject) => {
     let output = '';
     let settled = false;
@@ -229,11 +233,13 @@ export async function waitForModels(
   workspace: string,
   models: string[],
   timeoutMs = MODELS_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<Record<string, { contextTokens: number; outputTokens: number }>> {
   const deadline = Date.now() + timeoutMs;
   let missing = models;
   let failure: unknown;
   while (Date.now() < deadline) {
+    signal?.throwIfAborted();
     try {
       const page = await client.model.list(
         { location: { directory: workspace } },
@@ -268,11 +274,13 @@ export async function waitForPlugin(
   client: OpenCodeClient,
   workspace: string,
   timeoutMs = MODELS_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   type Listed = { source?: { path?: string }; state?: { status?: string } };
   let failure: unknown;
   while (Date.now() < deadline) {
+    signal?.throwIfAborted();
     let plugins: Listed[] = [];
     try {
       const listed = (await client.plugin.list(
@@ -322,6 +330,7 @@ export interface OpencodeRuntime {
 }
 
 export interface StartOpencodeOptions {
+  startupSignal?: AbortSignal;
   explorationExperiment?: ReviewExperiment['exploration'];
   modelOptions?: Record<string, unknown>;
   verificationModelOptions?: Record<string, unknown>;
@@ -347,6 +356,8 @@ export async function startOpencode(
   log: (msg: string) => void,
   options: StartOpencodeOptions = {},
 ): Promise<OpencodeRuntime> {
+  const signal = options.startupSignal;
+  signal?.throwIfAborted();
   const explorationExperiment = options.explorationExperiment ?? reviewExperiment().exploration;
   const promptCache = options.promptCache ?? true;
   const models: ModelEntry[] = [
@@ -397,7 +408,7 @@ export async function startOpencode(
     // 0: the OS picks a free port and the banner reports it.
     const port = options.port ?? parsePortEnv('JBOT_OPENCODE_PORT', 0);
     spawned = true;
-    server = await spawnServer(resolveOpencodeBin(), port, env, log, removeDataHome);
+    server = await spawnServer(resolveOpencodeBin(), port, env, log, removeDataHome, signal);
     client = OpenCode.make({
       baseUrl: server.url,
       headers: { authorization: basicAuthHeader(server.password) },
@@ -406,8 +417,12 @@ export async function startOpencode(
       client,
       workspace,
       models.map((m) => `${m.providerID}/${m.modelID}`),
+      undefined,
+      signal,
     );
-    await waitForPlugin(client, workspace);
+    await waitForPlugin(client, workspace, undefined, signal);
+    signal?.throwIfAborted();
+    signal?.removeEventListener('abort', server.close);
   } catch (error) {
     stopServer();
     throw error;

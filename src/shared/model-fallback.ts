@@ -145,7 +145,7 @@ export function withModelFallback(
       timeoutMs,
       onUsage,
       options,
-      label,
+      ...rest
     ) =>
       route(
         () =>
@@ -157,7 +157,7 @@ export function withModelFallback(
             timeoutMs,
             onUsage,
             options,
-            label,
+            ...rest,
           ),
         () =>
           to.runGuidelineComplianceCheck(
@@ -168,7 +168,7 @@ export function withModelFallback(
             timeoutMs,
             onUsage,
             fit(options),
-            label,
+            ...rest,
           ),
       ),
     runFindingVerification: (

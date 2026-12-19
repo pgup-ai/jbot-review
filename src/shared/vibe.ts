@@ -23,6 +23,7 @@ import {
 import { describeToolCall } from './opencode-session.ts';
 import { defaultModelOptions, supportedModelOptions } from './config.ts';
 import { safeDirectoryGitConfig } from './git.ts';
+import { mistralBillingError } from './mistral-retry.ts';
 import { IncompleteReviewError } from './types.ts';
 import { splitKeyList } from './text.ts';
 import { CLI_ENV_ALLOWLIST } from './shell-policy.ts';
@@ -56,6 +57,7 @@ export interface VibeRuntime {
   parent: string;
   /** Each drawn model's own pick: plans gate Vibe models, so roles may need different keys. */
   apiKeyFor(model: string): string;
+  rejectKey?(model: string, key: string): string | undefined;
 }
 
 export function isVibeProvider(providerID: string): boolean {
@@ -133,7 +135,7 @@ export function vibeExitError(
     return new VibeTimeLimitError(`vibe ${label} timed out at its time limit`, text);
   const why = typeof outcome === 'string' ? ` (${outcome})` : '';
   // Read from the full output: a long traceback can push the status past the truncation.
-  const status = /'raw_status_code': (5\d\d)\b/.exec(output)?.[1];
+  const status = /'raw_status_code': (402|5\d\d)\b/.exec(output)?.[1];
   const upstream = status ? ` (upstream ${status})` : '';
   return new Error(
     `vibe ${label} exited ${exitCode}${why}${upstream}: ${truncateForLog(output, 1000)}`,
@@ -363,7 +365,7 @@ type VibeOptions = {
 };
 
 /** One absolute deadline for a call and its retry or repair, so neither restarts the allowance. */
-function withDeadline<T extends VibeOptions>(options: T): T {
+function withDeadline<T extends VibeOptions>(options: T): T & { deadlineAt: number } {
   return {
     ...options,
     deadlineAt: Math.min(
@@ -578,16 +580,25 @@ async function runVibePrompt(
   unbounded: VibeOptions,
 ): Promise<string> {
   const options = withDeadline(unbounded);
-  try {
-    return await spawnVibePrompt(workspace, model, prompt, label, log, options);
-  } catch (error) {
-    // Single sessions fail this way while siblings run the same model on the same key.
-    const transient = options.skipUpstreamRetry
-      ? /\bUnknown model: /
-      : /\bUnknown model: |\(upstream 5\d\d\)/;
-    if (!(error instanceof Error) || !transient.test(error.message)) throw error;
-    log(`${label}: Vibe failed transiently on ${model}; retrying once.`);
-    return spawnVibePrompt(workspace, model, prompt, label, log, options);
+  let retriedTransient = false;
+  for (;;) {
+    const key = options.runtime.apiKeyFor(model);
+    if (Date.now() >= options.deadlineAt) throw new VibeTimeLimitError('Vibe prompt timed out', '');
+    try {
+      return await spawnVibePrompt(workspace, model, prompt, label, log, options, key);
+    } catch (error) {
+      if (mistralBillingError(error)) {
+        if (!options.runtime.rejectKey?.(model, key)) throw error;
+        continue;
+      }
+      const transient = options.skipUpstreamRetry
+        ? /\bUnknown model: /
+        : /\bUnknown model: |\(upstream 5\d\d\)/;
+      if (retriedTransient || !(error instanceof Error) || !transient.test(error.message))
+        throw error;
+      retriedTransient = true;
+      log(`${label}: Vibe failed transiently on ${model}; retrying once.`);
+    }
   }
 }
 
@@ -598,6 +609,7 @@ async function spawnVibePrompt(
   label: string,
   log: (msg: string) => void,
   options: VibeOptions,
+  key: string,
 ): Promise<string> {
   // The runner's session budget ends at the earlier of the timeout and the run deadline.
   const budgetMs = Math.min(
@@ -628,7 +640,7 @@ async function spawnVibePrompt(
       }),
       {
         cwd: workspace,
-        env: vibeEnv(home, options.runtime.apiKeyFor(model)),
+        env: vibeEnv(home, key),
         timeoutMs: Math.max(1, budgetMs),
         timeoutMessage: `vibe ${label} prompt timed out after ${Math.round(budgetMs / 1000)}s (model=${model})`,
         onStdout: (chunk) => progress.feed(chunk),
@@ -661,8 +673,9 @@ async function spawnVibePrompt(
     // No journal: Vibe stopped before its first model call.
   }
   const text = parseVibeStream(result.stdout);
+  // stdout streams model and tool content that can quote billing errors.
   if (result.exitCode !== 0)
-    throw vibeExitError(label, result.exitCode, outcome, result.stderr || result.stdout, text);
+    throw vibeExitError(label, result.exitCode, outcome, result.stderr || 'no stderr', text);
   log(`${label} prompt complete via vibe: ${text.length} chars`);
   if (!text) {
     throw new Error(

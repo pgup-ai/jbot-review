@@ -153,7 +153,8 @@ describe('Devin CLI provider helpers', () => {
       'Read(/tmp/devin-home/**)',
     ]);
     assert.deepEqual(Object.values(config.read_config_from), Array(7).fill(false));
-    const saved = { ...process.env };
+    const saved = process.env;
+    process.env = { ...saved };
     try {
       process.env.DEVIN_TEST_TOKEN = 'secret';
       process.env.INPUT_DEVIN_TEST = 'secret';

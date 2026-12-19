@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { observeVerifierPacket } from './jev-verifier-shadow.ts';
 import {
   appendFileSync,
@@ -270,14 +271,20 @@ export interface CreateSessionSpec {
   reportFindings?: boolean;
 }
 
+// All turns of a retried task, including JSON repair, share one budget and cancellation.
+export const opencodeTask = new AsyncLocalStorage<{ signal: AbortSignal; deadline?: number }>();
+
 /** Control-plane calls never wait on a wedged server longer than one request timeout. */
-const control = (deadline?: number) => {
-  const timeout =
-    deadline === undefined
-      ? REQUEST_TIMEOUT_MS
-      : Math.min(REQUEST_TIMEOUT_MS, deadline - Date.now());
+const control = (deadline = Infinity) => {
+  const task = opencodeTask.getStore();
+  task?.signal.throwIfAborted();
+  const now = Date.now();
+  if (task?.deadline !== undefined && task.deadline <= now)
+    throw new Error('OpenCode task timed out.');
+  const timeout = Math.min(REQUEST_TIMEOUT_MS, deadline - now, (task?.deadline ?? Infinity) - now);
   if (timeout <= 0) throw new Error('Session setup budget exhausted.');
-  return { signal: AbortSignal.timeout(timeout) };
+  const signal = AbortSignal.timeout(timeout);
+  return { signal: task ? AbortSignal.any([task.signal, signal]) : signal };
 };
 
 function modelRef(model: string) {
@@ -360,7 +367,7 @@ async function latestAssistant(
 ): Promise<AssistantMessage | undefined> {
   const page = await client.message.list(
     { sessionID, type: 'assistant', order: 'desc', limit: 1 },
-    { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+    control(),
   );
   return page.data?.[0] as unknown as AssistantMessage | undefined;
 }
@@ -517,7 +524,7 @@ async function waitForTurn(
   timeoutMs: number,
 ): Promise<AssistantMessage> {
   const started = Date.now();
-  const deadline = started + timeoutMs;
+  const deadline = Math.min(started + timeoutMs, opencodeTask.getStore()?.deadline ?? Infinity);
   const slice = spec.waitSliceMs ?? WAIT_SLICE_MS;
   const timedOut = () =>
     new Error(
@@ -706,7 +713,8 @@ async function promptHoldingSlot(
   const { client } = runtime;
   const { label, log } = spec;
   const abortLabel = spec.abortLabel ?? label;
-  const timeoutMs = spec.timeoutMs ?? PROMPT_TIMEOUT_MS;
+  const task = opencodeTask.getStore();
+  task?.signal.throwIfAborted();
   registerOpencodeSessionForAbort(client, abortLabel, sessionID);
   let attempted = false;
   let usage: PromptTokenUsage | undefined;
@@ -781,15 +789,18 @@ async function promptHoldingSlot(
       const ms = generationMs(turn);
       if (usage && ms !== undefined) usage.generationMs = ms;
     };
+    task?.signal.throwIfAborted();
+    const timeoutMs = Math.min(
+      spec.timeoutMs ?? PROMPT_TIMEOUT_MS,
+      task?.deadline === undefined ? Infinity : task.deadline - Date.now(),
+    );
+    if (task && timeoutMs <= 0) throw new Error(`opencode ${label} timed out before dispatch`);
     log(`Calling ${label} prompt (${spec.model})`);
     attempted = true;
     // No caller-supplied message id: the earlier v2 attempt stalled with one (ROADMAP).
     try {
       spec.onDispatch?.(spec.text);
-      await client.session.prompt(
-        { sessionID, text: spec.text },
-        { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
-      );
+      await client.session.prompt({ sessionID, text: spec.text }, control());
       observeVerifierPacket(label, spec.model, spec.inheritedContext ? null : spec.text);
     } catch (error) {
       // The server may have accepted the prompt before the request failed.
@@ -844,7 +855,9 @@ async function promptHoldingSlot(
           });
         } finally {
           rememberSession(client, sessionID, { agent });
-          await client.session.switchAgent({ sessionID, agent }, control()).catch(() => undefined);
+          await client.session
+            .switchAgent({ sessionID, agent }, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+            .catch(() => undefined);
         }
       }
       message = settled.message;

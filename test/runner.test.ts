@@ -1692,12 +1692,17 @@ it('retains and clamps denied guideline candidates without claiming completed co
   const coverage: string[] = [];
   const result = await startGuidelineComplianceCheck({
     backend: {
-      runGuidelineComplianceCheck: async (_model: string, context: string) => {
-        if (context === 'a.ts')
+      runGuidelineComplianceCheck: async (
+        ...args: Parameters<ReviewBackend['runGuidelineComplianceCheck']>
+      ) => {
+        if (args[1] === 'a.ts') {
+          args[8]?.([finding, { ...finding, path: 'b.ts' }]);
+          assert.deepEqual(collected, [finding]);
           throw new IncompleteReviewError('permission denied', [
             finding,
             { ...finding, path: 'b.ts' },
           ]);
+        }
         return [];
       },
     } as unknown as ReviewBackend,

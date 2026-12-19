@@ -6,6 +6,7 @@ import {
   configureOpencodeTelemetry,
   finalizeOpencodeSessionsByLabel,
   generationMs,
+  opencodeTask,
   promptInSession,
   startProgressLogger,
 } from '../src/shared/opencode-session.ts';
@@ -19,6 +20,27 @@ import { createToolTelemetryAccumulator } from '../src/shared/tool-telemetry.ts'
 const log = () => undefined;
 
 describe('createReviewSession', () => {
+  it('applies the retry budget and cancellation to session creation', async (t) => {
+    const fake = fakeOpencodeServer(() => ({ text: '{}' }));
+    const rt = runtime(fake);
+    const controller = new AbortController();
+    const create = () => createReviewSession(rt, { label: 'review', model: 'mistral/m' });
+    await assert.rejects(
+      opencodeTask.run({ signal: controller.signal, deadline: Date.now() - 1 }, create),
+      /OpenCode task timed out/,
+    );
+    assert.equal(fake.calls.length, 0);
+    t.mock.method(fake.client.session, 'create', async (_params, options) => {
+      controller.abort();
+      assert.ok(options.signal.aborted);
+      return { id: 'cancelled' };
+    });
+    await assert.rejects(opencodeTask.run({ signal: controller.signal }, create), {
+      name: 'AbortError',
+    });
+    assert.equal(fake.calls.length, 0);
+  });
+
   it('stops fork setup when its shared deadline expires between requests', async (t) => {
     const fake = fakeOpencodeServer(() => ({ text: '{}' }));
     const rt = runtime(fake);
@@ -111,6 +133,25 @@ describe('createReviewSession', () => {
 });
 
 describe('promptInSession', () => {
+  it('does not dispatch a cancelled task or repair after the original deadline', async () => {
+    const fake = fakeOpencodeServer(() => ({ text: '{}' }));
+    const rt = runtime(fake);
+    const model = 'mistral/m';
+    const id = await createReviewSession(rt, { label: 'review', model });
+    const controller = new AbortController();
+    const prompt = () =>
+      promptInSession(rt, id, { model, label: 'review-repair', text: 'fix', log });
+    await assert.rejects(
+      opencodeTask.run({ signal: controller.signal, deadline: Date.now() - 1 }, prompt),
+      /OpenCode task timed out/,
+    );
+    controller.abort();
+    await assert.rejects(opencodeTask.run({ signal: controller.signal }, prompt), {
+      name: 'AbortError',
+    });
+    assert.equal(fake.prompts.length, 0);
+  });
+
   it('returns the newest completed assistant text and records usage once, sending no message id', async () => {
     const fake = fakeOpencodeServer((_s, text) => ({
       text: `echo:${text}`,
