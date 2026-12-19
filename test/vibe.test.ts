@@ -259,6 +259,7 @@ describe('vibe backend', () => {
       join(dir, 'vibe'),
       [
         '#!/bin/sh',
+        `if [ "$MISTRAL_API_KEY" = quoted ]; then echo '${answer.replace('findings', 'payment required')}'; exit 1; fi`,
         'if [ "$MISTRAL_API_KEY" = blocked ]; then echo "Error: Please resolve your last payment failure to restore access." >&2; exit 2; fi',
         '[ "$MISTRAL_API_KEY" = working ] || exit 1',
         `echo '${answer}'`,
@@ -283,6 +284,14 @@ describe('vibe backend', () => {
       [],
     );
     assert.equal(key, 'working');
+    key = 'quoted';
+    await assert.rejects(
+      runVibeGuidelineComplianceCheck(dir, 'vibe/m', 'ctx', 'rules', () => {}, {
+        runtime,
+        timeoutMs: 10000,
+      }),
+      /exited 1/,
+    );
   });
 
   it('returns what Vibe streamed before its deadline as a partial review', async () => {

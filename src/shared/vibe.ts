@@ -673,8 +673,9 @@ async function spawnVibePrompt(
     // No journal: Vibe stopped before its first model call.
   }
   const text = parseVibeStream(result.stdout);
+  // stdout streams model and tool content that can quote billing errors.
   if (result.exitCode !== 0)
-    throw vibeExitError(label, result.exitCode, outcome, result.stderr || result.stdout, text);
+    throw vibeExitError(label, result.exitCode, outcome, result.stderr || 'no stderr', text);
   log(`${label} prompt complete via vibe: ${text.length} chars`);
   if (!text) {
     throw new Error(
