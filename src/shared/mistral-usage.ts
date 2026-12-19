@@ -198,15 +198,16 @@ export function pickMistralApiKey(
   );
 }
 
+type KeyPick = { current: () => string; reject: (key?: string) => string };
+
 async function selectMistralApiKey(
-  providerID: string,
+  pot: MistralPot,
   rawValue: string,
   log: (msg: string) => void,
-  modelID?: string,
-  onApiPick?: (next: () => string) => void,
+  modelID: string | undefined,
+  rejected: Set<string>,
+  register: (pick: KeyPick) => void,
 ): Promise<string> {
-  const pot = mistralPot(providerID);
-  if (!pot) return rawValue;
   const keys = splitKeyList(rawValue);
   if (keys.length === 0) return rawValue;
   const probes = await Promise.all(keys.map((key) => probeMistralKey(key, pot, modelID)));
@@ -219,25 +220,33 @@ async function selectMistralApiKey(
   );
   const picked = pickMistralApiKey(probes, now, pot);
   if (keys.length > 1) log(`${label}: ${picked.reason}`);
-  if (pot === 'api' && onApiPick) {
-    let remaining = probes;
-    let selected = picked.key;
-    onApiPick(() => {
-      remaining = remaining.filter((probe) => probe.key !== selected);
-      if (!remaining.length)
-        throw new Error('Mistral API credits exhausted after billing rejections.');
-      selected = pickMistralApiKey(remaining, Date.now()).key;
-      return selected;
-    });
-  }
+  let selected = picked.key;
+  const current = () => {
+    if (!rejected.has(selected)) return selected;
+    const remaining = probes.filter((probe) => !rejected.has(probe.key));
+    if (!remaining.length)
+      throw new Error(
+        `Mistral ${pot === 'api' ? 'API' : 'Vibe'} credits exhausted after billing rejections.`,
+      );
+    const next = pickMistralApiKey(remaining, Date.now(), pot);
+    selected = next.key;
+    log(`${label} after billing rejection: ${next.reason}`);
+    return selected;
+  };
+  register({
+    current,
+    reject(failed = selected) {
+      rejected.add(failed);
+      return current();
+    },
+  });
   return picked.key;
 }
 
 /** Every provider whose key may be a comma-separated list resolves to one key per role. */
-export async function resolveApiKeyLists(
-  roles: KeyRoles,
-  log: (msg: string) => void,
-): Promise<{ apiKey: string; auxApiKey: string; nextMistralKey?: () => string }> {
+export async function resolveApiKeyLists(roles: KeyRoles, log: (msg: string) => void) {
+  const rejected = { api: new Set<string>(), vibe: new Set<string>() };
+  const vibePicks = new Map<string, KeyPick>();
   let nextMistralKey: (() => string) | undefined;
   const keys = await resolveRoleKeys(
     { ...roles, ...(await resolveOpencodeApiKeys(roles, log)) },
@@ -246,11 +255,15 @@ export async function resolveApiKeyLists(
       const pot = mistralPot(providerID);
       return pot === 'vibe' ? `mistral-vibe:${modelID}` : pot && 'mistral-api';
     },
-    (provider, raw, logger, model) =>
-      selectMistralApiKey(provider, raw, logger, model, (next) => {
-        nextMistralKey ??= next;
-      }),
+    (provider, raw, logger, model) => {
+      const pot = mistralPot(provider);
+      if (!pot) return Promise.resolve(raw);
+      return selectMistralApiKey(pot, raw, logger, model, rejected[pot], (pick) => {
+        if (pot === 'api') nextMistralKey ??= pick.reject;
+        else if (model && !vibePicks.has(`vibe/${model}`)) vibePicks.set(`vibe/${model}`, pick);
+      });
+    },
     log,
   );
-  return { ...keys, nextMistralKey };
+  return { ...keys, nextMistralKey, vibePicks };
 }

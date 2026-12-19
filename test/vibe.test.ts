@@ -242,6 +242,49 @@ describe('vibe backend', () => {
     assert.match(refusal.message, /exited 3 \(refusal\): declined/);
   });
 
+  it('retries a Vibe billing refusal under the replacement key in a fresh CLI process', async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'jbot-vibe-fake-'));
+    const path = process.env.PATH;
+    t.after(() => {
+      process.env.PATH = path;
+      rmSync(dir, { recursive: true, force: true });
+    });
+    process.env.PATH = `${dir}:${path}`;
+    const answer = JSON.stringify({
+      type: 'message',
+      role: 'assistant',
+      content: [{ type: 'text', text: '{"findings":[]}' }],
+    });
+    writeFileSync(
+      join(dir, 'vibe'),
+      [
+        '#!/bin/sh',
+        'if [ "$MISTRAL_API_KEY" = blocked ]; then echo "Error: Please resolve your last payment failure to restore access." >&2; exit 2; fi',
+        '[ "$MISTRAL_API_KEY" = working ] || exit 1',
+        `echo '${answer}'`,
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    let key = 'blocked';
+    const runtime = {
+      parent: dir,
+      apiKeyFor: () => key,
+      rejectKey(role: string, failed: string) {
+        assert.equal(role, 'vibe/m');
+        assert.equal(failed, 'blocked');
+        return (key = 'working');
+      },
+    };
+    assert.deepEqual(
+      await runVibeGuidelineComplianceCheck(dir, 'vibe/m', 'ctx', 'rules', () => {}, {
+        runtime,
+        timeoutMs: 10000,
+      }),
+      [],
+    );
+    assert.equal(key, 'working');
+  });
+
   it('returns what Vibe streamed before its deadline as a partial review', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jbot-vibe-fake-'));
     const bin = join(dir, 'bin');

@@ -1728,7 +1728,7 @@ async function runReviewPipeline(params: {
     };
   // Only the main role's pick can throw (an auxiliary one fails open), so a
   // rejection here names the main provider.
-  const { apiKey, auxApiKey, nextMistralKey } = await resolveApiKeyLists(
+  const { apiKey, auxApiKey, nextMistralKey, vibePicks } = await resolveApiKeyLists(
     {
       providerID,
       apiKey: rawApiKey,
@@ -2663,7 +2663,11 @@ async function runReviewPipeline(params: {
       const fallbackKey = keys.get(model) ?? [...keys.values()][0];
       vibeHome = mkdtempSync(join(tmpdir(), 'jbot-vibe-home-'));
       guardCliHomes();
-      runtime = { parent: vibeHome, apiKeyFor: (role) => keys.get(role) ?? fallbackKey };
+      runtime = {
+        parent: vibeHome,
+        apiKeyFor: (role) => vibePicks.get(role)?.current() ?? keys.get(role) ?? fallbackKey,
+        rejectKey: (role, key) => vibePicks.get(role)?.reject(key),
+      };
     } catch (error) {
       await cleanupCliHomes();
       throw error;

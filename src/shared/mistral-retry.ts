@@ -1,3 +1,4 @@
+import { IncompleteReviewError, type Finding } from './types.ts';
 import type { ReviewBackend } from './session-concurrency.ts';
 
 export function mistralBillingError(error: unknown): boolean {
@@ -16,7 +17,31 @@ export function withMistralRetry(
   log: (message: string) => void,
 ): ReviewBackend {
   const backends = [first];
-  let current = Promise.resolve(first);
+  let current: () => Promise<ReviewBackend> = async () => first;
+  function rotate() {
+    let key: string;
+    try {
+      key = nextKey();
+    } catch (error) {
+      current = async () => {
+        throw error;
+      };
+      throw error;
+    }
+    log('Mistral billing rejection; retrying with the next eligible key.');
+    let pending: Promise<ReviewBackend> | undefined;
+    current = () =>
+      (pending ??= boot(key).then(
+        (backend) => {
+          backends.push(backend);
+          return backend;
+        },
+        (error) => {
+          pending = undefined;
+          throw error;
+        },
+      ));
+  }
   const active = new Set<{ label: string; cancelled: boolean }>();
   async function run<T>(
     model: string,
@@ -31,7 +56,7 @@ export function withMistralRetry(
     try {
       for (;;) {
         const attempt = current;
-        const backend = await attempt;
+        const backend = await attempt();
         if (token.cancelled) throw new Error('Mistral session aborted.');
         try {
           const remaining = deadline === undefined ? undefined : deadline - Date.now();
@@ -40,18 +65,7 @@ export function withMistralRetry(
           return await call(backend, remaining);
         } catch (error) {
           if (!mistralBillingError(error) || token.cancelled) throw error;
-          if (current === attempt) {
-            current = Promise.resolve()
-              .then(() => {
-                const key = nextKey();
-                log('Mistral billing rejection; retrying with the next eligible key.');
-                return boot(key);
-              })
-              .then((replacement) => {
-                backends.push(replacement);
-                return replacement;
-              });
-          }
+          if (current === attempt) rotate();
         }
       }
     } finally {
@@ -68,19 +82,49 @@ export function withMistralRetry(
       run(model, 'addressed-prior-comments', ms, (b, remaining) =>
         b.runAddressedPriorCommentsCheck(model, context, logger, remaining, usage),
       ),
-    runGuidelineComplianceCheck: (model, context, guidelines, logger, ms, usage, options, label) =>
-      run(model, label ?? 'guideline-compliance', ms, (b, remaining) =>
-        b.runGuidelineComplianceCheck(
+    async runGuidelineComplianceCheck(
+      model,
+      context,
+      guidelines,
+      logger,
+      ms,
+      usage,
+      options,
+      label,
+    ) {
+      const carried: Finding[] = [];
+      try {
+        const findings = await run(
           model,
-          context,
-          guidelines,
-          logger,
-          remaining,
-          usage,
-          options,
-          label,
-        ),
-      ),
+          'guideline-compliance',
+          ms,
+          async (backend, remaining) => {
+            try {
+              return await backend.runGuidelineComplianceCheck(
+                model,
+                context,
+                guidelines,
+                logger,
+                remaining,
+                usage,
+                options,
+                label,
+              );
+            } catch (error) {
+              if (error instanceof IncompleteReviewError) carried.push(...error.findings);
+              throw error;
+            }
+          },
+        );
+        return [...carried, ...findings];
+      } catch (error) {
+        if (!carried.length) throw error;
+        throw new IncompleteReviewError(
+          error instanceof Error ? error.message : String(error),
+          carried,
+        );
+      }
+    },
     runFindingVerification: (model, context, findings, logger, ms, ...rest) =>
       run(model, 'finding-verification', ms, (b, remaining) =>
         b.runFindingVerification(model, context, findings, logger, remaining, ...rest),

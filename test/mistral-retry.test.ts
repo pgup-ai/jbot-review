@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resolveApiKeyLists } from '../src/shared/mistral-usage.ts';
 import { withMistralRetry, mistralBillingError } from '../src/shared/mistral-retry.ts';
+import { IncompleteReviewError, type Finding } from '../src/shared/types.ts';
 import type { ReviewBackend } from '../src/shared/session-concurrency.ts';
 
 const quiet = () => {};
@@ -126,4 +127,105 @@ test('main review keeps its model, prompt and remaining timeout when rotating', 
     (await retry.runReview(model, 'patch', 'rules', quiet, { timeoutMs: 1000 })).summary,
     'done',
   );
+});
+
+test('Vibe retries use model access and Vibe quota independently of API failures', async (t) => {
+  const raw = 'shared,gated,vibeOnly,apiOnly';
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const key = new Headers(init.headers).get('authorization')!.slice(7);
+    if (url.includes('model-catalog'))
+      return Response.json({
+        models: [{ id: 'm', requires: key === 'gated' ? { kind: 'higher_plan' } : null }],
+      });
+    if (url.endsWith('/subscription'))
+      return Response.json({ payg_enabled: false, vibe_payg_enabled: false });
+    const budget = (used: number) => ({ initial_budget: 10, usage_percentage: used });
+    return Response.json({
+      api_budget: budget(key === 'shared' ? 0 : key === 'apiOnly' ? 20 : 100),
+      vibe_budget: budget(key === 'apiOnly' ? 100 : key === 'vibeOnly' ? 50 : 0),
+    });
+  });
+  const keys = await resolveApiKeyLists(
+    { providerID: 'mistral', apiKey: raw, auxProviderID: 'vibe', auxModelID: 'm', auxApiKey: raw },
+    quiet,
+  );
+  const vibe = keys.vibePicks.get('vibe/m')!;
+  assert.equal(keys.apiKey, 'shared');
+  assert.equal(keys.nextMistralKey!(), 'apiOnly');
+  assert.equal(vibe.current(), 'shared');
+  assert.equal(vibe.reject('shared'), 'vibeOnly');
+  assert.equal(vibe.reject('shared'), 'vibeOnly');
+  assert.throws(() => vibe.reject('vibeOnly'), /plan upgrade/);
+});
+
+test('a transient boot failure retries the replacement without consuming another key', async () => {
+  let boots = 0,
+    picks = 0;
+  const retry = withMistralRetry(
+    backend(async () => {
+      throw Error('HTTP 402');
+    }),
+    () => String(++picks),
+    async (key) => {
+      if (++boots === 1) throw Error('startup timeout');
+      return backend(async () => key);
+    },
+    quiet,
+  );
+  const run = () => retry.runChangesSinceLastReview(model, '', quiet);
+  await assert.rejects(run(), /startup timeout/);
+  assert.equal(await run(), '1');
+  assert.equal(boots, 2);
+});
+
+test('compliance preserves reported findings and honours group cancellation during boot', async () => {
+  const finding: Finding = {
+    path: 'a.ts',
+    line: 1,
+    severity: 'P2',
+    title: 'earlier',
+    body: 'detail',
+  };
+  for (const cancel of [false, true]) {
+    const first = {
+      ...backend(async () => ''),
+      runGuidelineComplianceCheck: async () => {
+        throw new IncompleteReviewError('HTTP 402', [finding]);
+      },
+    };
+    let calls = 0;
+    const retry: ReviewBackend = withMistralRetry(
+      first,
+      () => 'replacement',
+      async () => {
+        if (cancel) retry.abortSessionsByLabel!('guideline-compliance', quiet);
+        return {
+          ...first,
+          runGuidelineComplianceCheck: async (...args) => {
+            calls++;
+            assert.equal(args[7], 'guideline-compliance-page-1');
+            return [];
+          },
+        };
+      },
+      quiet,
+    );
+    const run = retry.runGuidelineComplianceCheck(
+      model,
+      '',
+      '',
+      quiet,
+      10000,
+      undefined,
+      undefined,
+      'guideline-compliance-page-1',
+    );
+    if (cancel)
+      await assert.rejects(
+        run,
+        (error: unknown) => error instanceof IncompleteReviewError && error.findings[0] === finding,
+      );
+    else assert.deepEqual(await run, [finding]);
+    assert.equal(calls, cancel ? 0 : 1);
+  }
 });
