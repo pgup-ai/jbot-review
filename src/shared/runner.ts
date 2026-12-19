@@ -2327,7 +2327,7 @@ async function runReviewPipeline(params: {
   let opencodeRuntime: Awaited<ReturnType<typeof startOpencode>> | undefined;
   let opencodeBackend: ReviewBackend | undefined;
   const extraServers: Array<() => void> = [];
-  let stopped = false;
+  const rotation = new AbortController();
   // With a gateway configured, these providers run on a remote companion's
   // agent instead of a local CLI — so their local setup (credentials, temp
   // homes) is skipped entirely.
@@ -2801,6 +2801,7 @@ async function runReviewPipeline(params: {
           replacement
             ? {
                 ...serverOptions,
+                startupSignal: rotation.signal,
                 port: 0,
                 additionalProviderKeys: serverOptions.additionalProviderKeys?.map((entry) =>
                   entry.providerID === 'mistral' ? { ...entry, apiKey: replacement } : entry,
@@ -2816,7 +2817,7 @@ async function runReviewPipeline(params: {
           nextMistralKey,
           async (key) => {
             const runtime = await start(key);
-            if (stopped) {
+            if (rotation.signal.aborted) {
               runtime.stop();
               throw new Error('Review stopped during Mistral key rotation.');
             }
@@ -3007,7 +3008,7 @@ async function runReviewPipeline(params: {
   // independent — a fault in one neither strands the other's temp dir nor hides
   // its error.
   const stop = () => {
-    stopped = true;
+    rotation.abort();
     for (const close of [opencodeRuntime?.stop, ...extraServers]) {
       try {
         close?.();
@@ -6294,6 +6295,13 @@ export function startGuidelineComplianceCheck(params: {
       );
       const pending = Promise.all(
         plans.map(async (plan, page) => {
+          const published = new Set<Finding>();
+          const collect = (rows: Finding[]) => {
+            const kept = clampFindingsToFiles(rows, plan.assignedFiles, changed);
+            params.onFindings?.(kept.filter((row) => !published.has(row)));
+            for (const row of kept) published.add(row);
+            return kept;
+          };
           try {
             const findings = await params.backend.runGuidelineComplianceCheck(
               params.model,
@@ -6307,9 +6315,9 @@ export function startGuidelineComplianceCheck(params: {
               plans.length > 1 && params.backend.name === 'opencode'
                 ? `${session}-page-${page + 1}`
                 : undefined,
+              collect,
             );
-            const kept = clampFindingsToFiles(findings, plan.assignedFiles, changed);
-            params.onFindings?.(kept);
+            const kept = collect(findings);
             if (plans.length > 1)
               params.onCoverage?.({
                 session: `${session}-page-${page + 1}`,
@@ -6324,13 +6332,7 @@ export function startGuidelineComplianceCheck(params: {
               `${session}-page-${page + 1} failed: ${truncateForLog(error instanceof Error ? error.message : String(error), 1000)}`,
             );
             params.onCoverage?.({ session: `${session}-page-${page + 1}`, state: 'failed', error });
-            const findings = clampFindingsToFiles(
-              error instanceof IncompleteReviewError ? error.findings : [],
-              plan.assignedFiles,
-              changed,
-            );
-            params.onFindings?.(findings);
-            return findings;
+            return collect(error instanceof IncompleteReviewError ? error.findings : []);
           }
         }),
       );

@@ -6,6 +6,7 @@ import {
   configureOpencodeTelemetry,
   finalizeOpencodeSessionsByLabel,
   generationMs,
+  opencodeTask,
   promptInSession,
   startProgressLogger,
 } from '../src/shared/opencode-session.ts';
@@ -111,6 +112,25 @@ describe('createReviewSession', () => {
 });
 
 describe('promptInSession', () => {
+  it('does not dispatch a cancelled task or repair after the original deadline', async () => {
+    const fake = fakeOpencodeServer(() => ({ text: '{}' }));
+    const rt = runtime(fake);
+    const model = 'mistral/m';
+    const id = await createReviewSession(rt, { label: 'review', model });
+    const controller = new AbortController();
+    const prompt = () =>
+      promptInSession(rt, id, { model, label: 'review-repair', text: 'fix', log });
+    await assert.rejects(
+      opencodeTask.run({ signal: controller.signal, deadline: Date.now() - 1 }, prompt),
+      /timed out/,
+    );
+    controller.abort();
+    await assert.rejects(opencodeTask.run({ signal: controller.signal }, prompt), {
+      name: 'AbortError',
+    });
+    assert.equal(fake.prompts.length, 0);
+  });
+
   it('returns the newest completed assistant text and records usage once, sending no message id', async () => {
     const fake = fakeOpencodeServer((_s, text) => ({
       text: `echo:${text}`,

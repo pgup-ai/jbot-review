@@ -246,10 +246,11 @@ describe('vibe backend', () => {
     const dir = mkdtempSync(join(tmpdir(), 'jbot-vibe-fake-'));
     const path = process.env.PATH;
     t.after(() => {
-      process.env.PATH = path;
+      if (path === undefined) delete process.env.PATH;
+      else process.env.PATH = path;
       rmSync(dir, { recursive: true, force: true });
     });
-    process.env.PATH = `${dir}:${path}`;
+    process.env.PATH = path ? `${dir}:${path}` : dir;
     const answer = JSON.stringify({
       type: 'message',
       role: 'assistant',

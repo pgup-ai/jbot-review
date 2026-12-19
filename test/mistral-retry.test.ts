@@ -194,10 +194,12 @@ test('compliance preserves reported findings and honours group cancellation duri
       },
     };
     let calls = 0;
+    const recovered: Finding[] = [];
     const retry: ReviewBackend = withMistralRetry(
       first,
       () => 'replacement',
       async () => {
+        assert.deepEqual(recovered, [finding]);
         if (cancel) retry.abortSessionsByLabel!('guideline-compliance', quiet);
         return {
           ...first,
@@ -219,6 +221,7 @@ test('compliance preserves reported findings and honours group cancellation duri
       undefined,
       undefined,
       'guideline-compliance-page-1',
+      (rows) => recovered.push(...rows),
     );
     if (cancel)
       await assert.rejects(
@@ -254,7 +257,8 @@ test(
     const short = retry.runChangesSinceLastReview(model, '', quiet, 50);
     await assert.rejects(short, /timed out during startup/);
     const cancelled = retry.runAddressedPriorCommentsCheck(model, '', quiet);
-    retry.abortSessionsByLabel!('addressed-prior-comments', quiet);
+    assert.equal(retry.abortSessionsByLabel!('addressed-prior-comments', quiet), 1);
+    assert.equal(retry.abortSessionsByLabel!('addressed-prior-comments', quiet), 0);
     await assert.rejects(cancelled, /aborted/);
     finish(backend(async () => 'done'));
     assert.equal(await survivor, 'done');

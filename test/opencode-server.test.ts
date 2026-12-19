@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -105,6 +105,25 @@ describe('childEnv', () => {
 });
 
 describe('startOpencode', () => {
+  it('stops a replacement child before it announces readiness', { timeout: 5000 }, async (t) => {
+    const tmp = mkdtempSync(join(tmpdir(), 'jbot-boot-'));
+    const bin = join(tmp, 'opencode');
+    const saved = process.env.JBOT_OPENCODE_BIN;
+    t.after(() => {
+      if (saved === undefined) delete process.env.JBOT_OPENCODE_BIN;
+      else process.env.JBOT_OPENCODE_BIN = saved;
+      rmSync(tmp, { recursive: true, force: true });
+    });
+    writeFileSync(bin, '#!/bin/sh\nexec sleep 30\n', { mode: 0o700 });
+    process.env.JBOT_OPENCODE_BIN = bin;
+    const controller = new AbortController();
+    const pending = startOpencode('/ws', 'mistral', 'm', 'k', () => {}, {
+      startupSignal: controller.signal,
+    });
+    controller.abort();
+    await assert.rejects(pending, /server exited/);
+  });
+
   it('removes the per-run data home when the server fails to boot', async () => {
     const tmp = mkdtempSync(join(tmpdir(), 'jbot-boot-'));
     const saved = { TMPDIR: process.env.TMPDIR, JBOT_OPENCODE_BIN: process.env.JBOT_OPENCODE_BIN };

@@ -61,6 +61,8 @@ export interface ReviewBackend {
     modelOptions?: Record<string, unknown>,
     /** One page's label in logs and telemetry; sent only to OpenCode, which keys its own rows by it. */
     label?: string,
+    /** Publish partial results before waiting on a replacement server. */
+    onRecovered?: (findings: Finding[]) => void,
   ): Promise<Finding[]>;
   runFindingVerification(
     model: string,

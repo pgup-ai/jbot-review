@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { observeVerifierPacket } from './jev-verifier-shadow.ts';
 import {
   appendFileSync,
@@ -517,7 +518,7 @@ async function waitForTurn(
   timeoutMs: number,
 ): Promise<AssistantMessage> {
   const started = Date.now();
-  const deadline = started + timeoutMs;
+  const deadline = Math.min(started + timeoutMs, opencodeTask.getStore()?.deadline ?? Infinity);
   const slice = spec.waitSliceMs ?? WAIT_SLICE_MS;
   const timedOut = () =>
     new Error(
@@ -651,6 +652,9 @@ function traceTurn(
   }
 }
 
+// All turns of a retried task, including JSON repair, share one budget and cancellation.
+export const opencodeTask = new AsyncLocalStorage<{ signal: AbortSignal; deadline?: number }>();
+
 export async function promptInSession(
   runtime: OpencodeRuntime,
   sessionID: string,
@@ -706,7 +710,8 @@ async function promptHoldingSlot(
   const { client } = runtime;
   const { label, log } = spec;
   const abortLabel = spec.abortLabel ?? label;
-  const timeoutMs = spec.timeoutMs ?? PROMPT_TIMEOUT_MS;
+  const task = opencodeTask.getStore();
+  task?.signal.throwIfAborted();
   registerOpencodeSessionForAbort(client, abortLabel, sessionID);
   let attempted = false;
   let usage: PromptTokenUsage | undefined;
@@ -781,15 +786,18 @@ async function promptHoldingSlot(
       const ms = generationMs(turn);
       if (usage && ms !== undefined) usage.generationMs = ms;
     };
+    task?.signal.throwIfAborted();
+    const timeoutMs = Math.min(
+      spec.timeoutMs ?? PROMPT_TIMEOUT_MS,
+      task?.deadline === undefined ? Infinity : task.deadline - Date.now(),
+    );
+    if (task && timeoutMs <= 0) throw new Error(`opencode ${label} timed out before dispatch`);
     log(`Calling ${label} prompt (${spec.model})`);
     attempted = true;
     // No caller-supplied message id: the earlier v2 attempt stalled with one (ROADMAP).
     try {
       spec.onDispatch?.(spec.text);
-      await client.session.prompt(
-        { sessionID, text: spec.text },
-        { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
-      );
+      await client.session.prompt({ sessionID, text: spec.text }, control(task?.deadline));
       observeVerifierPacket(label, spec.model, spec.inheritedContext ? null : spec.text);
     } catch (error) {
       // The server may have accepted the prompt before the request failed.
