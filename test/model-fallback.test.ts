@@ -139,6 +139,36 @@ describe('withModelFallback', () => {
     assert.deepEqual(rejections, [{ model: 'go/muse', rejection: 'privacy-setting' }]);
   });
 
+  it('forwards page recovery through the original and fallback models', async () => {
+    const calls: string[] = [];
+    const recover = () => {};
+    const page: ReviewBackend['runGuidelineComplianceCheck'] = async (...args) => {
+      assert.equal(args[8], recover);
+      calls.push(args[0]);
+      if (args[0] === 'go/muse') throw new Error(PRIVACY);
+      return [];
+    };
+    const primary = { ...backend('aux', []), runGuidelineComplianceCheck: page };
+    const wrapped = withModelFallback(
+      primary,
+      'go/muse',
+      { backend: primary, model: 'go/deepseek', options: (options) => options },
+      () => {},
+    );
+    await wrapped.runGuidelineComplianceCheck(
+      'go/muse',
+      '',
+      '',
+      recover,
+      1000,
+      undefined,
+      undefined,
+      'page',
+      recover,
+    );
+    assert.deepEqual(calls, ['go/muse', 'go/deepseek']);
+  });
+
   it('keeps failing open on errors the fallback model would share', async () => {
     for (const fail of ['Insufficient credits for Command Code.', 'socket hang up']) {
       const calls: string[] = [];

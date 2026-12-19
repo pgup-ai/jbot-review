@@ -6300,7 +6300,7 @@ export function startGuidelineComplianceCheck(params: {
             const kept = clampFindingsToFiles(rows, plan.assignedFiles, changed);
             params.onFindings?.(kept.filter((row) => !published.has(row)));
             for (const row of kept) published.add(row);
-            return kept;
+            return [...published];
           };
           try {
             const findings = await params.backend.runGuidelineComplianceCheck(
