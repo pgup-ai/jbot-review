@@ -278,10 +278,10 @@ export const opencodeTask = new AsyncLocalStorage<{ signal: AbortSignal; deadlin
 const control = (deadline = Infinity) => {
   const task = opencodeTask.getStore();
   task?.signal.throwIfAborted();
-  const timeout = Math.min(
-    REQUEST_TIMEOUT_MS,
-    Math.min(deadline, task?.deadline ?? Infinity) - Date.now(),
-  );
+  const now = Date.now();
+  if (task?.deadline !== undefined && task.deadline <= now)
+    throw new Error('OpenCode task timed out.');
+  const timeout = Math.min(REQUEST_TIMEOUT_MS, deadline - now, (task?.deadline ?? Infinity) - now);
   if (timeout <= 0) throw new Error('Session setup budget exhausted.');
   const signal = AbortSignal.timeout(timeout);
   return { signal: task ? AbortSignal.any([task.signal, signal]) : signal };

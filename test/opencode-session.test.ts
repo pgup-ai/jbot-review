@@ -27,7 +27,7 @@ describe('createReviewSession', () => {
     const create = () => createReviewSession(rt, { label: 'review', model: 'mistral/m' });
     await assert.rejects(
       opencodeTask.run({ signal: controller.signal, deadline: Date.now() - 1 }, create),
-      /budget exhausted/,
+      /OpenCode task timed out/,
     );
     assert.equal(fake.calls.length, 0);
     t.mock.method(fake.client.session, 'create', async (_params, options) => {
@@ -143,7 +143,7 @@ describe('promptInSession', () => {
       promptInSession(rt, id, { model, label: 'review-repair', text: 'fix', log });
     await assert.rejects(
       opencodeTask.run({ signal: controller.signal, deadline: Date.now() - 1 }, prompt),
-      /budget exhausted/,
+      /OpenCode task timed out/,
     );
     controller.abort();
     await assert.rejects(opencodeTask.run({ signal: controller.signal }, prompt), {
