@@ -20,6 +20,27 @@ import { createToolTelemetryAccumulator } from '../src/shared/tool-telemetry.ts'
 const log = () => undefined;
 
 describe('createReviewSession', () => {
+  it('applies the retry budget and cancellation to session creation', async (t) => {
+    const fake = fakeOpencodeServer(() => ({ text: '{}' }));
+    const rt = runtime(fake);
+    const controller = new AbortController();
+    const create = () => createReviewSession(rt, { label: 'review', model: 'mistral/m' });
+    await assert.rejects(
+      opencodeTask.run({ signal: controller.signal, deadline: Date.now() - 1 }, create),
+      /budget exhausted/,
+    );
+    assert.equal(fake.calls.length, 0);
+    t.mock.method(fake.client.session, 'create', async (_params, options) => {
+      controller.abort();
+      assert.ok(options.signal.aborted);
+      return { id: 'cancelled' };
+    });
+    await assert.rejects(opencodeTask.run({ signal: controller.signal }, create), {
+      name: 'AbortError',
+    });
+    assert.equal(fake.calls.length, 0);
+  });
+
   it('stops fork setup when its shared deadline expires between requests', async (t) => {
     const fake = fakeOpencodeServer(() => ({ text: '{}' }));
     const rt = runtime(fake);
@@ -122,7 +143,7 @@ describe('promptInSession', () => {
       promptInSession(rt, id, { model, label: 'review-repair', text: 'fix', log });
     await assert.rejects(
       opencodeTask.run({ signal: controller.signal, deadline: Date.now() - 1 }, prompt),
-      /timed out/,
+      /budget exhausted/,
     );
     controller.abort();
     await assert.rejects(opencodeTask.run({ signal: controller.signal }, prompt), {

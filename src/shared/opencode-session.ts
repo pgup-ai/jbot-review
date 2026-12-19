@@ -271,14 +271,20 @@ export interface CreateSessionSpec {
   reportFindings?: boolean;
 }
 
+// All turns of a retried task, including JSON repair, share one budget and cancellation.
+export const opencodeTask = new AsyncLocalStorage<{ signal: AbortSignal; deadline?: number }>();
+
 /** Control-plane calls never wait on a wedged server longer than one request timeout. */
-const control = (deadline?: number) => {
-  const timeout =
-    deadline === undefined
-      ? REQUEST_TIMEOUT_MS
-      : Math.min(REQUEST_TIMEOUT_MS, deadline - Date.now());
+const control = (deadline = Infinity) => {
+  const task = opencodeTask.getStore();
+  task?.signal.throwIfAborted();
+  const timeout = Math.min(
+    REQUEST_TIMEOUT_MS,
+    Math.min(deadline, task?.deadline ?? Infinity) - Date.now(),
+  );
   if (timeout <= 0) throw new Error('Session setup budget exhausted.');
-  return { signal: AbortSignal.timeout(timeout) };
+  const signal = AbortSignal.timeout(timeout);
+  return { signal: task ? AbortSignal.any([task.signal, signal]) : signal };
 };
 
 function modelRef(model: string) {
@@ -361,7 +367,7 @@ async function latestAssistant(
 ): Promise<AssistantMessage | undefined> {
   const page = await client.message.list(
     { sessionID, type: 'assistant', order: 'desc', limit: 1 },
-    { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+    control(),
   );
   return page.data?.[0] as unknown as AssistantMessage | undefined;
 }
@@ -652,9 +658,6 @@ function traceTurn(
   }
 }
 
-// All turns of a retried task, including JSON repair, share one budget and cancellation.
-export const opencodeTask = new AsyncLocalStorage<{ signal: AbortSignal; deadline?: number }>();
-
 export async function promptInSession(
   runtime: OpencodeRuntime,
   sessionID: string,
@@ -797,7 +800,7 @@ async function promptHoldingSlot(
     // No caller-supplied message id: the earlier v2 attempt stalled with one (ROADMAP).
     try {
       spec.onDispatch?.(spec.text);
-      await client.session.prompt({ sessionID, text: spec.text }, control(task?.deadline));
+      await client.session.prompt({ sessionID, text: spec.text }, control());
       observeVerifierPacket(label, spec.model, spec.inheritedContext ? null : spec.text);
     } catch (error) {
       // The server may have accepted the prompt before the request failed.
@@ -852,7 +855,9 @@ async function promptHoldingSlot(
           });
         } finally {
           rememberSession(client, sessionID, { agent });
-          await client.session.switchAgent({ sessionID, agent }, control()).catch(() => undefined);
+          await client.session
+            .switchAgent({ sessionID, agent }, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+            .catch(() => undefined);
         }
       }
       message = settled.message;
