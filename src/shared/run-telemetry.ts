@@ -74,7 +74,10 @@ export function runConfiguration(
   };
 }
 
-/** A pool's members, its draw and the provider defaults it brings are not policy. */
+/**
+ * A pool's members, its draw and the provider defaults it brings are not policy.
+ * Baselines store the severity floor beside this hash, where a stricter one still matches.
+ */
 export function modelPolicy(
   options: ReviewRunOptions,
   draw: { model: string; auxModel: string; baseURL?: string; auxBackend?: string },
@@ -90,7 +93,8 @@ export function modelPolicy(
   return {
     ...(pooled ? {} : { ...draw, auxBaseURL: options.auxBaseURL }),
     modelOptions: policy.modelOptions,
-    configuration: runConfiguration(policy, draw.model).configurationHash,
+    configuration: runConfiguration({ ...policy, minSeverity: undefined }, draw.model)
+      .configurationHash,
   };
 }
 

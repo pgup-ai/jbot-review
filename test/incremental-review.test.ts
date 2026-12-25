@@ -22,11 +22,17 @@ import {
   withReviewBaseline,
 } from '../src/shared/incremental-review.ts';
 import { parseGitDiff, GIT_DIFF_ARGS } from '../src/shared/git.ts';
+import type { Severity } from '../src/shared/types.ts';
 import { buildIncrementalReviewContext } from '../src/shared/prompt.ts';
 
 const policy = 'c'.repeat(64);
-const body = (head: string, base: string) =>
-  withReviewCoverage(withReviewBaseline('<sup>driver</sup>', { head, base, policy }), head, true);
+const minSeverity = 'nit' as const;
+const body = (head: string, base: string, floor: Severity | undefined = minSeverity) =>
+  withReviewCoverage(
+    withReviewBaseline('<sup>driver</sup>', { head, base, policy, minSeverity: floor }),
+    head,
+    true,
+  );
 
 function gitRepo(prefix: string) {
   const workspace = mkdtempSync(join(tmpdir(), prefix));
@@ -51,18 +57,18 @@ function gitRepo(prefix: string) {
 test('incremental baselines require driver metadata and completed coverage', () => {
   const head = 'a'.repeat(40),
     base = 'b'.repeat(40);
-  assert.deepEqual(reviewBaseline(body(head, base)), { head, base, policy });
+  assert.deepEqual(reviewBaseline(body(head, base)), { head, base, policy, minSeverity });
   const incremental = withReviewCoverage(
-    withReviewBaseline('<sup>driver</sup>', { head, base, policy }),
+    withReviewBaseline('<sup>driver</sup>', { head, base, policy, minSeverity }),
     head,
     true,
     'incremental',
   );
-  assert.deepEqual(reviewBaseline(incremental), { head, base, policy });
+  assert.deepEqual(reviewBaseline(incremental), { head, base, policy, minSeverity });
   assert.equal(completedReviewHead(incremental), undefined);
   assert.equal(completedReviewHead(incremental, 'incremental'), head);
   const compacted = compactJbotReviewBody(incremental, 1);
-  assert.deepEqual(reviewBaseline(compacted), { head, base, policy });
+  assert.deepEqual(reviewBaseline(compacted), { head, base, policy, minSeverity });
   assert.equal(completedReviewHead(compacted), undefined);
   assert.equal(compactJbotReviewBody(compacted, 1), compacted);
 
@@ -72,6 +78,7 @@ test('incremental baselines require driver metadata and completed coverage', () 
     body(head, base) + '\n<sup>actual footer</sup>',
     '<sup>driver</sup>\n<!-- jbot-review:baseline:{broken} -->\n',
     body(head, base).replace(`"policy":"${policy}"`, `"policy":"${policy}","recheck":"a.ts"`),
+    body(head, base).replace('"minSeverity":"nit"', '"minSeverity":"P9"'),
   ])
     assert.equal(reviewBaseline(invalid), undefined);
 });
@@ -206,6 +213,7 @@ test('incremental planning uses a successful ancestor and falls back on uncertai
       head,
       base,
       policy,
+      minSeverity,
       // A later review that set no baseline does not hide the completed one before it.
       priorBodies: [body(reviewed, base), 'A later review with an incomplete session.'],
       rulesChangedSince: async () => false,
@@ -222,6 +230,7 @@ test('incremental planning uses a successful ancestor and falls back on uncertai
         head: reviewed,
         base,
         policy,
+        minSeverity,
         recheck: ['other/label.ts', 'gone.ts'],
       }),
       reviewed,
@@ -233,6 +242,16 @@ test('incremental planning uses a successful ancestor and falls back on uncertai
       ),
       ['core/limit.ts', 'worker/job.ts', 'other/label.ts'],
     );
+    // A stricter floor only hides findings the baseline already published.
+    const planAt = async (floor: Severity, prior: string) =>
+      planIncrementalReview({ ...input, minSeverity: floor, priorBodies: [prior] });
+    assert.equal((await planAt('P2', body(reviewed, base))).mode, 'incremental');
+    assert.equal((await planAt('P2', body(reviewed, base, 'P2'))).mode, 'incremental');
+    assert.equal((await planAt('P3', body(reviewed, base, 'P2'))).reason, 'policy-changed');
+    // A baseline from before floors were stored says nothing about what it published.
+    const unfloored = body(reviewed, base).replace(',"minSeverity":"nit"', '');
+    assert.equal(reviewBaseline(unfloored)?.head, reviewed);
+    assert.equal((await planAt('P2', unfloored)).reason, 'policy-changed');
     const emitted = new Set<string>();
     for (const [overrides, reason] of [
       [{ forceFull: true }, 'explicit-or-incomplete-review'],
@@ -1146,6 +1165,7 @@ test('a merge from the base branch re-reviews only the PR files it or the author
         head,
         base: mainTip,
         policy,
+        minSeverity,
         priorBodies: [body(prior, priorBase)],
         rulesChangedSince: async () => false,
       });
@@ -1172,6 +1192,7 @@ test('a merge from the base branch re-reviews only the PR files it or the author
       head,
       base: mainTip,
       policy,
+      minSeverity,
       priorBodies: [body(edited, notesTip)],
       rulesChangedSince: async () => false,
     });
@@ -1304,6 +1325,7 @@ test('an amend or a rebase re-reviews only the PR files it or the author touched
         head,
         base: mainTip,
         policy,
+        minSeverity,
         priorBodies: [body(reviewed, base)],
         rulesChangedSince: async () => false,
       });
@@ -1339,6 +1361,7 @@ test('an amend or a rebase re-reviews only the PR files it or the author touched
       head: rebuilt,
       base: tip,
       policy,
+      minSeverity,
       priorBodies: [body(rebased, tip)],
       rulesChangedSince: async () => false,
     });
@@ -1390,6 +1413,7 @@ test('a rebased stack re-reviews only the PR files importing what its rewritten 
         head: git('rev-parse', 'HEAD'),
         base: rewrittenTip,
         policy,
+        minSeverity,
         priorBodies: [body(reviewed, stackTip)],
         rulesChangedSince: async () => false,
       });
@@ -1501,6 +1525,7 @@ test('a dotenv edit re-reviews the file and the PR files reading its keys', asyn
         head: at,
         base,
         policy,
+        minSeverity,
         priorBodies: [body(from, base)],
         rulesChangedSince: async () => false,
       });
@@ -1554,6 +1579,7 @@ test('the shadow scope selects edited files and their importers without changing
         head: at,
         base,
         policy,
+        minSeverity,
         priorBodies: [body(reviewed, base)],
         rulesChangedSince: async () => false,
       });
@@ -1609,6 +1635,7 @@ test("a follow-up that reverts the PR's doc edits plans only its code edits", as
       head,
       base,
       policy,
+      minSeverity,
       priorBodies: [body(reviewed, base)],
       rulesChangedSince: async () => false,
     });
@@ -1656,6 +1683,7 @@ test('untouched config blocks a follow-up only when it names a changed module or
         head,
         base,
         policy,
+        minSeverity,
         priorBodies: [body(prior, base)],
         rulesChangedSince: async () => false,
       });
@@ -1716,6 +1744,7 @@ test('the impact-context cap counts a file the follow-up left unchanged once', a
         head: at,
         base,
         policy,
+        minSeverity,
         priorBodies: [body(reviewed, base)],
         rulesChangedSince: async () => false,
       });
@@ -1762,12 +1791,14 @@ test('a standalone prose comment removal keeps complete patches and outstanding 
         head,
         base,
         policy,
+        minSeverity,
         priorBodies: [
           withReviewCoverage(
             withReviewBaseline('<sup>driver</sup>', {
               head: reviewed,
               base,
               policy,
+              minSeverity,
               recheck: [recheck],
             }),
             reviewed,
@@ -1822,6 +1853,7 @@ test('large edits and batches of standalone specs keep their complete patches', 
         base,
         files,
         policy,
+        minSeverity,
         priorBodies: [body(reviewed, base)],
         rulesChangedSince: async () => false,
       });
@@ -1899,6 +1931,7 @@ test('standalone added and edited guides keep their complete patches and outstan
         base,
         files,
         policy,
+        minSeverity,
         guidance: {
           current: empty,
           ruleSources: guidancePaths,
@@ -1911,6 +1944,7 @@ test('standalone added and edited guides keep their complete patches and outstan
               head: prior,
               base,
               policy,
+              minSeverity,
               recheck: [recheck],
             }),
             prior,
@@ -2000,6 +2034,7 @@ test('an outside mention of a changed function needs a full review only when it 
         head,
         base,
         policy,
+        minSeverity,
         priorBodies: [body(reviewed, base)],
         rulesChangedSince: async () => false,
       };

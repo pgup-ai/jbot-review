@@ -152,6 +152,29 @@ describe('promptInSession', () => {
     assert.equal(fake.prompts.length, 0);
   });
 
+  it('interrupts a cancelled turn at once and still records its usage', async () => {
+    const fake = fakeOpencodeServer(() => ({ hang: true }));
+    const rt = runtime(fake);
+    const model = 'openai/gpt-5';
+    const id = await createReviewSession(rt, { label: 'finding-verification', model });
+    const controller = new AbortController();
+    const usages: unknown[] = [];
+    const prompt = opencodeTask.run({ signal: controller.signal }, () =>
+      promptInSession(rt, id, {
+        model,
+        label: 'finding-verification',
+        text: 'check',
+        log: (message) => {
+          if (message.startsWith('Calling')) setTimeout(() => controller.abort(), 20);
+        },
+        onTokenUsage: (usage) => usages.push(usage),
+      }),
+    );
+    await assert.rejects(prompt, { name: 'AbortError' });
+    assert.equal(fake.sessions.get(id)!.interrupted, 1);
+    assert.equal(usages.length, 1);
+  });
+
   it('returns the newest completed assistant text and records usage once, sending no message id', async () => {
     const fake = fakeOpencodeServer((_s, text) => ({
       text: `echo:${text}`,

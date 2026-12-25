@@ -33,6 +33,7 @@ cleanup pass and `jbot-review-pr-self-review` before opening or updating a PR.
 | `@symma/client` (npm)               | Drives one ACP prompt: local child-process lifecycle, timeouts, teardown, and the gateway transport. Extracted from this repo                                                                                                                                    |
 | `src/shared/acp.ts`                 | ACP ReviewBackends over those runners: the shared backend surface both local and gateway-remote use, plus response parsing                                                                                                                                       |
 | `src/shared/session-concurrency.ts` | Priority-aware global and provider-local session limiting                                                                                                                                                                                                        |
+| `src/shared/verification-passes.ts` | Pure order of the tool-less and tool-using verification passes: together when every shard has two free sessions, else in turn; only an accepted tool-less confirmation is final                                                                                  |
 | `src/shared/review-context.ts`      | PR metadata context + budgeted guideline discovery/preloading                                                                                                                                                                                                    |
 | `src/shared/diff-context.ts`        | Budgeted diff-hunk embedding + the shared path-risk taxonomy (`PATH_PATTERNS`)                                                                                                                                                                                   |
 | `src/shared/context-pack.ts`        | Pure per-page context pack for `JBOT_REVIEW_EXPERIMENT=context-pack`: selects, ranks and byte-budgets surrounding code, used definitions, import-linked callers, other pages' diffs and a directory map via an injected provider                                 |
@@ -63,7 +64,8 @@ cleanup pass and `jbot-review-pr-self-review` before opening or updating a PR.
    patch. Earlier PR files remain available as context, and findings there may
    still be reported. Missing history, changed policy, a changed rule document the
    PR does not itself edit, a base tip the PR has not merged, uncertain
-   dependencies and explicit reruns require a full review. Policies
+   dependencies and explicit reruns require a full review. A severity floor stricter than the
+   baseline's is not a changed policy; a looser or unrecorded one is. Policies
    hash options and a single model, not a pool's members, the jbot build or rule text: discovery follows
    the diff, and a rule document the PR edits is reviewed as a changed file. A merge from the base branch, or a rebase or amend whose reviewed head can still be fetched, does not: the follow-up selects the PR files
    the author or the merged commits edited, plus PR files importing a module they

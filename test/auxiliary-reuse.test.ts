@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import {
   auxiliaryBaselines,
   auxiliaryPolicy,
+  baselineCoversPolicy,
   complianceRuleSources,
   isRoutineDocumentation,
   planAuxiliaryReuse,
@@ -20,9 +21,11 @@ test('reuse accepts only driver completion metadata, never a marker inside a mod
     base: 'a'.repeat(40),
     head: 'b'.repeat(40),
     policy: auxiliaryPolicy('model and rules'),
+    minSeverity: 'nit' as const,
   };
   const body = withAuxiliaryBaselines('<sup>Reviewed with model</sup>', [row]);
   assert.deepEqual(auxiliaryBaselines(body), [row]);
+  assert.deepEqual(auxiliaryBaselines(body.replace('"nit"', '"P9"')), []);
   assert.deepEqual(auxiliaryBaselines(`${body}\n<sup>Actual driver footer</sup>`), []);
   assert.deepEqual(auxiliaryBaselines('<sup>x</sup>\n<!-- jbot-review:auxiliary:[{}] -->'), []);
   assert.deepEqual(auxiliaryBaselines('<sup>x</sup>\n<!-- jbot-review:auxiliary:[broken] -->'), []);
@@ -37,6 +40,21 @@ test('reuse accepts only driver completion metadata, never a marker inside a mod
     '.github/workflows/ci.yml',
   ])
     assert.equal(isRoutineDocumentation([path]), false, path);
+});
+
+test('a baseline covers the same policy at its own floor or a stricter one', () => {
+  for (const [stored, current, covered] of [
+    ['nit', 'P2', true],
+    ['P2', 'P2', true],
+    ['P2', 'nit', false],
+    [undefined, 'P0', false],
+  ] as const)
+    assert.equal(
+      baselineCoversPolicy({ policy: 'same', minSeverity: stored }, 'same', current),
+      covered,
+      `${stored} -> ${current}`,
+    );
+  assert.equal(baselineCoversPolicy({ policy: 'old', minSeverity: 'nit' }, 'new', 'nit'), false);
 });
 
 test('documentation reuse requires a successful ancestor with matching base and policy for each pass', async () => {
@@ -65,12 +83,19 @@ test('documentation reuse requires a successful ancestor with matching base and 
     writeFileSync(join(workspace, 'README.md'), 'Documentation follow-up\n');
     const head = commit();
     const policy = auxiliaryPolicy('same model and rules');
-    const baseline = { session: 'review-interactions', base, head: reviewed, policy };
+    const baseline = {
+      session: 'review-interactions',
+      base,
+      head: reviewed,
+      policy,
+      minSeverity: 'P2' as const,
+    };
     const input = {
       workspace,
       base,
       head,
       policyFor: () => policy,
+      minSeverity: 'P2' as const,
       sessions: ['review-interactions', 'guideline-compliance'],
       priorBodies: [withAuxiliaryBaselines('<sup>driver</sup>', [baseline])],
       rulesChangedSince: async () => false,
@@ -83,6 +108,7 @@ test('documentation reuse requires a successful ancestor with matching base and 
       [{ head: base }, 'history-unavailable'],
       [{ base: reviewed }, 'base-changed'],
       [{ policyFor: () => auxiliaryPolicy('new model') }, 'policy-changed'],
+      [{ minSeverity: 'P3' }, 'policy-changed'],
       [{ rulesChangedSince: async () => true }, 'guidelines-changed'],
       [{ priorBodies: ['reviewed head, but incomplete auxiliaries'] }, 'no-completed-baseline'],
       [
@@ -132,7 +158,13 @@ test('documentation reuse requires a successful ancestor with matching base and 
 test('a follow-up re-checks compliance only on files whose edits differ from the audited diff', async () => {
   const [reviewed, base] = ['a'.repeat(40), 'b'.repeat(40)];
   const policy = auxiliaryPolicy('compliance prompt and rules');
-  const row = { session: 'guideline-compliance', head: reviewed, base, policy };
+  const row = {
+    session: 'guideline-compliance',
+    head: reviewed,
+    base,
+    policy,
+    minSeverity: 'nit' as const,
+  };
   const auditedFiles = [
     { filename: 'a.ts', patch: '@@ -1,3 +1,3 @@\n ctx\n-x\n+y' },
     { filename: 'b.ts', patch: '@@ -1 +1 @@\n-p\n+q' },
@@ -141,6 +173,7 @@ test('a follow-up re-checks compliance only on files whose edits differ from the
   const input = {
     priorBody: withAuxiliaryBaselines('<sup>driver</sup>', [row]),
     policy,
+    minSeverity: 'P2' as const,
     head: 'c'.repeat(40),
     files: [
       // Merging the base moved the hunk and changed its context; the edit is the same.
@@ -167,6 +200,12 @@ test('a follow-up re-checks compliance only on files whose edits differ from the
   for (const [override, reason] of [
     [{ priorBody: '<sup>driver</sup>' }, 'no-completed-baseline'],
     [{ policy: auxiliaryPolicy('changed rules') }, 'policy-changed'],
+    [
+      {
+        priorBody: withAuxiliaryBaselines('<sup>driver</sup>', [{ ...row, minSeverity: 'P1' }]),
+      },
+      'policy-changed',
+    ],
     [{ head: reviewed }, 'same-head-rerun'],
     [{ rulesChangedSince: async () => true }, 'guidelines-changed'],
     [{ files: Array.from({ length: 300 }, (_, i) => ({ filename: `f${i}.ts` })) }, 'large-pr'],
