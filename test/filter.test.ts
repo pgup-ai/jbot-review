@@ -392,6 +392,37 @@ describe('applyFindingVerdicts', () => {
     }
   });
 
+  it('lets the verifier raise only a confirmed P2 or P3 defect, with a stated impact', () => {
+    const target = finding({ severity: 'P2', kind: 'bug' });
+    const raise = {
+      index: 0,
+      verdict: 'confirmed' as const,
+      reason: 'Refunds the wrong amount.',
+      severity: 'P0' as const,
+    };
+    const severityOf = (f: typeof target, verdict: Parameters<typeof applyFindingVerdicts>[2][0]) =>
+      [applyFindingVerdicts([f], [0], [verdict]), mergeVerdictsByLocation([f], [f], [verdict])].map(
+        (result) => result.findings[0].severity,
+      );
+
+    assert.deepEqual(severityOf(target, raise), ['P0', 'P0']);
+    // The higher rating must say why; the finder's text only argues for a P2.
+    const { body } = applyFindingVerdicts([target], [0], [raise]).findings[0];
+    assert.ok(body.startsWith(target.body) && body.includes(raise.reason));
+    for (const [f, verdict, expected] of [
+      [target, { ...raise, severity: 'P3' as const }, 'P2'],
+      [target, { ...raise, reason: ' ' }, 'P2'],
+      [target, { ...raise, description: '' }, 'P2'],
+      [{ ...target, kind: 'maintainability' as const }, raise, 'P2'],
+      [{ ...target, severity: 'P3' as const }, raise, 'P0'],
+      [{ ...target, severity: 'P3' as const }, { ...raise, severity: 'P2' as const }, 'P3'],
+      [{ ...target, severity: 'P3' as const, kind: 'performance' as const }, raise, 'P3'],
+      [{ ...target, severity: 'nit' as const }, raise, 'nit'],
+      [{ ...target, severity: 'P1' as const }, raise, 'P1'],
+    ] as const)
+      assert.deepEqual(severityOf(f, verdict), [expected, expected]);
+  });
+
   it('retains missing verdicts as unverified advisories', () => {
     const {
       findings: result,

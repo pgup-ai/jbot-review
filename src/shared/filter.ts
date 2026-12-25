@@ -687,20 +687,44 @@ export function recheckReasons(verdicts: (FindingVerdict['verdict'] | undefined)
   return [...counts].map(([reason, count]) => `${reason} ${count}`).join(', ');
 }
 
+/**
+ * Defects a verifier may raise to P0 or P1. Finders file reachable P0s as P3 "edge
+ * cases", but an advisory never turns blocking on the verifier's word.
+ */
+const RAISABLE_KINDS: Partial<Record<Severity, FindingKind[]>> = {
+  P2: ['bug', 'security', 'performance'],
+  P3: ['bug', 'security'],
+};
+
+function isRaisable({ severity, kind }: Finding): boolean {
+  return !!kind && !!RAISABLE_KINDS[severity]?.includes(kind);
+}
+
 function confirmedFinding(target: Finding, verdict: FindingVerdict): Finding {
   // A gap in the description shows nothing about the code, so it never blocks above P2.
   const cap = (severity: Severity): Severity =>
     verdict.description !== undefined && SEVERITY_RANK[severity] < SEVERITY_RANK.P2
       ? 'P2'
       : severity;
-  const finding: Finding =
-    cap(target.severity) === target.severity ? target : { ...target, severity: 'P2' };
+  const raised =
+    verdict.description === undefined &&
+    isRaisable(target) &&
+    verdict.reason?.trim() &&
+    (verdict.severity === 'P0' || verdict.severity === 'P1') &&
+    verdict.severity;
+  const finding: Finding = raised
+    ? {
+        ...target,
+        severity: raised,
+        body: `${target.body}\n\nRated ${raised} on verification: ${verdict.reason}`,
+      }
+    : { ...target, severity: cap(target.severity) };
   if (!isUnresolvedFinding(finding)) {
     const support = verdict.verifiedSupport;
     if (
       !support ||
       verdict.unavailable ||
-      support.target !== JSON.stringify([finding.path, finding.line, finding.title, finding.body])
+      support.target !== JSON.stringify([target.path, target.line, target.title, target.body])
     )
       return finding;
     const citations = support.references
@@ -884,12 +908,6 @@ export function resolveFindingAnchors(
   return moved;
 }
 
-/** Kinds whose confirmed P2 or P3 the verifier may raise above the floor. */
-const RAISABLE_KINDS: Partial<Record<Severity, FindingKind[]>> = {
-  P2: ['bug', 'security', 'performance'],
-  P3: ['bug', 'security'],
-};
-
 /** Tentative findings are never below the floor: confirming one re-rates it. */
 export function isBelowSeverityFloor(finding: Finding, minSeverity: Severity): boolean {
   return (
@@ -905,8 +923,7 @@ export function splitForVerification(
   const verifiable: Finding[] = [];
   const belowFloor: Finding[] = [];
   for (const finding of findings) {
-    const raisable = finding.kind && RAISABLE_KINDS[finding.severity]?.includes(finding.kind);
-    const skipped = !raisable && isBelowSeverityFloor(finding, minSeverity);
+    const skipped = !isRaisable(finding) && isBelowSeverityFloor(finding, minSeverity);
     (skipped ? belowFloor : verifiable).push(finding);
   }
   return { verifiable, belowFloor };

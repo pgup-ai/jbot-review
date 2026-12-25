@@ -287,6 +287,7 @@ import {
   assembleGuidelineCompliancePrompt,
   withEnforcedRuleChecks,
   assembleFindingVerificationPrompt,
+  buildVerifierSeverityRules,
   verifierOmissionNote,
   COMPLIANCE_PACK_NOTE,
   COMPLIANCE_RECHECK_NOTE,
@@ -341,6 +342,7 @@ import {
   withoutBudgetNote,
   formatGuidelines,
   formatRankedGuidelines,
+  formatSeverityRules,
   formatFinderGuidelines,
   formatDiffScope,
   formatPriorComments,
@@ -2259,11 +2261,15 @@ async function runReviewPipeline(params: {
   const lensPrContext = options.sharedPrefixPrompt
     ? joinContext(UNTRUSTED_PR_CONTENT_NOTE, auxDiffBlockText, ...lensContextBlocks)
     : joinContext(UNTRUSTED_PR_CONTENT_NOTE, ...lensContextBlocks, auxDiffBlockText);
+  const verifierSeverityRules = buildVerifierSeverityRules(
+    formatSeverityRules(discoveredGuidelines),
+  );
   // TASK-065 arm (JBOT_VERIFIER_SLIM_CONTEXT): the verifier judges a handful
   // of findings against the diff; the finder supplements around it are pure
   // prefill. Same diff block as the aux path, so a slim verifier never judges
   // from a diff the full context would have carried whole.
-  const verifierPrContext =
+  const verifierPrContext = joinContext(
+    verifierSeverityRules,
     (options.verifierSlimContext || options.experiment.contextPack) && linkedIssueContext
       ? buildSlimVerifierContext({
           pullTitle,
@@ -2273,7 +2279,8 @@ async function runReviewPipeline(params: {
           ...linkedIssueContext,
           auxDiffBlockText,
         })
-      : auxPrContext;
+      : auxPrContext,
+  );
 
   // Use a per-run limiter around every backend so mixed Devin/OpenCode runs
   // honor one global cap. Disable opencode's older process-global limiter to
@@ -3368,7 +3375,7 @@ async function runReviewPipeline(params: {
         : targetedVerifierContext(
             targetPlans,
             targets,
-            joinContext(UNTRUSTED_PR_CONTENT_NOTE, ...lensContextBlocks),
+            joinContext(verifierSeverityRules, UNTRUSTED_PR_CONTENT_NOTE, ...lensContextBlocks),
           );
     };
     const mainPromptRenderer = (contextPack?: boolean) => (context: string) =>

@@ -1390,6 +1390,32 @@ it('keeps dedicated guideline checking unless complete global rules fit in main'
     assert.equal(canCheckGlobalGuidelinesInMain({ ...discovered, ...override }), false);
 });
 
+it('gives main every rule of a set that just fits, severity levels included', () => {
+  const severity = {
+    label: 'AGENTS.md (§Severity)',
+    text: `## Severity\n${'- `P0`: a wrong balance.\n'.repeat(160)}- \`P1\`: last level.`,
+    relevance: 1 as const,
+    severity: true as const,
+  };
+  const docs = (lines: number) => ({
+    docs: [
+      severity,
+      {
+        label: 'AGENTS.md',
+        text: `${'Keep it small.\n'.repeat(lines)}Last rule.`,
+        relevance: 1 as const,
+      },
+    ],
+    referenced: [],
+    budgetExhausted: false,
+  });
+  let lines = 1;
+  while (canCheckGlobalGuidelinesInMain(docs(lines + 1))) lines += 1;
+  const finder = formatFinderGuidelines(docs(lines));
+  assert.ok(finder.includes(severity.text));
+  assert.match(finder, /Last rule\./);
+});
+
 describe('isGuidelineSource', () => {
   it('recognises every file discovery can load or route by, and nothing else', () => {
     for (const path of [

@@ -10,6 +10,7 @@ import type { PrFile } from './github.ts';
 import { ADVISORY_FINDINGS_HEADING, ORPHANED_FINDINGS_HEADING } from './report.ts';
 import {
   buildFairGuidelineFragments,
+  buildGuidelineFragments,
   type GuidelineFragment,
   type GuidelineFragmentSource,
   selectGuidelineFragments,
@@ -69,6 +70,8 @@ export interface GuidelineDoc {
    * Absent for docs with no declared scope and for `alwaysApply: true` rules.
    */
   globs?: string[];
+  /** The repo's severity rules, split out of the doc that defines them. */
+  severity?: true;
 }
 
 export function selectGuidelineSections(text: string, titles: string[]): string | undefined {
@@ -1274,6 +1277,82 @@ function routedRuleSections(text: string, rules: { prefix: string; section: stri
   return { sections, found, missing };
 }
 
+const SEVERITY_HEADING = /^(?:[\d.]+\s+)?severity\b/i;
+/** A list item, table row or `P0:` line that defines a level: "- `P0`: a wrong balance." */
+const SEVERITY_LEVEL_LINE =
+  /^\s*(?:(?:[-*+|]|\d+[.)])\s*[`*_]*(?=P[0-3]\b)|[`*_]*(?=P[0-3][`*_]*\s*[|:]))(P[0-3])/;
+
+/**
+ * Lines [start, end) holding a doc's severity rules: its severity section when
+ * that names two or more levels, or the list that defines them with the
+ * paragraph introducing it.
+ */
+function severityRuleLines(lines: string[]) {
+  const headings = markdownHeadings(lines);
+  for (const [index, { title, line: start, level }] of headings.entries()) {
+    if (!SEVERITY_HEADING.test(title)) continue;
+    const next = headings.slice(index + 1).find((heading) => heading.level <= level);
+    const end = next?.line ?? lines.length;
+    const named = lines
+      .slice(start, end)
+      .join('\n')
+      .match(/\bP[0-3]\b/g);
+    if (new Set(named).size > 1) return { title, start, end };
+  }
+  for (const [index, { title, line }] of headings.entries()) {
+    const sectionEnd = headings[index + 1]?.line ?? lines.length;
+    const levels = lines.slice(line + 1, sectionEnd).flatMap((text, i) => {
+      const level = SEVERITY_LEVEL_LINE.exec(text)?.[1];
+      return level ? [{ level, at: line + 1 + i }] : [];
+    });
+    if (new Set(levels.map(({ level }) => level)).size < 2) continue;
+    let start = levels[0].at;
+    while (start - 1 > line && !lines[start - 1].trim()) start--;
+    while (start - 1 > line && lines[start - 1].trim()) start--;
+    let end = levels.at(-1)!.at + 1;
+    while (end < sectionEnd && lines[end].trim()) end++;
+    return { title, start, end };
+  }
+  return undefined;
+}
+
+/** The file a doc or one of its extracted sections came from. */
+const sectionSource = (label: string) => label.replace(/ \(§.*\)$/, '');
+
+/**
+ * Gives the repo's severity rules their own doc, labelled like a routed section:
+ * they name nothing in the diff, so a byte budget would rank them out. The docs a
+ * governance README requires define them first, then the root guideline files.
+ */
+function splitSeverityRules(docs: GuidelineDoc[], required: string[]): GuidelineDoc[] {
+  for (const sources of [required, ROOT_GUIDELINE_FILES]) {
+    const split = docs.flatMap((doc): GuidelineDoc[] => {
+      const source = sectionSource(doc.label);
+      if (!sources.includes(source)) return [doc];
+      const lines = doc.text.replace(/\r\n/g, '\n').split('\n');
+      const found = severityRuleLines(lines);
+      if (!found) return [doc];
+      const { title, start, end } = found;
+      const text = lines.slice(start, end).join('\n').trim();
+      const rest = [...lines.slice(0, start), ...lines.slice(end)].join('\n').trim();
+      const severity = { ...doc, label: `${source} (§${title})`, text, severity: true as const };
+      if (!rest) return [severity];
+      if (!doc.ruleIds) return [severity, { ...doc, text: rest }];
+      // A finding that cites a rule by ID quotes the part holding that rule's body.
+      const kept = doc.ruleIds.filter((id) => {
+        const rule = splitRuleId(id);
+        return rule && extractRuleSection(rest, rule.section, rule.prefix)?.includes('\n');
+      });
+      return [
+        { ...severity, ruleIds: doc.ruleIds.filter((id) => !kept.includes(id)) },
+        { ...doc, text: rest, ruleIds: kept },
+      ];
+    });
+    if (split.some((doc) => doc.severity)) return split;
+  }
+  return docs;
+}
+
 /**
  * A doc one route loads whole while another cites its rule IDs: each cited
  * section becomes its own doc, labelled like an extracted one so it ranks as a
@@ -1792,7 +1871,8 @@ export async function discoverGuidelineDocs(
       const path = resolveMarkdownReference(cwd, governanceDir, reference);
       return path ? [relative(cwd, path)] : [];
     });
-    return { ...buildDiscoveredGuidelines(docs, seen, referencedDocs, budgetExhausted), required };
+    const rated = splitSeverityRules(docs, required);
+    return { ...buildDiscoveredGuidelines(rated, seen, referencedDocs, budgetExhausted), required };
   }
 
   try {
@@ -1814,7 +1894,8 @@ export async function discoverGuidelineDocs(
   }
 
   await flushDeferredReferences();
-  return buildDiscoveredGuidelines(docs, seen, referencedDocs, budgetExhausted);
+  const rated = splitSeverityRules(docs, []);
+  return buildDiscoveredGuidelines(rated, seen, referencedDocs, budgetExhausted);
 }
 
 export async function discoverGuidelines(
@@ -1883,6 +1964,12 @@ function renderGuidelineBlock(
   const fragments = buildFairGuidelineFragments(sources, capBytes, MAX_GUIDELINE_FRAGMENT_BYTES);
   let bodyCap = capBytes;
   let plan = selectGuidelineFragments(fragments, bodyCap, renderGuidelineFragment);
+  // Part headings alone can push a set that fits past the cap.
+  if (plan.omittedSourceLabels.length > 0 && !buildNotice([], () => [])) {
+    const unsplit = buildGuidelineFragments(sources, Infinity);
+    const whole = selectGuidelineFragments(unsplit, capBytes, renderGuidelineFragment);
+    if (whole.omittedSourceLabels.length === 0) return whole.text;
+  }
 
   for (;;) {
     const notice = truncateUtf8(
@@ -1907,7 +1994,7 @@ export function canCheckGlobalGuidelinesInMain(discovered: DiscoveredGuidelines)
     discovered.docs.every(
       (doc) =>
         doc.relevance === GUIDELINE_RELEVANCE.root &&
-        ROOT_GUIDELINE_FILES.includes(doc.label) &&
+        ROOT_GUIDELINE_FILES.includes(doc.severity ? sectionSource(doc.label) : doc.label) &&
         !doc.globs?.length &&
         !/\[[^\n]*truncated/i.test(doc.text),
     ) &&
@@ -2159,6 +2246,21 @@ export function formatRankedGuidelines(discovered: DiscoveredGuidelines, files: 
   return [...blocks, note].filter(Boolean).join('\n\n');
 }
 
+/** The repo's severity rules for the sessions that rate findings, or '' when it has none. */
+export function formatSeverityRules(
+  discovered: DiscoveredGuidelines,
+  maxBytes = MAX_SEVERITY_RULES_BYTES,
+): string {
+  const docs = discovered.docs.filter((doc) => doc.severity);
+  const blocks = docs.map((doc) => `### ${doc.label}\n${doc.text}`);
+  const rules = blocks.join('\n\n');
+  if (Buffer.byteLength(rules) <= maxBytes) return rules;
+  const kept = truncateUtf8(rules, maxBytes - MAX_SEVERITY_NOTE_BYTES);
+  const partial = docs.filter((_, index) => !kept.includes(blocks[index]));
+  const labels = boundedJoin(uniqueLabels(partial.map((doc) => doc.label)), 200);
+  return `${kept}\n[Severity rules truncated; incomplete: ${labels}]`;
+}
+
 /**
  * Finder-pass guideline budget. Bug-finder shards and recall lenses get this
  * relevance-ranked slice instead of the full set; the dedicated
@@ -2169,6 +2271,9 @@ export function formatRankedGuidelines(discovered: DiscoveredGuidelines, files: 
 export const MAX_FINDER_GUIDELINE_BYTES = 24 * 1024;
 /** Lens passes keep a contract excerpt only: rules are the compliance pass's job. */
 export const MAX_LENS_GUIDELINE_BYTES = 8 * 1024;
+// Taken first from the finder slice, 1 KB of a lens's: a finding rated without the repo's levels is misrated.
+const MAX_SEVERITY_RULES_BYTES = 3 * 1024;
+const MAX_SEVERITY_NOTE_BYTES = 256;
 // Rendered omitted-doc labels in the budget note (invariant #4 backstop).
 const MAX_OMITTED_LABEL_BYTES = 1024;
 // Skipped section headings tell a session with tools which part of a file to open.
@@ -2220,12 +2325,10 @@ export function formatFinderGuidelines(
   };
   const pointers =
     options.contextPack && !options.lens
-      ? discovered.docs.filter(pointer).map((doc) => doc.label)
+      ? discovered.docs.filter((doc) => !doc.severity && pointer(doc)).map((doc) => doc.label)
       : [];
   const pointerLabels = new Set(pointers);
-  const finderDocs = pointers.length
-    ? discovered.docs.filter((doc) => !pointerLabels.has(doc.label))
-    : discovered.docs;
+  const finderDocs = discovered.docs.filter((doc) => !pointerLabels.has(doc.label));
   const docs = options.lens
     ? discovered.docs.map((doc) => {
         const lines = doc.text.replace(/\r\n/g, '\n').split('\n');
@@ -2248,45 +2351,56 @@ export function formatFinderGuidelines(
         return { ...doc, text: lines.filter((_, index) => !omitted.has(index)).join('\n') };
       })
     : finderDocs;
-  return renderGuidelineBlock(
-    guidelineSources(docs, effectiveRelevance),
-    capBytes,
-    (fragmentOmissions) => {
-      const omitted = uniqueLabels([
-        ...fragmentOmissions,
-        ...pointers,
-        ...(!complianceCovers ? discovered.referenced : []),
-      ]);
-      if (omitted.length === 0 && !discovered.budgetExhausted && procedureOmissions.length === 0)
-        return '';
-      const budgetNotes: string[] = [];
-      if (procedureOmissions.length > 0) {
-        budgetNotes.push(
-          `Development-procedure headings and introductory text omitted; nested subsections retained: ${boundedJoin(procedureOmissions, MAX_OMITTED_LABEL_BYTES)}`,
-        );
-      }
-      if (fragmentOmissions.length > 0) {
-        budgetNotes.push(
-          `Guidance was partially or fully omitted from this pass to stay within the ${capBytes} byte finder budget; ${omittedLabelText(omitted)}`,
-        );
-      } else if (omitted.length > 0) {
-        budgetNotes.push(omittedLabelText(omitted));
-      }
-      if (discovered.budgetExhausted) {
-        budgetNotes.push(
-          `repository guidance also hit the ${MAX_GUIDELINE_CANDIDATE_BYTES} byte candidate budget upstream`,
-        );
-      }
-      const coverage = complianceCovers
-        ? 'The full set is reviewed by the separate guideline-compliance pass.'
-        : options.canReadWorkspace === false
-          ? 'The guideline-compliance pass is not running this run. Omitted guidance is unavailable to this session.'
-          : options.baseRevision
-            ? `The guideline-compliance pass is not running this run. Read any omitted guideline file that applies to the changed files from the base revision with \`git show ${options.baseRevision}:<path>\`; never read guideline files from the working tree, which holds the PR's own version.`
-            : 'The guideline-compliance pass is not running this run. Read any omitted file that applies to the changed files.';
-      return `${GUIDANCE_BUDGET_HEADING}\n${budgetNotes.join('; ')}. ${coverage}`;
-    },
-  );
+  let cut = false;
+  const render = (sources: GuidelineDoc[], cap: number) =>
+    renderGuidelineBlock(
+      guidelineSources(sources, effectiveRelevance),
+      cap,
+      (fragmentOmissions) => {
+        cut = fragmentOmissions.length > 0;
+        const omitted = uniqueLabels([
+          ...fragmentOmissions,
+          ...pointers,
+          ...(!complianceCovers ? discovered.referenced : []),
+        ]);
+        if (omitted.length === 0 && !discovered.budgetExhausted && procedureOmissions.length === 0)
+          return '';
+        const budgetNotes: string[] = [];
+        if (procedureOmissions.length > 0) {
+          budgetNotes.push(
+            `Development-procedure headings and introductory text omitted; nested subsections retained: ${boundedJoin(procedureOmissions, MAX_OMITTED_LABEL_BYTES)}`,
+          );
+        }
+        if (fragmentOmissions.length > 0) {
+          budgetNotes.push(
+            `Guidance was partially or fully omitted from this pass to stay within the ${capBytes} byte finder budget; ${omittedLabelText(omitted)}`,
+          );
+        } else if (omitted.length > 0) {
+          budgetNotes.push(omittedLabelText(omitted));
+        }
+        if (discovered.budgetExhausted) {
+          budgetNotes.push(
+            `repository guidance also hit the ${MAX_GUIDELINE_CANDIDATE_BYTES} byte candidate budget upstream`,
+          );
+        }
+        const coverage = complianceCovers
+          ? 'The full set is reviewed by the separate guideline-compliance pass.'
+          : options.canReadWorkspace === false
+            ? 'The guideline-compliance pass is not running this run. Omitted guidance is unavailable to this session.'
+            : options.baseRevision
+              ? `The guideline-compliance pass is not running this run. Read any omitted guideline file that applies to the changed files from the base revision with \`git show ${options.baseRevision}:<path>\`; never read guideline files from the working tree, which holds the PR's own version.`
+              : 'The guideline-compliance pass is not running this run. Read any omitted file that applies to the changed files.';
+        return `${GUIDANCE_BUDGET_HEADING}\n${budgetNotes.join('; ')}. ${coverage}`;
+      },
+    );
+  const rendered = render(docs, capBytes);
+  // Pin the severity rules only when something was cut: the pinned block shortens long ones.
+  const severityCap = Math.min(MAX_SEVERITY_RULES_BYTES, Math.floor(capBytes / 8));
+  const severity = cut ? formatSeverityRules(discovered, severityCap) : '';
+  const room = capBytes - Buffer.byteLength(severity) - 2;
+  if (!severity || room < 0) return rendered;
+  const rest = docs.filter((doc) => !doc.severity);
+  return `${severity}\n\n${render(rest, room)}`;
 }
 
 /**

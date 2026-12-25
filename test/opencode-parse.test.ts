@@ -281,6 +281,21 @@ describe('parseFindingVerdicts', () => {
     ]);
   });
 
+  it('keeps a rated severity only on a confirmed verdict and only when valid', () => {
+    const raw = JSON.stringify({
+      verdicts: [
+        { index: 0, verdict: 'confirmed', severity: 'P1' },
+        { index: 1, verdict: 'refuted', severity: 'P1' },
+        { index: 2, verdict: 'confirmed', severity: 'critical' },
+      ],
+    });
+
+    assert.deepEqual(
+      parseFindingVerdicts(raw, 3, noLog)?.map((verdict) => verdict.severity),
+      ['P1', undefined, undefined],
+    );
+  });
+
   it('keeps the description quote only when the verdict declares that basis', () => {
     const raw = JSON.stringify({
       verdicts: [

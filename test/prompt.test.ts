@@ -776,15 +776,20 @@ describe('GUIDELINE_COMPLIANCE_PROMPT', () => {
     assert.match(GUIDELINE_COMPLIANCE_PROMPT, /violates `TECHNICAL_STANDARDS\.md`/);
   });
 
-  it("forbids P0 and defers to the guidelines' own severity ratings", () => {
-    assert.match(GUIDELINE_COMPLIANCE_PROMPT, /Do not use "P0"\./);
+  it("rates by the repository's own severity levels, P0 only where they define it", () => {
+    assert.match(GUIDELINE_COMPLIANCE_PROMPT, /documents define severity levels, "P0" included/);
+    assert.match(GUIDELINE_COMPLIANCE_PROMPT, /Do not use "P0" unless the documents define it/);
     assert.match(
-      GUIDELINE_COMPLIANCE_PROMPT,
-      /documents rate a convention or test-style finding, use their rating/,
+      REVIEW_PROMPT,
+      /own severity levels, those replace\s+this table for every finding/,
     );
     assert.match(
       GUIDELINE_COMPLIANCE_PROMPT,
-      /never\s+rate a bug, security, or data-loss risk below its impact/,
+      /only rate a convention or\s+test-style finding, use that rating/,
+    );
+    assert.match(
+      GUIDELINE_COMPLIANCE_PROMPT,
+      /never\s+rate a bug, security, or data-loss risk\s+below its impact/,
     );
   });
 

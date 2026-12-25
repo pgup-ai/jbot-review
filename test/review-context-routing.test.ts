@@ -6,11 +6,16 @@ import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 
 import {
+  canCheckGlobalGuidelinesInMain,
+  citedGuidelineSections,
   discoverBaseGuidelineDocs,
   discoverGuidelineDocs,
   formatFinderGuidelines,
+  MAX_FINDER_GUIDELINE_BYTES,
+  MAX_LENS_GUIDELINE_BYTES,
   formatGuidelines,
   formatRankedGuidelines,
+  formatSeverityRules,
   splitRoutedSections,
 } from '../src/shared/review-context.ts';
 
@@ -620,6 +625,179 @@ describe('discoverGuidelineDocs with diff routing', () => {
     assert.doesNotMatch(out, /decimal types/);
   });
 
+  it("delivers a required doc's severity rules to both passes, even from a reading-list doc", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-severity-'));
+    roots.push(root);
+    mkdirSync(join(root, '.pr-governance/review'), { recursive: true });
+    writeFileSync(
+      join(root, '.pr-governance/README.md'),
+      '### Architecture-sensitive implementation or refactor\n- `design/SEAMS.md`\n### PR review\n- `review/PROMPT.md`',
+    );
+    writeFileSync(
+      join(root, '.pr-governance/review/PROMPT.md'),
+      [
+        '# Prompt',
+        '## Required Reading',
+        '- `../../AGENTS.md`',
+        '## Severity',
+        '- `P0`: a wrong balance.',
+        '- `P1`: a broken caller.',
+        '### Test code',
+        'Matcher shape is a nit.',
+        'Rating advice. '.repeat(300),
+        '## Output',
+        'Findings first.',
+      ].join('\n'),
+    );
+    // Enough nearby guidance to fill either budget.
+    writeFileSync(join(root, 'AGENTS.md'), `# Agents\n${'Keep changes small. '.repeat(3000)}`);
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src/AGENTS.md'), `# Src\n${'Check every write. '.repeat(3000)}`);
+
+    const discovered = await discoverGuidelineDocs(root, ['src/check.ts']);
+    const label = '.pr-governance/review/PROMPT.md (§Severity)';
+    for (const out of [
+      formatRankedGuidelines(discovered, [{ filename: 'src/check.ts' }]),
+      formatFinderGuidelines(discovered, { forFiles: ['src/check.ts'] }),
+    ]) {
+      assert.equal(out.split(`### ${label}`).length, 2);
+      assert.match(out, /a wrong balance\.[^]*Matcher shape is a nit/);
+    }
+    const finder = formatFinderGuidelines(discovered, { forFiles: ['src/check.ts'] });
+    assert.ok(Buffer.byteLength(finder) <= MAX_FINDER_GUIDELINE_BYTES);
+    assert.match(formatSeverityRules(discovered), /a wrong balance/);
+    const lens = formatFinderGuidelines(discovered, {
+      lens: true,
+      capBytes: MAX_LENS_GUIDELINE_BYTES,
+    });
+    assert.match(
+      lens,
+      /^### \.pr-governance[^\n]*§Severity\)[^]*a wrong balance[^]*Check every write/,
+    );
+    assert.ok(Buffer.byteLength(lens) <= MAX_LENS_GUIDELINE_BYTES);
+    // Long rules are cut so they cannot crowd out the rest of the slice.
+    assert.match(
+      finder,
+      /\[Severity rules truncated; incomplete: \.pr-governance\/review\/PROMPT\.md \(§Severity\)\][^]*Check every write/,
+    );
+    assert.doesNotMatch(
+      discovered.docs.find((doc) => doc.label === '.pr-governance/review/PROMPT.md')!.text,
+      /wrong balance/,
+    );
+  });
+
+  it('finds severity levels a root doc defines under another heading, without a governance README', async () => {
+    for (const levels of [
+      ['- `P0`: a leaked credential.', '- `P1`: a broken caller.'],
+      ['1. `P0`: a leaked credential.', '2. `P1`: a broken caller.'],
+      ['| `P0` | a leaked credential |', '| `P1` | a broken caller |'],
+      ['`P0` | a leaked credential', '`P1` | a broken caller'],
+      ['**P0:** a leaked credential.', '**P1:** a broken caller.'],
+    ]) {
+      const root = mkdtempSync(join(tmpdir(), 'jbot-root-severity-'));
+      roots.push(root);
+      writeFileSync(
+        join(root, 'AGENTS.md'),
+        [
+          '# Agents',
+          '## 12. Review Standards',
+          'Verify each finding.',
+          '',
+          'Tag every finding with the highest level it meets.',
+          '',
+          ...levels,
+          '',
+          'Report the trigger.',
+        ].join('\n'),
+      );
+      const discovered = await discoverGuidelineDocs(root, ['src/check.ts']);
+      assert.equal(
+        formatSeverityRules(discovered),
+        [
+          '### AGENTS.md (§12. Review Standards)',
+          'Tag every finding with the highest level it meets.',
+          '',
+          ...levels,
+        ].join('\n'),
+      );
+      const rest = discovered.docs.find((doc) => doc.label === 'AGENTS.md')!.text;
+      assert.match(rest, /Verify each finding\.[^]*Report the trigger/);
+      assert.doesNotMatch(rest, /leaked credential/);
+    }
+  });
+
+  it('skips a severity heading that defines no levels', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-empty-severity-'));
+    roots.push(root);
+    const agents = join(root, 'AGENTS.md');
+    writeFileSync(agents, '# Agents\n## Severity\nSee the handbook.');
+    assert.equal(formatSeverityRules(await discoverGuidelineDocs(root, ['src/check.ts'])), '');
+    writeFileSync(
+      agents,
+      '# Agents\n## Severity\nSee below.\n## Levels\n- `P0`: a leak.\n- `P1`: a broken caller.',
+    );
+    assert.equal(
+      formatSeverityRules(await discoverGuidelineDocs(root, ['src/check.ts'])),
+      '### AGENTS.md (§Levels)\n- `P0`: a leak.\n- `P1`: a broken caller.',
+    );
+  });
+
+  it('keeps severity rules that only name other docs in a context-pack finder', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-pointer-severity-'));
+    roots.push(root);
+    writeFileSync(
+      join(root, 'AGENTS.md'),
+      '# Agents\nKeep changes small.\n## Severity\n- `P0`: breaks `CONTRACT.md`.\n- `P1`: breaks `STYLE.md`.',
+    );
+    const discovered = await discoverGuidelineDocs(root, ['src/check.ts']);
+    assert.match(
+      formatFinderGuidelines(discovered, { contextPack: true }),
+      /breaks `CONTRACT\.md`/,
+    );
+  });
+
+  it('keeps a small root doc whole in both passes after splitting out its severity rules', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-small-severity-'));
+    roots.push(root);
+    const levels = `- \`P0\`: a leaked credential.\n${'- Rating advice.\n'.repeat(300)}- \`P1\`: last level.`;
+    writeFileSync(
+      join(root, 'AGENTS.md'),
+      `# Agents\n## Severity\n${levels}\n## Naming\nPrefer short names.`,
+    );
+    const discovered = await discoverGuidelineDocs(root, ['src/check.ts']);
+    assert.equal(canCheckGlobalGuidelinesInMain(discovered), true);
+    for (const out of [
+      formatRankedGuidelines(discovered, [{ filename: 'src/check.ts' }]),
+      formatFinderGuidelines(discovered, { forFiles: ['src/check.ts'] }),
+    ]) {
+      assert.match(out, /leaked credential[^]*last level/);
+      assert.match(out, /Prefer short names/);
+    }
+  });
+
+  it('quotes the part of a split section that holds the cited rule', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-severity-ids-'));
+    roots.push(root);
+    mkdirSync(join(root, '.pr-governance/design'), { recursive: true });
+    mkdirSync(join(root, '.pr-governance/review'), { recursive: true });
+    writeFileSync(
+      join(root, '.pr-governance/README.md'),
+      '## Rule IDs\n- `TS-<n>` maps to `design/STANDARDS.md`\n### PR review\n- `design/STANDARDS.md`',
+    );
+    writeFileSync(
+      join(root, '.pr-governance/review/rules-for-diff.yaml'),
+      "entries:\n  - name: all\n    paths: ['src/**']\n    docs: []\n    rules: [TS-4, TS-4.2]",
+    );
+    writeFileSync(
+      join(root, '.pr-governance/design/STANDARDS.md'),
+      '## 4. Reviews\nName the deploy order.\n### 4.2 Levels\n- `P0`: a leaked credential.\n- `P1`: a broken caller.',
+    );
+    const { docs } = await discoverGuidelineDocs(root, ['src/check.ts']);
+    assert.equal(docs.filter((doc) => doc.severity).length, 1);
+    assert.match(citedGuidelineSections('Breaks TS-4.', docs).join(), /Name the deploy order/);
+    assert.match(citedGuidelineSections('Breaks TS-4.2.', docs).join(), /a leaked credential/);
+  });
+
   it('reads guideline sources at the base, through renames, and reports only needed unloadable files', async () => {
     const root = mkdtempSync(join(tmpdir(), 'jbot-base-rules-'));
     roots.push(root);
@@ -780,8 +958,14 @@ describe('rendered guideline block byte caps', () => {
     assert.ok(Buffer.byteLength(formatGuidelines(discovered), 'utf8') <= 96 * 1024);
     // 0/5/30 are smaller than the truncation marker itself — still never exceeded.
     for (const cap of [24 * 1024, 30, 5, 0]) {
-      const out = formatFinderGuidelines(discovered, { capBytes: cap });
-      assert.ok(Buffer.byteLength(out, 'utf8') <= cap, `finder <= ${cap}`);
+      for (const severity of [undefined, true] as const) {
+        const [first, ...others] = docs;
+        const out = formatFinderGuidelines(
+          { ...discovered, docs: [{ ...first, severity }, ...others] },
+          { capBytes: cap },
+        );
+        assert.ok(Buffer.byteLength(out, 'utf8') <= cap, `finder <= ${cap}`);
+      }
     }
   });
 });

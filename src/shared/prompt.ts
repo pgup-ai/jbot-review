@@ -128,21 +128,25 @@ Inspect relevant test code and use the provided check-status summary when
 available. Do not report a violation merely because you did not execute a
 command.`;
 
-const REVIEW_SEVERITY_POLICY = `## Severity tags
-
-Use these severity levels.
-
-| Tag  | Meaning                                            |
+const DEFAULT_SEVERITY_LEVELS = `| Tag  | Meaning                                            |
 | ---- | -------------------------------------------------- |
 | P0   | Critical bug or security vulnerability              |
 | P1   | High-impact issue (logic error, data loss, breakage)|
 | P2   | Medium issue (missing error handling, edge case)    |
 | P3   | Minor improvement (cleaner approach, DRY, clarity)  |
-| nit  | Trivial suggestion (naming, comment, formatting)    |
+| nit  | Trivial suggestion (naming, comment, formatting)    |`;
 
-Where the repository guidelines rate a written-convention or test-style finding,
-use their rating, unless a test still passes with the guarded line reverted;
-never rate a bug, security, or data-loss finding below its impact.
+const REVIEW_SEVERITY_POLICY = `## Severity tags
+
+Use these severity levels.
+
+${DEFAULT_SEVERITY_LEVELS}
+
+Where the repository guidelines define their own severity levels, those replace
+this table for every finding, bugs included: use the highest level whose
+definition the finding meets. Where they only rate a written-convention or
+test-style finding, use that rating, unless a test still passes with the guarded
+line reverted; never rate a bug, security, or data-loss finding below its impact.
 P0, P1, and P2 are blocking findings. P3 and nit are advisory only; include
 them only when they are clearly useful and low-noise. Prefer the lower
 severity when uncertain about IMPACT — but do not lower severity merely
@@ -1076,10 +1080,11 @@ rule by rule. Report only observed conflicts with an explicit written rule;
 quote it and name the file it comes from.
 Do not invent rules or infer tool usage, authorship, or generation history
 from file style. A recommendation needs a concrete benefit on changed code.
-For written-rule violations use the guidelines' own rating where they give one
-for a convention or test-style rule, nit included; otherwise P1 only for a mandatory/blocking rule with material
-impact, P2 for a clear standard violation, and P3 for a recommendation.
-Prefer the lower severity when uncertain; do not use P0 for these violations.`;
+For written-rule violations use the guidelines' own severity levels or rating
+where they give one, nit included; otherwise P1 only for a mandatory/blocking rule
+with material impact, P2 for a clear standard violation, and P3 for a
+recommendation. Use P0 only where the guidelines define it. Prefer the lower
+severity when uncertain.`;
 
 export type ReviewPlaybookId =
   | 'code-review-core'
@@ -1630,15 +1635,18 @@ ${REVIEW_COMMAND_POLICY}
 
 ## Severity
 
-Where the documents rate a convention or test-style finding, use their rating,
-"nit" included, unless a test still passes with the guarded line reverted; never
-rate a bug, security, or data-loss risk below its impact. Otherwise:
+Where the documents define severity levels, "P0" included, use the highest level
+whose definition the finding meets. Where they only rate a convention or
+test-style finding, use that rating, "nit" included, unless a test still passes
+with the guarded line reverted; never rate a bug, security, or data-loss risk
+below its impact. Otherwise:
 
 - "P1": violation of a rule the documents mark as mandatory or blocking, with
   material impact on this change.
 - "P2": clear violation of a written standard.
 - "P3": deviation from a written recommendation or preference.
-- Do not use "P0". Prefer the lower severity when uncertain.
+- Do not use "P0" unless the documents define it. Prefer the lower severity when
+  uncertain about impact.
 
 ## Output
 
@@ -1662,7 +1670,7 @@ JSON string values; escape newlines inside string values as \\n.
 
 Field constraints are the same as a normal review finding: "path" and "line"
 must point at a line ADDED by this PR (or line 0 for a file-level finding on
-a changed file); "severity" is one of "P1", "P2", "P3", "nit"; "kind" is one of
+a changed file); "severity" is one of "P0", "P1", "P2", "P3", "nit"; "kind" is one of
 "bug", "security", "performance", "maintainability", "architecture", "test",
 "docs", "investigate"; "confidence" is one of "high", "medium", "low". If
 nothing violates the written rules, return {"findings": []}.`;
@@ -1834,6 +1842,18 @@ const VERIFICATION_CLAIM_CHECK = `- Compare the finding's claimed identifiers, o
   verbatim, and explain the incorrect result. A request to check whether a premise
   holds is not confirmation.`;
 
+const VERIFICATION_SEVERITY_RULE = `- "severity": "P0" or "P1", only on a confirmed finding rated too low: a P2 bug,
+  security or performance finding, or a P3 bug or security finding. Check each one
+  you confirm against the severity levels supplied below: when its proven impact
+  meets the P0 or P1 definition, give that level even if the trigger is rare,
+  unless the levels say otherwise. "reason" must state that impact: it is published
+  with the higher rating. Omit it otherwise.`;
+
+/** The levels the main review rated by: the repo's own, or the default table. */
+export function buildVerifierSeverityRules(repoRules: string): string {
+  return `## Severity levels\n\n${repoRules || DEFAULT_SEVERITY_LEVELS}`;
+}
+
 const PR_STATEMENT_BASIS_PROMPT = `## Findings a PR statement settles
 
 Findings marked "PR statement rule" cite a rule met by the PR stating something
@@ -1914,6 +1934,7 @@ Field constraints:
 - "index": the integer index of the finding being judged, copied exactly.
 - "verdict": exactly one of "confirmed", "refuted", "uncertain".
 - "reason": one or two sentences citing the decisive code (path:line).
+${VERIFICATION_SEVERITY_RULE}
 - Every listed finding must receive exactly one verdict.`;
 
 export const FINDING_VERIFICATION_SINGLE_SHOT_PROMPT = `You are a skeptical staff engineer double-checking proposed code-review
@@ -1966,6 +1987,7 @@ fences. One verdict per finding, keyed by its "index" from the list below:
 - "index": the finding's integer index, copied exactly.
 - "verdict": exactly one of "confirmed", "refuted", "uncertain".
 - "reason": one or two sentences citing the decisive supplied code (path:line).
+${VERIFICATION_SEVERITY_RULE}
 - Every listed finding receives exactly one verdict.`;
 
 const CANDIDATE_CONFIRMATION_PROMPT = `## Confirming tentative candidates
@@ -1976,7 +1998,7 @@ title, reassessed severity, non-investigate kind, and a verbatim evidence quote
 from the supplied source. "reason" becomes the published body: explain the
 proven trigger and impact there. Code preserves the original path and line.
 Do not substitute a different issue. Without these fields it stays unresolved.
-Refuted, uncertain, and ordinary findings still need only verdict and reason.
+Refuted, uncertain, and ordinary findings need no "finding" object.
 
 {
   "verdicts": [
