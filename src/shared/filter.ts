@@ -143,11 +143,13 @@ function isSameDefect(a: Finding, b: Finding): boolean {
   );
 }
 
-/** Whether half of a title's significant words, and at least two, start a word of `text`. */
+/** Whether half of a title's significant words, and at least two, are in `text`, give or take an ending. */
 function coversTitle(title: string, text: string): boolean {
   const tokens = significantTokens(title);
   const words = significantTokens(text);
-  const found = tokens.filter((token) => words.some((word) => word.startsWith(token))).length;
+  const found = tokens.filter((token) =>
+    words.some((word) => word.startsWith(token) || token.startsWith(word)),
+  ).length;
   return found >= DEDUPE_MIN_SHARED_TOKENS && found / tokens.length >= DEDUPE_TITLE_OVERLAP;
 }
 

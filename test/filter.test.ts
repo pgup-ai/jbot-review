@@ -233,6 +233,7 @@ describe('dedupeFindings', () => {
     // One shared word is not enough, nor is a word found inside another.
     assert.equal(merged({ title: 'File read' }, { title: 'Profile read' }), false);
     assert.equal(merged({ title: 'Lock race' }, { title: 'Block trace' }), false);
+    assert.equal(merged({ title: 'Loop hangs' }, { title: 'Loops hang' }), true);
     // Equal titles with no comparable word would share one verdict, so they still merge.
     assert.equal(merged({ title: 'Bug' }, { title: 'Bug' }), true);
   });
