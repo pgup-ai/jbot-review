@@ -1009,15 +1009,14 @@ export function bodyFindingMarker(findings: Finding[]): string {
 }
 
 /**
- * Findings that are new to the PR. A body-only finding (outside the diff, on a
- * line the PR did not write, or unverified) lives in the review body, which
- * thread suppression cannot see, so it counts unless a prior jbot review body
+ * Findings that are new to the PR. A finding listed in a review body (outside
+ * the diff, on a line the PR did not write, unverified, or refused inline by
+ * GitHub) has no thread to suppress it, so it counts unless a prior jbot review body
  * marks every one of its sites in the same disposition: a newly confirmed
  * concern, or a new site of a grouped finding, is new.
  */
 export function newFindingCount(
   findings: Finding[],
-  bodyOnly: Finding[],
   priorReviews: ReadonlyArray<{ id: number; body: string }>,
 ): number {
   // Newest first; a review without a coverage marker covered every file.
@@ -1045,9 +1044,7 @@ export function newFindingCount(
     reviews
       .find(({ covered, keys }) => !covered || covered.has(path) || keys.has(key))
       ?.keys.has(key) ?? false;
-  return (
-    findings.length - bodyOnly.filter((finding) => bodyFindingKeys(finding).every(reported)).length
-  );
+  return findings.filter((finding) => !bodyFindingKeys(finding).every(reported)).length;
 }
 
 /** Thread ids that may be auto-resolved: a grouped thread stays open, since only its primary site was checked. */

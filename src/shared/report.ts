@@ -22,6 +22,26 @@ function findingLine(finding: Finding): string {
 export const ORPHANED_FINDINGS_HEADING = '### Findings (outside the diff)';
 export const ADVISORY_FINDINGS_HEADING = '<summary>Unverified concerns (';
 
+// GitHub refuses a review body over 65,536 characters; the rest is for truncation notices and thread markers.
+const REVIEW_BODY_BYTES = 58_000;
+
+/** Renders a review body, cutting the text of `undelivered` findings to what the rest leaves room for. */
+export function renderWithinBodyLimit(
+  undelivered: Finding[],
+  render: (undelivered: Finding[]) => string,
+): string {
+  const room =
+    REVIEW_BODY_BYTES -
+    Buffer.byteLength(render(undelivered.map((finding) => ({ ...finding, body: '' }))));
+  const share = Math.max(0, Math.floor(room / undelivered.length));
+  return render(
+    undelivered.map((finding) => ({
+      ...finding,
+      body: truncateUtf8WithNotice(finding.body, share, 'Finding'),
+    })),
+  );
+}
+
 export function renderOrphanedSection(orphaned: Finding[], undelivered = 0): string[] {
   if (orphaned.length === 0) return [];
   const lines = [ORPHANED_FINDINGS_HEADING, ''];

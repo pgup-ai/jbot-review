@@ -789,26 +789,29 @@ export async function postApprovalReview(
 // A gateway error can precede the write it reports on; look for the review only after this.
 const POST_SETTLE_MS = 5_000;
 
-/** Whether the review a failed createReview sent was posted anyway. */
+async function listReviews(octokit: Octokit, owner: string, repo: string, pullNumber: number) {
+  return octokit.paginate(octokit.rest.pulls.listReviews, {
+    owner,
+    repo,
+    pull_number: pullNumber,
+    per_page: 100,
+  });
+}
+
+/** Whether a failed createReview posted anyway, judged only by reviews that appeared since. */
 async function reviewPostState(
-  octokit: Octokit,
-  owner: string,
-  repo: string,
-  pullNumber: number,
+  list: () => ReturnType<typeof listReviews>,
+  knownIds: ReadonlySet<number> | undefined,
   headSha: string,
   body: string,
 ): Promise<'posted' | 'absent' | 'unknown'> {
+  if (!knownIds) return 'unknown';
   try {
-    const reviews = await octokit.paginate(octokit.rest.pulls.listReviews, {
-      owner,
-      repo,
-      pull_number: pullNumber,
-      per_page: 100,
-    });
+    const added = (await list()).filter((review) => !knownIds.has(asId(review.id)));
     const normalize = (text?: string | null) => (text ?? '').replace(/\r\n/g, '\n').trim();
-    if (reviews.some((review) => normalize(review.body) === normalize(body))) return 'posted';
-    // An earlier run's review of this head, or this one with its body altered: cannot tell.
-    return reviews.some(
+    if (added.some((review) => normalize(review.body) === normalize(body))) return 'posted';
+    // A concurrent run's review of this head, or this one with its body altered: cannot tell.
+    return added.some(
       (review) => review.commit_id === headSha && isJbotReviewBody(review.body ?? ''),
     )
       ? 'unknown'
@@ -849,6 +852,14 @@ export async function postReview(
     inlineFindings.length + linkedIds.length,
     linkedIds,
   );
+  const list = () => listReviews(octokit, owner, repo, pullNumber);
+  // Two reviews of one head can share a body, so an older match proves nothing.
+  const knownIds = inlineFindings.length
+    ? await list().then(
+        (reviews) => new Set(reviews.map(({ id }) => asId(id))),
+        () => undefined,
+      )
+    : undefined;
   let rejected = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
@@ -871,7 +882,7 @@ export async function postReview(
       rejected = (error as { status?: number } | null)?.status === 422;
       if (rejected) break;
       await sleep(settleMs);
-      const state = await reviewPostState(octokit, owner, repo, pullNumber, headSha, batchBody);
+      const state = await reviewPostState(list, knownIds, headSha, batchBody);
       if (state === 'posted') return [];
       if (state === 'unknown') break;
     }

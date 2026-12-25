@@ -1116,29 +1116,40 @@ describe('review posting', () => {
     body: 'b',
   });
 
-  type Posted = { body: string; commit_id?: string };
+  type Posted = { id?: number; body: string; commit_id?: string };
 
   /**
    * Fake GitHub: each batched createReview fails with the next of `statuses` (then succeeds),
-   * after storing the review when `applied`. Per-comment posts reject `badLine`.
+   * after storing the review when that attempt is in `applied`. Per-comment posts reject `badLine`.
    */
   function flakyOctokit(
     statuses: number[],
     {
       badLine,
-      applied,
+      applied = [],
+      alter = (body) => body,
       prior = [],
-    }: { badLine?: number; applied?: boolean; prior?: Posted[] } = {},
+    }: {
+      badLine?: number;
+      applied?: number[];
+      alter?: (body: string) => string;
+      prior?: Posted[];
+    } = {},
   ) {
     const state = { batches: 0, posted: [] as number[], reviews: [...prior] };
     const octokit = {
-      paginate: async () => state.reviews,
+      paginate: async () => [...state.reviews],
       rest: {
         pulls: {
           listReviews: {},
           createReview: async (params: Posted & { comments?: unknown[] }) => {
             const status = params.comments?.length ? statuses[state.batches++] : undefined;
-            if (status === undefined || applied) state.reviews.push(params);
+            if (status === undefined || applied.includes(state.batches))
+              state.reviews.push({
+                ...params,
+                id: state.reviews.length + 1,
+                body: alter(params.body),
+              });
             if (status !== undefined) throw Object.assign(new Error('failed'), { status });
           },
           createReviewComment: async (params: { line: number }) => {
@@ -1219,7 +1230,7 @@ describe('review posting', () => {
   it('never duplicates or loses comments after an ambiguous failure', async () => {
     const findings = [finding(5), finding(7)];
 
-    const applied = flakyOctokit([502], { applied: true });
+    const applied = flakyOctokit([502], { applied: [1] });
     assert.deepEqual(await post(applied.octokit, findings), []);
     assert.equal(applied.state.reviews.length, 1, 'a review that did post is not sent again');
 
@@ -1227,17 +1238,29 @@ describe('review posting', () => {
     assert.deepEqual(await post(transient.octokit, findings), []);
     assert.equal(transient.state.batches, 2);
 
+    const late = flakyOctokit([502, 502], { applied: [2] });
+    assert.deepEqual(await post(late.octokit, findings), []);
+    assert.equal(late.state.reviews.length, 1, 'a retry that did post needs no fallback review');
+
+    // An older review of this head with the same body is not this attempt.
+    const rerun = flakyOctokit([502], { prior: applied.state.reviews });
+    assert.deepEqual(await post(rerun.octokit, findings), []);
+    assert.equal(rerun.state.batches, 2);
+
     const down = flakyOctokit([502, 502]);
     assert.deepEqual(lines(await post(down.octokit, findings)), [5, 7]);
     assert.equal(down.state.batches, 2, 'one retry only');
+    assert.equal(down.state.reviews.length, 1);
     assert.match(down.state.reviews[0].body, /t5 — `a\.ts:5`[\s\S]*t7 — `a\.ts:7`/);
 
-    // Another jbot review of this head: cannot tell, so no batch is sent twice.
-    const prior = [{ body: '## J-Bot Code Review\nother', commit_id: HEAD }];
-    const unknown = flakyOctokit([502], { prior });
+    // A new jbot review of this head with another body: cannot tell, so no batch is sent twice.
+    const unknown = flakyOctokit([502], {
+      applied: [1],
+      alter: () => '## J-Bot Code Review\nother',
+    });
     assert.deepEqual(lines(await post(unknown.octokit, findings)), [5, 7]);
     assert.equal(unknown.state.batches, 1);
-    for (const { state } of [applied, transient, down, unknown])
+    for (const { state } of [applied, transient, late, rerun, down, unknown])
       assert.deepEqual(state.posted, [], 'no comment is posted on its own after such a failure');
   });
 });

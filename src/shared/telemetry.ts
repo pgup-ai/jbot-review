@@ -474,6 +474,7 @@ export function createTelemetryRecorder(enabled: boolean): TelemetryRecorder {
     },
     route(routes) {
       for (const ids of Object.values(routing)) ids.clear();
+      routedLine.clear();
       const missed = idsOf(routes.anchorMissed);
       for (const id of idsOf(routes.inline)) routing.inline.add(id);
       for (const id of idsOf(routes.withheld ?? [])) routing.withheld.add(id);

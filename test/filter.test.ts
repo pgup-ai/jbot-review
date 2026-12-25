@@ -800,6 +800,7 @@ describe('suppressPreviouslyReported', () => {
         ],
       ).findings.length === 1;
 
+    assert.equal(survives({ severity: 'P0' }, { severity: 'P1' }), true);
     assert.equal(survives({ severity: 'P1' }, { severity: 'P2', kind: 'bug' }), true);
     assert.equal(survives({ kind: 'security' }, { severity: 'P3', confidence: 'high' }), true);
     assert.equal(survives({ severity: 'P1' }, { severity: 'P1' }), false);
@@ -1003,15 +1004,12 @@ describe('shouldPostReviewComment', () => {
     const contextLine = finding({ severity: 'P1', line: 1, title: 'Lock is released early' });
     const older = finding({ line: 9, title: 'Older issue' });
     assert.equal(
-      shouldPostReviewComment(
-        1,
-        newFindingCount([contextLine], [contextLine], [review(posted([older]))]),
-      ),
+      shouldPostReviewComment(1, newFindingCount([contextLine], [review(posted([older]))])),
       true,
     );
     const listed = posted([older, contextLine]);
     assert.equal(
-      shouldPostReviewComment(1, newFindingCount([contextLine], [contextLine], [review(listed)])),
+      shouldPostReviewComment(1, newFindingCount([contextLine], [review(listed)])),
       false,
     );
     // The same title on another file, and another entry on this path, are not this finding.
@@ -1019,33 +1017,33 @@ describe('shouldPostReviewComment', () => {
       { ...contextLine, path: 'src/other.ts' },
       { ...contextLine, title: 'Other' },
     ]);
-    assert.equal(newFindingCount([contextLine], [contextLine], [review(split)]), 1);
+    assert.equal(newFindingCount([contextLine], [review(split)]), 1);
     // A key quoted earlier in the body, not in jbot's trailer, is never read.
     const quoted = posted([older], `Quoted: ${bodyFindingMarker([contextLine])} in a finding`);
-    assert.equal(newFindingCount([contextLine], [contextLine], [review(quoted)]), 1);
+    assert.equal(newFindingCount([contextLine], [review(quoted)]), 1);
     // An unverified concern re-detected is old; confirmed since, it is new.
     const concern = finding({ title: 'Retry may race', verificationUncertain: true });
-    assert.equal(newFindingCount([concern], [concern], [review(posted([concern]))]), 0);
+    assert.equal(newFindingCount([concern], [review(posted([concern]))]), 0);
     const confirmed = finding({ title: concern.title });
-    assert.equal(newFindingCount([confirmed], [confirmed], [review(posted([concern]))]), 1);
+    assert.equal(newFindingCount([confirmed], [review(posted([concern]))]), 1);
     // A grouped finding with one new site is new.
     const reported = finding({ path: 'src/a.ts', line: 10, title: 'Unscoped write (TS-13)' });
     const group = { ...reported, alsoAt: [{ path: 'src/b.ts', line: 20 }] };
-    assert.equal(newFindingCount([group], [group], [review(posted([reported]))]), 1);
+    assert.equal(newFindingCount([group], [review(posted([reported]))]), 1);
     // Changed code at the same site is new too.
     const before = { ...contextLine, evidence: 'releaseLock();' };
     const after = { ...before, evidence: 'releaseLock(); retry();' };
-    assert.equal(newFindingCount([after], [after], [review(posted([before]))]), 1);
+    assert.equal(newFindingCount([after], [review(posted([before]))]), 1);
     // A grouped site with changed code is new, judged by its own quote.
     const sited = { ...group, alsoAt: [{ path: 'src/b.ts', line: 20, evidence: 'a();' }] };
     const resited = { ...group, alsoAt: [{ path: 'src/b.ts', line: 20, evidence: 'b();' }] };
-    assert.equal(newFindingCount([resited], [resited], [review(posted([sited]))]), 1);
+    assert.equal(newFindingCount([resited], [review(posted([sited]))]), 1);
     // Per file: a later review that skipped a.ts does not make its finding new; one that covered it and dropped it does.
     const earlier = review(posted([contextLine]));
     const skipped = review(`## J-Bot\n${coveredFilesMarker(['src/b.ts'])}`);
-    assert.equal(newFindingCount([contextLine], [contextLine], [earlier, skipped]), 0);
+    assert.equal(newFindingCount([contextLine], [earlier, skipped]), 0);
     const dropped = review(`## J-Bot\n${coveredFilesMarker(['src/example.ts'])}`);
-    assert.equal(newFindingCount([contextLine], [contextLine], [earlier, skipped, dropped]), 1);
+    assert.equal(newFindingCount([contextLine], [earlier, skipped, dropped]), 1);
     // An incremental review that listed an outside-PR caller reported it, though its coverage omits that file.
     const caller = finding({
       path: 'src/caller.ts',
@@ -1053,7 +1051,7 @@ describe('shouldPostReviewComment', () => {
       title: 'Caller breaks on new return type',
     });
     const incremental = review(`${posted([caller])}\n${coveredFilesMarker(['src/example.ts'])}`);
-    assert.equal(newFindingCount([caller], [caller], [incremental]), 0);
+    assert.equal(newFindingCount([caller], [incremental]), 0);
   });
 
   it('always posts the first visible run, clean or not', () => {

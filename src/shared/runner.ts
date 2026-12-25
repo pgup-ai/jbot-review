@@ -277,7 +277,6 @@ import {
   GUIDELINE_REVIEW_LENS,
   LENS_CONTEXT_NOTE,
   SUPPLEMENTARY_BLOCK_NAMES,
-  truncateUtf8WithNotice,
   UNTRUSTED_PR_CONTENT_NOTE,
   buildAddressedPriorCommentsContext,
   buildContextTrimNotice,
@@ -320,6 +319,7 @@ import {
   ADVISORY_FINDINGS_HEADING,
   reviewCoverageSessions,
   renderOrphanedSection,
+  renderWithinBodyLimit,
   renderUnverifiedSection,
 } from './report.ts';
 import {
@@ -4345,11 +4345,7 @@ async function runReviewPipeline(params: {
     // Isolated: this is a side-channel hook and must not abort the actual review post below.
     // Terminal telemetry is NOT written here: 'completed' is only earned after
     // the posting/approval phase below succeeds.
-    const findingCount = newFindingCount(
-      filteredFindings,
-      [...orphaned, ...withheld, ...fileLevel],
-      priorJbotReviewGroups,
-    );
+    const findingCount = newFindingCount(filteredFindings, priorJbotReviewGroups);
     try {
       options.onReviewResult?.({
         summary: joinContext(coverageNotice, summary),
@@ -4455,22 +4451,12 @@ async function runReviewPipeline(params: {
         Boolean(carry?.candidates.length),
     );
     const deferCleanComment = options.autoApprove && verifiedFindings.length === 0;
-    const buildCurrentBody = (undelivered: Finding[] = []) =>
+    const renderBody = (undelivered: Finding[]) =>
       buildBody(
         changesSinceText,
         summary,
         filteredFindings,
-        [
-          ...orphaned,
-          ...undelivered.map((finding) => ({
-            ...finding,
-            body: truncateUtf8WithNotice(
-              finding.body,
-              Math.floor(UNDELIVERED_BODY_BYTES / undelivered.length),
-              'Finding',
-            ),
-          })),
-        ],
+        [...orphaned, ...undelivered],
         model,
         owner,
         repo,
@@ -4481,6 +4467,8 @@ async function runReviewPipeline(params: {
         incompleteSessions,
         { ...reviewMetadata, undelivered: undelivered.length },
       );
+    const buildCurrentBody = (undelivered: Finding[] = []) =>
+      renderWithinBodyLimit(undelivered, renderBody);
     let posted = false;
     const postCurrentReviewIfNeeded = async (): Promise<void> => {
       if (!shouldPostComment) {
@@ -4899,8 +4887,6 @@ export function normalizeOptions(
 
 const REFUTED_LOG_BYTES = 32 * 1024;
 const REFUTED_FILE_BYTES = 512 * 1024;
-// GitHub caps a review body at 65,536 characters; past that, the whole review is refused.
-const UNDELIVERED_BODY_BYTES = 32 * 1024;
 const prettyJson = (payload: unknown) => JSON.stringify(payload, null, 2) + '\n';
 
 /** Fail-open diagnostics sink beside telemetry; false when the file could not be written. */
