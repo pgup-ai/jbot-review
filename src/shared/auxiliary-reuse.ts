@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
+import { SEVERITY_RANK } from './filter.ts';
 import { COMPARE_FILES_CAP, type PrFile } from './github.ts';
+import { VALID_SEVERITIES, type Severity } from './types.ts';
 
 const execFileAsync = promisify(execFile);
 const MARKER = /<!-- jbot-review:auxiliary:(\[[^\n]*\]) -->/;
@@ -11,6 +13,21 @@ export interface AuxiliaryBaseline {
   head: string;
   base: string;
   policy: string;
+  /** The severity floor the pass published at, kept out of `policy`. */
+  minSeverity?: Severity;
+}
+
+/** A looser or equal floor published everything the current one would; an unknown floor may not have. */
+export function baselineCoversPolicy(
+  baseline: { policy: string; minSeverity?: Severity },
+  policy: string,
+  minSeverity: Severity,
+): boolean {
+  return (
+    baseline.policy === policy &&
+    baseline.minSeverity !== undefined &&
+    SEVERITY_RANK[baseline.minSeverity] >= SEVERITY_RANK[minSeverity]
+  );
 }
 
 export function auxiliaryPolicy(value: unknown): string {
@@ -39,7 +56,8 @@ export function auxiliaryBaselines(body: string): AuxiliaryBaseline[] {
         typeof row.base === 'string' &&
         /^[a-f0-9]{40}$/.test(row.base) &&
         typeof row.policy === 'string' &&
-        /^[a-f0-9]{64}$/.test(row.policy),
+        /^[a-f0-9]{64}$/.test(row.policy) &&
+        (row.minSeverity === undefined || VALID_SEVERITIES.has(row.minSeverity)),
     );
   } catch {
     return [];
@@ -54,6 +72,7 @@ export function withAuxiliaryBaselines(body: string, rows: AuxiliaryBaseline[]):
 export async function planComplianceRecheck(input: {
   priorBody: string;
   policy: string;
+  minSeverity: Severity;
   head: string;
   files: PrFile[];
   /** The base...head patches a completed pass audited. */
@@ -64,7 +83,8 @@ export async function planComplianceRecheck(input: {
     (row) => row.session === 'guideline-compliance',
   );
   if (!baseline) return { reason: 'no-completed-baseline' };
-  if (baseline.policy !== input.policy) return { reason: 'policy-changed', baseline };
+  if (!baselineCoversPolicy(baseline, input.policy, input.minSeverity))
+    return { reason: 'policy-changed', baseline };
   if (baseline.head === input.head) return { reason: 'same-head-rerun', baseline };
   if (await input.rulesChangedSince(baseline.head))
     return { reason: 'guidelines-changed', baseline };
@@ -116,6 +136,7 @@ export async function planAuxiliaryReuse(input: {
   head?: string;
   reviewedHead?: string;
   policyFor: (session: string) => string;
+  minSeverity: Severity;
   sessions: string[];
   priorBodies: string[];
   guidelineFollowup?: { baseline: string; coveredByMain: boolean };
@@ -130,7 +151,8 @@ export async function planAuxiliaryReuse(input: {
       let reason: string;
       if (!baseline) reason = 'no-completed-baseline';
       else if (baseline.base !== input.base) reason = 'base-changed';
-      else if (baseline.policy !== input.policyFor(session)) reason = 'policy-changed';
+      else if (!baselineCoversPolicy(baseline, input.policyFor(session), input.minSeverity))
+        reason = 'policy-changed';
       else if (!input.head || baseline.head === input.head || input.reviewedHead === input.head)
         reason = 'explicit-rerun';
       else if (await input.rulesChangedSince(baseline.head)) reason = 'guidelines-changed';

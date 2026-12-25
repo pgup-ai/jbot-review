@@ -1907,6 +1907,7 @@ async function runReviewPipeline(params: {
     head: headSha,
     base: baseSha,
     policy: scopePolicy,
+    minSeverity: options.minSeverity,
     priorBodies: localDiff?.priorReview
       ? [localDiff.priorReview]
       : priorJbotReviewGroups.map((group) => group.body),
@@ -3088,6 +3089,7 @@ async function runReviewPipeline(params: {
             head: headSha,
             reviewedHead,
             policyFor,
+            minSeverity: options.minSeverity,
             sessions: adaptiveReuse
               ? auxiliarySessions
               : auxiliarySessions.filter((session) => session === 'guideline-compliance'),
@@ -3172,6 +3174,7 @@ async function runReviewPipeline(params: {
         ? await planComplianceRecheck({
             priorBody: priorJbotReviewGroups.at(-1)?.body ?? '',
             policy: policyFor('guideline-compliance'),
+            minSeverity: options.minSeverity,
             head: headSha,
             files,
             audited: (base, head) => compareCommitFiles(octokit, owner, repo, base, head),
@@ -3224,6 +3227,7 @@ async function runReviewPipeline(params: {
         head: headSha,
         base: baseSha,
         policy: policyFor('guideline-compliance'),
+        minSeverity: options.minSeverity,
       });
       recordCoverage({
         session: 'guideline-compliance',
@@ -4254,12 +4258,20 @@ async function runReviewPipeline(params: {
                   {
                     ...prior,
                     ...(guidelinesInMain && session === 'guideline-compliance'
-                      ? { head: headSha }
+                      ? { head: headSha, minSeverity: options.minSeverity }
                       : {}),
                   },
                 ];
               return auxCoverage.get(session)?.complete && !partialSessions.has(session)
-                ? [{ session, head: headSha, base: baseSha, policy: policyFor(session) }]
+                ? [
+                    {
+                      session,
+                      head: headSha,
+                      base: baseSha,
+                      policy: policyFor(session),
+                      minSeverity: options.minSeverity,
+                    },
+                  ]
                 : [];
             })
         : [];
@@ -4389,6 +4401,7 @@ async function runReviewPipeline(params: {
               head: headSha,
               base: baseSha,
               policy: scopePolicy,
+              minSeverity: options.minSeverity,
               ...(unresolvedPaths.length ? { recheck: unresolvedPaths } : {}),
             }
           : undefined,
