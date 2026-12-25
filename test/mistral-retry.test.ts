@@ -287,3 +287,32 @@ test("a caller's cancellation reaches its own session only", async () => {
     [true, false],
   );
 });
+
+test('an already cancelled caller does not wait for a pending replacement boot', async () => {
+  let finishBoot!: (backend: ReviewBackend) => void;
+  let booting!: () => void;
+  const bootStarted = new Promise<void>((resolve) => {
+    booting = resolve;
+  });
+  const retry = withMistralRetry(
+    backend(async () => {
+      throw Error('HTTP 402');
+    }),
+    () => 'next',
+    () => {
+      booting();
+      return new Promise((resolve) => {
+        finishBoot = resolve;
+      });
+    },
+    quiet,
+  );
+  const run = () => retry.runChangesSinceLastReview(model, '', quiet);
+  const sibling = run();
+  await bootStarted;
+  await assert.rejects(opencodeTask.run({ signal: AbortSignal.abort() }, run), {
+    name: 'AbortError',
+  });
+  finishBoot(backend(async () => 'done'));
+  assert.equal(await sibling, 'done');
+});

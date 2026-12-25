@@ -58,6 +58,7 @@ export function withMistralRetry(
     const signal = outer
       ? AbortSignal.any([token.controller.signal, outer])
       : token.controller.signal;
+    signal.throwIfAborted();
     const cancelled = new Promise<never>((_, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     });

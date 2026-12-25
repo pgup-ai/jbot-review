@@ -2175,6 +2175,10 @@ it('starts both verification passes together only when a second session is free'
   }));
   for (const freeSessions of [2, 1]) {
     const calls: string[] = [];
+    let toolsStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      toolsStarted = resolve;
+    });
     const verdicts = await requestFindingVerdicts({
       workspace: '/unused',
       model: 'test/model',
@@ -2187,6 +2191,9 @@ it('starts both verification passes together only when a second session is free'
         freeSessions: () => freeSessions,
         async runFindingVerification(_model, _context, findings, ...rest) {
           calls.push(`${rest[4]}:${findings.map((finding) => finding.title).join('')}`);
+          if (rest[4] === 'capped') toolsStarted();
+          // Held until the tools pass starts, so running them in turn would never finish.
+          else if (freeSessions === 2) await started;
           return rest[4] === 'capped'
             ? findings.map((_, index) => ({ index, verdict: 'refuted' as const }))
             : [

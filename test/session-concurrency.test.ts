@@ -7,6 +7,7 @@ import {
   type ReviewBackend,
   type SessionSlots,
 } from '../src/shared/session-concurrency.ts';
+import { opencodeTask } from '../src/shared/opencode-session.ts';
 import { Semaphore, type SemaphorePriority } from '../src/shared/opencode.ts';
 import { createPhaseTelemetryTracker, createTelemetryRecorder } from '../src/shared/telemetry.ts';
 import { createToolTelemetryAccumulator } from '../src/shared/tool-telemetry.ts';
@@ -235,6 +236,26 @@ describe('limitReviewBackendSessions', () => {
       assert.equal(provider.isBusy(), false);
       assert.equal(global.isBusy(), false);
       await backend.runFindingVerification('model', 'ctx', [], noLog);
+      assert.equal(global.isBusy(), false);
+    }
+  });
+
+  it('drops a queued session as soon as its caller cancels, at either queue', async () => {
+    for (const blockedQueue of ['provider', 'global']) {
+      const provider = new Semaphore(1);
+      const global = new Semaphore(1);
+      const release = await (blockedQueue === 'provider' ? provider : global).acquire();
+      const backend = limitReviewBackendSessions(makeBackend(), 'aux', global, provider);
+      const caller = new AbortController();
+      const queued = opencodeTask.run({ signal: caller.signal }, () =>
+        backend.runFindingVerification('model', 'ctx', [], noLog),
+      );
+      const rejected = assert.rejects(queued, { name: 'AbortError' });
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      caller.abort();
+      await rejected;
+      release();
+      assert.equal(provider.isBusy(), false);
       assert.equal(global.isBusy(), false);
     }
   });

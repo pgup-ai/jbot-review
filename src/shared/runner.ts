@@ -4234,8 +4234,10 @@ async function runReviewPipeline(params: {
     log(`Evidence cache: ${JSON.stringify(evidence.stats())}`);
     const finalFilteringDone = phases.start({ phase: 'filtering', scope: 'run' });
     const filteredFindings = filterFindings(
-      collapseRepeatedFindings(checkedFindings.map(capTestConvention), (finding) =>
-        routeFinding(finding, diffLines),
+      // Floor first: a hidden site must not surface in a shown finding's list of sites.
+      collapseRepeatedFindings(
+        splitBelowSeverityFloor(checkedFindings.map(capTestConvention), options.minSeverity).kept,
+        (finding) => routeFinding(finding, diffLines),
       ),
       options,
     );
