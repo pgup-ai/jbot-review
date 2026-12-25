@@ -2211,6 +2211,43 @@ it('starts both verification passes together only when a second session is free'
   }
 });
 
+it('pairs the passes only when every shard has room for both', async () => {
+  const targets: Finding[] = ['a', 'b', 'c', 'd', 'e'].map((name) => ({
+    path: `${name}.ts`,
+    line: 1,
+    severity: 'P2',
+    title: name,
+    body: 'claim',
+  }));
+  for (const limit of [4, 3]) {
+    const slots = new Semaphore(limit);
+    let peak = 0;
+    let paired = 0;
+    await requestFindingVerdicts({
+      workspace: '/unused',
+      model: 'test/model',
+      prContext: '',
+      sourceContext: async () => 'cited source',
+      targets,
+      toolLessFirst: true,
+      log: (message) => {
+        if (message === 'Verifying with and without tools at the same time.') paired++;
+      },
+      backend: {
+        freeSessions: () => slots.freeSlots,
+        async runFindingVerification(_model, _context, findings) {
+          const release = await slots.acquire();
+          peak = Math.max(peak, limit - slots.freeSlots);
+          await new Promise((resolve) => setImmediate(resolve));
+          release();
+          return findings.map((_, index) => ({ index, verdict: 'refuted' as const }));
+        },
+      },
+    });
+    assert.deepEqual([paired, peak], limit === 4 ? [2, 4] : [0, 2]);
+  }
+});
+
 it('keeps the same deduplicated page packs for the tool-using re-check and grounds quotes per target', async () => {
   const targets: Finding[] = ['a', 'b', 'c'].map((name) => ({
     path: `${name}.ts`,

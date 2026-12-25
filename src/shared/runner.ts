@@ -5272,11 +5272,13 @@ export async function requestFindingVerdicts(
   const count = Math.ceil(total / VERIFICATION_SHARD_SIZE);
   const bounds = Array.from({ length: count + 1 }, (_, i) => Math.floor((i * total) / count));
   if (count > 1) params.log(`Verifying ${total} finding(s) in ${count} parallel shard(s).`);
+  // Room for every shard's second pass, or one shard's would queue another's first.
+  const pairPasses = (params.backend?.freeSessions?.() ?? 0) >= 2 * count;
   const shards = await Promise.all(
     bounds
       .slice(0, -1)
       .map((start, i) =>
-        verifyShard({ ...params, targets: params.targets.slice(start, bounds[i + 1]) }),
+        verifyShard({ ...params, targets: params.targets.slice(start, bounds[i + 1]) }, pairPasses),
       ),
   );
   const failure = shards.find((shard) => shard.failure)?.failure;
@@ -5325,6 +5327,7 @@ type VerificationRequest = {
 
 async function verifyShard(
   params: VerificationRequest,
+  pairPasses: boolean,
 ): Promise<{ verdicts: FindingVerdictList; failure?: Error }> {
   let evidence =
     params.verificationRetrieval || params.verificationProof
@@ -5580,7 +5583,8 @@ async function verifyShard(
       };
       let batch: FindingVerdictList | undefined;
       if (params.toolLessFirst) {
-        const parallel = (params.backend.freeSessions?.() ?? 0) >= 2;
+        // Another wave may have taken the slots since the shards were planned.
+        const parallel = pairPasses && (params.backend.freeSessions?.() ?? 0) >= 2;
         if (parallel) params.log('Verifying with and without tools at the same time.');
         const passes = await runVerificationPasses({
           targets,
