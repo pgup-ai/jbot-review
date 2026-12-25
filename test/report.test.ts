@@ -176,8 +176,8 @@ test('renderOrphanedSection: lists outside-diff findings flat with bodies', () =
 });
 
 test('renderWithinBodyLimit cuts undelivered text to the room the rest of the body leaves', () => {
-  const undelivered = [f({ title: 'One', body: 'x'.repeat(40_000) }), f({ title: 'Two' })];
-  const render = (rest: string) =>
+  const two = [f({ title: 'One', body: 'x'.repeat(40_000) }), f({ title: 'Two' })];
+  const render = (rest: string, undelivered = two) =>
     renderWithinBodyLimit(undelivered, (findings) =>
       [rest, ...renderOrphanedSection(findings, findings.length)].join('\n'),
     );
@@ -185,6 +185,11 @@ test('renderWithinBodyLimit cuts undelivered text to the room the rest of the bo
   const crowded = render('y'.repeat(50_000));
   assert.ok(crowded.length < 65_536);
   assert.match(crowded, /One[\s\S]*Two[\s\S]*Because reasons\./);
+  // Every cut adds a notice, and postReview adds markers after this, so the total stays at 58 KB.
+  for (const count of [130, 400]) {
+    const many = Array.from({ length: count }, () => f({ body: 'x'.repeat(2_000) }));
+    assert.ok(Buffer.byteLength(render('short', many)) <= 58_000);
+  }
 });
 
 test('renderOrphanedSection says how many findings GitHub did not confirm inline', () => {

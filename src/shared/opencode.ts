@@ -762,7 +762,7 @@ export function parseReview(
     log(`${label}: rejected ${rawFindings.length - findings.length} malformed finding row(s).`);
   const addressedPriorComments: AddressedPriorComment[] = [];
   for (const item of rawAddressed) {
-    const addressed = item as Record<string, unknown>;
+    const addressed = (item ?? {}) as Record<string, unknown>;
     const id = typeof addressed.id === 'string' ? addressed.id.trim() : '';
     if (!id) continue;
     // Accept both casings: the schema uses camelCase, but models normalize
@@ -806,7 +806,7 @@ export function parseFindingVerdicts(
     return undefined;
   }
 
-  const obj = parsed as Record<string, unknown>;
+  const obj = (parsed ?? {}) as Record<string, unknown>;
   if (!Array.isArray(obj.verdicts)) {
     if (options.strict)
       throw new Error('finding-verification returned JSON without a verdicts array');
