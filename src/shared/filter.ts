@@ -700,22 +700,18 @@ function isRaisable({ severity, kind }: Finding): boolean {
   return !!kind && !!RAISABLE_KINDS[severity]?.includes(kind);
 }
 
-/** The level a verdict raises a finding to: only when confirmed, with a stated impact. */
-function raisedSeverity(target: Finding, verdict: FindingVerdict): Severity | undefined {
-  return isRaisable(target) &&
-    verdict.reason?.trim() &&
-    (verdict.severity === 'P0' || verdict.severity === 'P1')
-    ? verdict.severity
-    : undefined;
-}
-
 function confirmedFinding(target: Finding, verdict: FindingVerdict): Finding {
   // A gap in the description shows nothing about the code, so it never blocks above P2.
   const cap = (severity: Severity): Severity =>
     verdict.description !== undefined && SEVERITY_RANK[severity] < SEVERITY_RANK.P2
       ? 'P2'
       : severity;
-  const raised = verdict.description === undefined && raisedSeverity(target, verdict);
+  const raised =
+    verdict.description === undefined &&
+    isRaisable(target) &&
+    verdict.reason?.trim() &&
+    (verdict.severity === 'P0' || verdict.severity === 'P1') &&
+    verdict.severity;
   const finding: Finding = raised
     ? {
         ...target,

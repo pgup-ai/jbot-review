@@ -2269,6 +2269,7 @@ async function runReviewPipeline(params: {
   // prefill. Same diff block as the aux path, so a slim verifier never judges
   // from a diff the full context would have carried whole.
   const verifierPrContext = joinContext(
+    verifierSeverityRules,
     (options.verifierSlimContext || options.experiment.contextPack) && linkedIssueContext
       ? buildSlimVerifierContext({
           pullTitle,
@@ -2279,7 +2280,6 @@ async function runReviewPipeline(params: {
           auxDiffBlockText,
         })
       : auxPrContext,
-    verifierSeverityRules,
   );
 
   // Use a per-run limiter around every backend so mixed Devin/OpenCode runs
@@ -3375,7 +3375,7 @@ async function runReviewPipeline(params: {
         : targetedVerifierContext(
             targetPlans,
             targets,
-            joinContext(UNTRUSTED_PR_CONTENT_NOTE, ...lensContextBlocks, verifierSeverityRules),
+            joinContext(verifierSeverityRules, UNTRUSTED_PR_CONTENT_NOTE, ...lensContextBlocks),
           );
     };
     const mainPromptRenderer = (contextPack?: boolean) => (context: string) =>

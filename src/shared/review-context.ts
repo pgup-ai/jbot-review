@@ -1278,8 +1278,9 @@ function routedRuleSections(text: string, rules: { prefix: string; section: stri
 }
 
 const SEVERITY_HEADING = /^(?:[\d.]+\s+)?severity\b/i;
-/** A list item or table row that defines a level: "- `P0`: a wrong balance." */
-const SEVERITY_LEVEL_LINE = /^\s*(?:[-*+|]|\d+[.)])\s*[`*_]*(P[0-3])\b/;
+/** A list item, table row or `P0:` line that defines a level: "- `P0`: a wrong balance." */
+const SEVERITY_LEVEL_LINE =
+  /^\s*(?:(?:[-*+|]|\d+[.)])\s*[`*_]*(?=P[0-3]\b)|[`*_]*(?=P[0-3][`*_]*\s*[|:]))(P[0-3])/;
 
 /**
  * Lines [start, end) holding a doc's severity rules: its severity section, or
@@ -2241,14 +2242,17 @@ export function formatRankedGuidelines(discovered: DiscoveredGuidelines, files: 
 }
 
 /** The repo's severity rules for the sessions that rate findings, or '' when it has none. */
-export function formatSeverityRules(discovered: DiscoveredGuidelines): string {
+export function formatSeverityRules(
+  discovered: DiscoveredGuidelines,
+  maxBytes = MAX_SEVERITY_RULES_BYTES,
+): string {
   const rules = discovered.docs
     .filter((doc) => doc.severity)
     .map((doc) => `### ${doc.label}\n${doc.text}`)
     .join('\n\n');
-  return Buffer.byteLength(rules) <= MAX_SEVERITY_RULES_BYTES
+  return Buffer.byteLength(rules) <= maxBytes
     ? rules
-    : `${truncateUtf8(rules, MAX_SEVERITY_RULES_BYTES - 32)}\n[section truncated]`;
+    : `${truncateUtf8(rules, maxBytes - 32)}\n[section truncated]`;
 }
 
 /**
@@ -2261,7 +2265,7 @@ export function formatSeverityRules(discovered: DiscoveredGuidelines): string {
 export const MAX_FINDER_GUIDELINE_BYTES = 24 * 1024;
 /** Lens passes keep a contract excerpt only: rules are the compliance pass's job. */
 export const MAX_LENS_GUIDELINE_BYTES = 8 * 1024;
-// Taken first from the finder slice: a finding rated without the repo's levels is misrated.
+// Taken first from the finder slice, 1 KB of a lens's: a finding rated without the repo's levels is misrated.
 const MAX_SEVERITY_RULES_BYTES = 3 * 1024;
 // Rendered omitted-doc labels in the budget note (invariant #4 backstop).
 const MAX_OMITTED_LABEL_BYTES = 1024;
@@ -2384,7 +2388,8 @@ export function formatFinderGuidelines(
     );
   const rendered = render(docs, capBytes);
   // Pin the severity rules only when something was cut: the pinned block shortens long ones.
-  const severity = options.lens || !cut ? '' : formatSeverityRules(discovered);
+  const severityCap = Math.min(MAX_SEVERITY_RULES_BYTES, Math.floor(capBytes / 8));
+  const severity = cut ? formatSeverityRules(discovered, severityCap) : '';
   const room = capBytes - Buffer.byteLength(severity) - 2;
   if (!severity || room < 0) return rendered;
   const rest = docs.filter((doc) => !doc.severity);

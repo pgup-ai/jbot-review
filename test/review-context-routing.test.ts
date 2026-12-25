@@ -12,6 +12,7 @@ import {
   discoverGuidelineDocs,
   formatFinderGuidelines,
   MAX_FINDER_GUIDELINE_BYTES,
+  MAX_LENS_GUIDELINE_BYTES,
   formatGuidelines,
   formatRankedGuidelines,
   formatSeverityRules,
@@ -664,6 +665,15 @@ describe('discoverGuidelineDocs with diff routing', () => {
     const finder = formatFinderGuidelines(discovered, { forFiles: ['src/check.ts'] });
     assert.ok(Buffer.byteLength(finder) <= MAX_FINDER_GUIDELINE_BYTES);
     assert.match(formatSeverityRules(discovered), /a wrong balance/);
+    const lens = formatFinderGuidelines(discovered, {
+      lens: true,
+      capBytes: MAX_LENS_GUIDELINE_BYTES,
+    });
+    assert.match(
+      lens,
+      /^### \.pr-governance[^\n]*§Severity\)[^]*a wrong balance[^]*Check every write/,
+    );
+    assert.ok(Buffer.byteLength(lens) <= MAX_LENS_GUIDELINE_BYTES);
     // Long rules are cut so they cannot crowd out the rest of the slice.
     assert.match(finder, /\[section truncated\][^]*Check every write/);
     assert.doesNotMatch(
@@ -673,10 +683,12 @@ describe('discoverGuidelineDocs with diff routing', () => {
   });
 
   it('finds severity levels a root doc defines under another heading, without a governance README', async () => {
-    for (const markers of [
-      ['-', '-'],
-      ['1.', '2.'],
-      ['|', '|'],
+    for (const levels of [
+      ['- `P0`: a leaked credential.', '- `P1`: a broken caller.'],
+      ['1. `P0`: a leaked credential.', '2. `P1`: a broken caller.'],
+      ['| `P0` | a leaked credential |', '| `P1` | a broken caller |'],
+      ['`P0` | a leaked credential', '`P1` | a broken caller'],
+      ['**P0:** a leaked credential.', '**P1:** a broken caller.'],
     ]) {
       const root = mkdtempSync(join(tmpdir(), 'jbot-root-severity-'));
       roots.push(root);
@@ -689,8 +701,7 @@ describe('discoverGuidelineDocs with diff routing', () => {
           '',
           'Tag every finding with the highest level it meets.',
           '',
-          `${markers[0]} \`P0\`: a leaked credential.`,
-          `${markers[1]} \`P1\`: a broken caller.`,
+          ...levels,
           '',
           'Report the trigger.',
         ].join('\n'),
@@ -702,8 +713,7 @@ describe('discoverGuidelineDocs with diff routing', () => {
           '### AGENTS.md (§12. Review Standards)',
           'Tag every finding with the highest level it meets.',
           '',
-          `${markers[0]} \`P0\`: a leaked credential.`,
-          `${markers[1]} \`P1\`: a broken caller.`,
+          ...levels,
         ].join('\n'),
       );
       const rest = discovered.docs.find((doc) => doc.label === 'AGENTS.md')!.text;
