@@ -524,7 +524,8 @@ async function waitForTurn(
   timeoutMs: number,
 ): Promise<AssistantMessage> {
   const started = Date.now();
-  const deadline = Math.min(started + timeoutMs, opencodeTask.getStore()?.deadline ?? Infinity);
+  const task = opencodeTask.getStore();
+  const deadline = Math.min(started + timeoutMs, task?.deadline ?? Infinity);
   const slice = spec.waitSliceMs ?? WAIT_SLICE_MS;
   const timedOut = () =>
     new Error(
@@ -539,13 +540,15 @@ async function waitForTurn(
   for (;;) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw timedOut();
+    const sliceSignal = AbortSignal.timeout(Math.min(slice, remaining));
     try {
       await client.session.wait(
         { sessionID },
-        { signal: AbortSignal.timeout(Math.min(slice, remaining)) },
+        { signal: task ? AbortSignal.any([task.signal, sliceSignal]) : sliceSignal },
       );
       break;
     } catch (error) {
+      task?.signal.throwIfAborted();
       if (!isAbort(error)) throw error;
       const limited = rateLimited();
       if (limited) throw limited;
@@ -864,7 +867,7 @@ async function promptHoldingSlot(
     } catch (error) {
       // A timed-out or failed wait leaves the session generating; stop it now.
       await interruptBestEffort(client, sessionID, label, log);
-      await recordTurn([], 'failed');
+      await recordTurn([], task?.signal.aborted ? 'aborted' : 'failed');
       throw error;
     } finally {
       clearTimeout(reserveTimer);

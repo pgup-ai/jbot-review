@@ -8,6 +8,7 @@ import {
   allegesPrStatement,
   citesPrStatementRule,
   filterFindings,
+  splitForVerification,
   filterReviewNoise,
   collapseRepeatedFindings,
   isUnresolvedFinding,
@@ -1242,6 +1243,34 @@ describe('anchorFindings', () => {
       false,
     );
     assert.deepEqual(out.anchorMissed, [fallback], 'a model-declared line 0 is not an anchor miss');
+  });
+
+  it('skips verification only for findings no verdict can bring above the floor', () => {
+    const skipped = [
+      finding({ severity: 'nit', kind: 'bug' }),
+      finding({ severity: 'P3', kind: 'performance' }),
+      finding({ severity: 'P3', kind: undefined }),
+      finding({ severity: 'P2', kind: 'maintainability' }),
+    ];
+    const verifiable = [
+      finding({ severity: 'P1', kind: 'maintainability' }),
+      finding({ severity: 'P2', kind: 'bug' }),
+      finding({ severity: 'P2', kind: 'security' }),
+      finding({ severity: 'P2', kind: 'performance' }),
+      finding({ severity: 'P3', kind: 'bug' }),
+      finding({ severity: 'P3', kind: 'security' }),
+      finding({ severity: 'P3', kind: 'investigate' }),
+      finding({ severity: 'P3', kind: 'maintainability', confidence: 'low' }),
+      finding({ severity: 'nit', verificationUncertain: true }),
+    ];
+    assert.deepEqual(splitForVerification([...skipped, ...verifiable], 'P1'), {
+      verifiable,
+      belowFloor: skipped,
+    });
+    assert.deepEqual(splitForVerification(skipped, 'nit').belowFloor, []);
+    // Verified but not raised: the floor still hides them, tentative ones aside.
+    const options = { minSeverity: 'P1' as const, maxFindings: 0 };
+    assert.deepEqual(filterFindings(verifiable, options), [verifiable[0], ...verifiable.slice(6)]);
   });
 
   it('keeps findings outside the changed-file set in the review body', () => {
