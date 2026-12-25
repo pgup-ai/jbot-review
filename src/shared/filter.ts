@@ -688,14 +688,21 @@ export function recheckReasons(verdicts: (FindingVerdict['verdict'] | undefined)
 }
 
 /**
- * The level a verifier may raise an underrated finding to: only a confirmed P2 or
- * P3 defect, and only with a stated impact. Finders file reachable P0s as P3
- * "edge cases", but an advisory never turns blocking on the verifier's word.
+ * Defects a verifier may raise to P0 or P1. Finders file reachable P0s as P3 "edge
+ * cases", but an advisory never turns blocking on the verifier's word.
  */
+const RAISABLE_KINDS: Partial<Record<Severity, FindingKind[]>> = {
+  P2: ['bug', 'security', 'performance'],
+  P3: ['bug', 'security'],
+};
+
+function isRaisable({ severity, kind }: Finding): boolean {
+  return !!kind && !!RAISABLE_KINDS[severity]?.includes(kind);
+}
+
+/** The level a verdict raises a finding to: only when confirmed, with a stated impact. */
 function raisedSeverity(target: Finding, verdict: FindingVerdict): Severity | undefined {
-  const kinds = { P2: ['bug', 'security', 'performance'], P3: ['bug', 'security'] };
-  return (target.severity === 'P2' || target.severity === 'P3') &&
-    kinds[target.severity].includes(target.kind ?? '') &&
+  return isRaisable(target) &&
     verdict.reason?.trim() &&
     (verdict.severity === 'P0' || verdict.severity === 'P1')
     ? verdict.severity
@@ -905,12 +912,6 @@ export function resolveFindingAnchors(
   return moved;
 }
 
-/** Kinds whose confirmed P2 or P3 the verifier may raise above the floor. */
-const RAISABLE_KINDS: Partial<Record<Severity, FindingKind[]>> = {
-  P2: ['bug', 'security', 'performance'],
-  P3: ['bug', 'security'],
-};
-
 /** Tentative findings are never below the floor: confirming one re-rates it. */
 export function isBelowSeverityFloor(finding: Finding, minSeverity: Severity): boolean {
   return (
@@ -926,8 +927,7 @@ export function splitForVerification(
   const verifiable: Finding[] = [];
   const belowFloor: Finding[] = [];
   for (const finding of findings) {
-    const raisable = finding.kind && RAISABLE_KINDS[finding.severity]?.includes(finding.kind);
-    const skipped = !raisable && isBelowSeverityFloor(finding, minSeverity);
+    const skipped = !isRaisable(finding) && isBelowSeverityFloor(finding, minSeverity);
     (skipped ? belowFloor : verifiable).push(finding);
   }
   return { verifiable, belowFloor };
