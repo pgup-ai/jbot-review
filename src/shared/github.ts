@@ -799,25 +799,19 @@ async function listReviews(octokit: Octokit, owner: string, repo: string, pullNu
 }
 
 /** Whether a failed createReview posted anyway, judged only by reviews that appeared since. */
-async function reviewPostState(
-  list: () => ReturnType<typeof listReviews>,
+export function reviewPostState(
+  reviews: ReadonlyArray<{ id: number | bigint; body?: string | null; commit_id?: string | null }>,
   knownIds: ReadonlySet<number>,
   headSha: string,
   body: string,
-): Promise<'posted' | 'absent' | 'unknown'> {
-  try {
-    const added = (await list()).filter((review) => !knownIds.has(asId(review.id)));
-    const normalize = (text?: string | null) => (text ?? '').replace(/\r\n/g, '\n').trim();
-    if (added.some((review) => normalize(review.body) === normalize(body))) return 'posted';
-    // A concurrent run's review of this head, or this one with its body altered: cannot tell.
-    return added.some(
-      (review) => review.commit_id === headSha && isJbotReviewBody(review.body ?? ''),
-    )
-      ? 'unknown'
-      : 'absent';
-  } catch {
-    return 'unknown';
-  }
+): 'posted' | 'absent' | 'unknown' {
+  const added = reviews.filter((review) => !knownIds.has(asId(review.id)));
+  const normalize = (text?: string | null) => (text ?? '').replace(/\r\n/g, '\n').trim();
+  if (added.some((review) => normalize(review.body) === normalize(body))) return 'posted';
+  // A concurrent run's review of this head, or this one with its body altered: cannot tell.
+  return added.some((review) => review.commit_id === headSha && isJbotReviewBody(review.body ?? ''))
+    ? 'unknown'
+    : 'absent';
 }
 
 /**
@@ -879,7 +873,10 @@ export async function postReview(
       rejected = (error as { status?: number } | null)?.status === 422;
       if (rejected || !knownIds) break;
       await sleep(settleMs);
-      const state = await reviewPostState(list, knownIds, headSha, batchBody);
+      const state = await list().then(
+        (reviews) => reviewPostState(reviews, knownIds, headSha, batchBody),
+        () => 'unknown',
+      );
       if (state === 'posted') return [];
       if (state === 'unknown') break;
     }

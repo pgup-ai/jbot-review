@@ -137,16 +137,17 @@ function isSameDefect(a: Finding, b: Finding): boolean {
   // subject somewhere in its text; one direction alone also fits two defects in one function.
   return (
     a.line > 0 &&
-    titleCoverage(a.title, `${b.title}\n${b.body}`) >= DEDUPE_TITLE_OVERLAP &&
-    titleCoverage(b.title, `${a.title}\n${a.body}`) >= DEDUPE_TITLE_OVERLAP
+    coversTitle(a.title, `${b.title}\n${b.body}`) &&
+    coversTitle(b.title, `${a.title}\n${a.body}`)
   );
 }
 
-/** Share of a title's significant words found in `text`; 0 when it has none to compare. */
-function titleCoverage(title: string, text: string): number {
+/** Whether half of a title's significant words, and at least two, start a word of `text`. */
+function coversTitle(title: string, text: string): boolean {
   const tokens = significantTokens(title);
-  const lower = text.toLowerCase();
-  return tokens.length && tokens.filter((token) => lower.includes(token)).length / tokens.length;
+  const words = significantTokens(text);
+  const found = tokens.filter((token) => words.some((word) => word.startsWith(token))).length;
+  return found >= DEDUPE_MIN_SHARED_TOKENS && found / tokens.length >= DEDUPE_TITLE_OVERLAP;
 }
 
 /**

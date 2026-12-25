@@ -18,6 +18,7 @@ import {
   postAddressedThreadReply,
   postApprovalReview,
   postReview,
+  reviewPostState,
   removeOwnPrReaction,
   selectResolvedJbotReviewsToFinalize,
   selectSupersededCleanJbotReviews,
@@ -32,6 +33,7 @@ import {
   isDefinitiveApprovalRejection,
 } from '../src/shared/approval.ts';
 import { auxiliaryBaselines } from '../src/shared/auxiliary-reuse.ts';
+import { ORPHANED_FINDINGS_HEADING } from '../src/shared/report.ts';
 import { buildBody } from '../src/shared/runner.ts';
 import type { Finding } from '../src/shared/types.ts';
 
@@ -1211,7 +1213,6 @@ describe('review posting', () => {
     assert.deepEqual(lines(undelivered), [99]);
     const [{ body }] = partial.state.reviews;
     assert.match(body, /\*\*P2\*\* t99 — `a\.ts:99`\n {2}b/, 'the body holds the lost finding');
-    assert.match(body, /did not confirm the inline comments for the last 1 finding/);
     assert.match(
       body,
       /jbot-review:linked-comments:305,307/,
@@ -1221,10 +1222,29 @@ describe('review posting', () => {
     assert.equal(completedReviewHead(body), HEAD);
     assert.deepEqual(auxiliaryBaselines(body), [baseline]);
 
-    // Everything salvaged: no note, or the body would claim a loss that did not happen.
+    // Everything salvaged: nothing listed, or the body would claim a loss that did not happen.
     const full = flakyOctokit([422]);
     assert.deepEqual(await post(full.octokit, [finding(5), finding(7)]), []);
-    assert.doesNotMatch(full.state.reviews[0].body, /did not confirm/);
+    assert.ok(!full.state.reviews[0].body.includes(ORPHANED_FINDINGS_HEADING));
+  });
+
+  it('recognizes its own review only among those that appeared since', () => {
+    const own = { id: 2, body: '## J-Bot Code Review\r\nown\r\n', commit_id: HEAD };
+    const state = (...added: Array<typeof own>) =>
+      reviewPostState(
+        [{ ...own, id: 1 }, ...added],
+        new Set([1]),
+        HEAD,
+        own.body.replace(/\r/g, ''),
+      );
+    assert.equal(state(), 'absent');
+    assert.equal(state(own), 'posted', 'GitHub may store CRLF line ends');
+    assert.equal(state({ ...own, body: '## J-Bot Code Review\nother' }), 'unknown');
+    assert.equal(state({ ...own, body: 'A human review' }), 'absent');
+    assert.equal(
+      state({ ...own, body: '## J-Bot Code Review\nother', commit_id: 'old' }),
+      'absent',
+    );
   });
 
   it('never duplicates or loses comments after an ambiguous failure', async () => {

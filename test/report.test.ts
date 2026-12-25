@@ -187,6 +187,13 @@ test('renderWithinBodyLimit cuts undelivered text to the room the rest of the bo
   assert.match(crowded, /One[\s\S]*Two[\s\S]*Because reasons\./);
 });
 
+test('renderOrphanedSection says how many findings GitHub did not confirm inline', () => {
+  const plain = renderOrphanedSection([f(), f(), f()]);
+  const notice = renderOrphanedSection([f(), f(), f()], 2).filter((line) => !plain.includes(line));
+  assert.equal(notice.length, 1);
+  assert.match(notice[0], /\b2\b/);
+});
+
 test('renderOrphanedSection: empty input yields no section', () => {
   assert.deepEqual(renderOrphanedSection([]), []);
 });
