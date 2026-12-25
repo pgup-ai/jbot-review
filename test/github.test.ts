@@ -1143,7 +1143,7 @@ describe('review posting', () => {
         pulls: {
           listReviews: {},
           createReview: async (params: Posted & { comments?: unknown[] }) => {
-            const status = params.comments?.length ? statuses[state.batches++] : undefined;
+            const status = params.comments ? statuses[state.batches++] : undefined;
             if (status === undefined || applied.includes(state.batches))
               state.reviews.push({
                 ...params,
@@ -1241,6 +1241,10 @@ describe('review posting', () => {
     const late = flakyOctokit([502, 502], { applied: [2] });
     assert.deepEqual(await post(late.octokit, findings), []);
     assert.equal(late.state.reviews.length, 1, 'a retry that did post needs no fallback review');
+
+    const bodyOnly = flakyOctokit([502], { applied: [1] });
+    await post(bodyOnly.octokit, []);
+    assert.equal(bodyOnly.state.reviews.length, 1, 'nor is one without inline comments');
 
     // An older review of this head with the same body is not this attempt.
     const rerun = flakyOctokit([502], { prior: applied.state.reviews });

@@ -801,11 +801,10 @@ async function listReviews(octokit: Octokit, owner: string, repo: string, pullNu
 /** Whether a failed createReview posted anyway, judged only by reviews that appeared since. */
 async function reviewPostState(
   list: () => ReturnType<typeof listReviews>,
-  knownIds: ReadonlySet<number> | undefined,
+  knownIds: ReadonlySet<number>,
   headSha: string,
   body: string,
 ): Promise<'posted' | 'absent' | 'unknown'> {
-  if (!knownIds) return 'unknown';
   try {
     const added = (await list()).filter((review) => !knownIds.has(asId(review.id)));
     const normalize = (text?: string | null) => (text ?? '').replace(/\r\n/g, '\n').trim();
@@ -854,12 +853,10 @@ export async function postReview(
   );
   const list = () => listReviews(octokit, owner, repo, pullNumber);
   // Two reviews of one head can share a body, so an older match proves nothing.
-  const knownIds = inlineFindings.length
-    ? await list().then(
-        (reviews) => new Set(reviews.map(({ id }) => asId(id))),
-        () => undefined,
-      )
-    : undefined;
+  const knownIds = await list().then(
+    (reviews) => new Set(reviews.map(({ id }) => asId(id))),
+    () => undefined,
+  );
   let rejected = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
@@ -880,7 +877,7 @@ export async function postReview(
       return [];
     } catch (error) {
       rejected = (error as { status?: number } | null)?.status === 422;
-      if (rejected) break;
+      if (rejected || !knownIds) break;
       await sleep(settleMs);
       const state = await reviewPostState(list, knownIds, headSha, batchBody);
       if (state === 'posted') return [];
