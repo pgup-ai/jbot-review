@@ -354,7 +354,7 @@ export interface TelemetryRecorder {
   produced(session: string, findings: Finding[]): Finding[];
   /** Record which findings (by id) are present after a pipeline stage. */
   snapshot(stage: TelemetryStage, findings: Finding[]): void;
-  /** Record the terminal routing of the surviving findings. */
+  /** Record the terminal routing of the surviving findings; a later call replaces it. */
   route(routing: FindingRouting): void;
   recordSession(row: SessionTelemetryRow): void;
   recordProgress(row: CommandCodeProgressTelemetryRow): void;
@@ -473,6 +473,7 @@ export function createTelemetryRecorder(enabled: boolean): TelemetryRecorder {
       stageSeverity.set(stage, byId);
     },
     route(routes) {
+      for (const ids of Object.values(routing)) ids.clear();
       const missed = idsOf(routes.anchorMissed);
       for (const id of idsOf(routes.inline)) routing.inline.add(id);
       for (const id of idsOf(routes.withheld ?? [])) routing.withheld.add(id);

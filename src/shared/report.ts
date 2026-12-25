@@ -22,9 +22,14 @@ function findingLine(finding: Finding): string {
 export const ORPHANED_FINDINGS_HEADING = '### Findings (outside the diff)';
 export const ADVISORY_FINDINGS_HEADING = '<summary>Unverified concerns (';
 
-export function renderOrphanedSection(orphaned: Finding[]): string[] {
+export function renderOrphanedSection(orphaned: Finding[], undelivered = 0): string[] {
   if (orphaned.length === 0) return [];
   const lines = [ORPHANED_FINDINGS_HEADING, ''];
+  if (undelivered > 0)
+    lines.push(
+      `_GitHub did not confirm the inline comments for the last ${undelivered} finding(s) below._`,
+      '',
+    );
   for (const finding of orphaned)
     lines.push(findingLine(finding), `  ${neutralizeMarkers(finding.body)}`);
   return lines;

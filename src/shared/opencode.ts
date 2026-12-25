@@ -758,6 +758,8 @@ export function parseReview(
     const finding = sanitizeFinding(item);
     if (finding) findings.push(finding);
   }
+  if (findings.length < rawFindings.length)
+    log(`${label}: rejected ${rawFindings.length - findings.length} malformed finding row(s).`);
   const addressedPriorComments: AddressedPriorComment[] = [];
   for (const item of rawAddressed) {
     const addressed = item as Record<string, unknown>;
@@ -815,7 +817,7 @@ export function parseFindingVerdicts(
   const verdicts: FindingVerdict[] = [];
   const seen = new Set<number>();
   for (const item of obj.verdicts) {
-    const v = item as Record<string, unknown>;
+    const v = (item ?? {}) as Record<string, unknown>;
     if (
       typeof v.index === 'number' &&
       Number.isInteger(v.index) &&
@@ -857,6 +859,10 @@ export function parseFindingVerdicts(
       });
     }
   }
+  if (verdicts.length < obj.verdicts.length)
+    log(
+      `finding-verification: rejected ${obj.verdicts.length - verdicts.length} malformed or repeated verdict row(s).`,
+    );
   return verdicts;
 }
 

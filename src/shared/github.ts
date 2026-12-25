@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import { Octokit as CoreOctokit } from '@octokit/core';
 import { paginateRest } from '@octokit/plugin-paginate-rest';
 import { restEndpointMethods } from '@octokit/plugin-rest-endpoint-methods';
@@ -784,14 +786,48 @@ export async function postApprovalReview(
   }
 }
 
+// A gateway error can precede the write it reports on; look for the review only after this.
+const POST_SETTLE_MS = 5_000;
+
+/** Whether the review a failed createReview sent was posted anyway. */
+async function reviewPostState(
+  octokit: Octokit,
+  owner: string,
+  repo: string,
+  pullNumber: number,
+  headSha: string,
+  body: string,
+): Promise<'posted' | 'absent' | 'unknown'> {
+  try {
+    const reviews = await octokit.paginate(octokit.rest.pulls.listReviews, {
+      owner,
+      repo,
+      pull_number: pullNumber,
+      per_page: 100,
+    });
+    const normalize = (text?: string | null) => (text ?? '').replace(/\r\n/g, '\n').trim();
+    if (reviews.some((review) => normalize(review.body) === normalize(body))) return 'posted';
+    // An earlier run's review of this head, or this one with its body altered: cannot tell.
+    return reviews.some(
+      (review) => review.commit_id === headSha && isJbotReviewBody(review.body ?? ''),
+    )
+      ? 'unknown'
+      : 'absent';
+  } catch {
+    return 'unknown';
+  }
+}
+
 /**
- * Posts one review; inline-anchorable findings become inline comments.
+ * Posts one review; inline-anchorable findings become inline comments. Returns
+ * the findings GitHub did not confirm inline, whose text the posted body holds:
+ * `renderBody` places them ahead of its hidden trailer.
  *
  * GitHub rejects the whole createReview call if any single comment fails to
  * anchor, so a rejected batch is retried one comment at a time: a stale or
  * unanchorable line costs itself, not every other finding in the run. Only a
- * 422 counts as a rejection — any other failure may already have been applied
- * server-side, where re-posting would duplicate every comment.
+ * 422 counts as a rejection. Any other failure may already have been applied
+ * server-side, so the batch is sent once more only when no such review exists.
  */
 export async function postReview(
   octokit: Octokit,
@@ -799,40 +835,53 @@ export async function postReview(
   repo: string,
   pullNumber: number,
   verdict: Verdict,
-  body: string,
+  renderBody: (undelivered: Finding[]) => string,
   inlineFindings: Finding[],
   linkedCommentIds: readonly number[],
   headSha: string,
-): Promise<{ inlinePosted: number; inlineDropped: number }> {
-  const base = stripLinkedCommentsFooter(body);
+  settleMs = POST_SETTLE_MS,
+): Promise<Finding[]> {
   // The footer stores unique ids, so the expected-thread count must be built
   // from the same set — a duplicate would wait forever for a thread that never was.
   const linkedIds = [...new Set(linkedCommentIds)];
+  const batchBody = formatReviewBody(
+    stripLinkedCommentsFooter(renderBody([])),
+    inlineFindings.length + linkedIds.length,
+    linkedIds,
+  );
   let rejected = false;
-  try {
-    await octokit.rest.pulls.createReview({
-      owner,
-      repo,
-      pull_number: pullNumber,
-      commit_id: headSha,
-      event: verdict,
-      body: formatReviewBody(base, inlineFindings.length + linkedIds.length, linkedIds),
-      comments: inlineFindings.map((f) => ({
-        path: f.path,
-        line: f.line,
-        side: 'RIGHT' as const,
-        body: formatFindingCommentBody(f),
-      })),
-    });
-    return { inlinePosted: inlineFindings.length, inlineDropped: 0 };
-  } catch (error) {
-    rejected = (error as { status?: number } | null)?.status === 422;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await octokit.rest.pulls.createReview({
+        owner,
+        repo,
+        pull_number: pullNumber,
+        commit_id: headSha,
+        event: verdict,
+        body: batchBody,
+        comments: inlineFindings.map((f) => ({
+          path: f.path,
+          line: f.line,
+          side: 'RIGHT' as const,
+          body: formatFindingCommentBody(f),
+        })),
+      });
+      return [];
+    } catch (error) {
+      rejected = (error as { status?: number } | null)?.status === 422;
+      if (rejected) break;
+      await sleep(settleMs);
+      const state = await reviewPostState(octokit, owner, repo, pullNumber, headSha, batchBody);
+      if (state === 'posted') return [];
+      if (state === 'unknown') break;
+    }
   }
 
-  // Salvage first so the body can state the true dropped count and link the
+  // Salvage first so the body can carry what was lost and link the
   // survivors: like file-level comments, they hang off the PR, not this review.
   // GitHub does not name the offending comment, so every one is retried.
   const salvagedIds: number[] = [];
+  const undelivered: Finding[] = rejected ? [] : inlineFindings;
   if (rejected) {
     for (const finding of inlineFindings) {
       try {
@@ -848,11 +897,10 @@ export async function postReview(
         });
         salvagedIds.push(asId(response.data.id));
       } catch {
-        /* this one could not anchor; counted below */
+        undelivered.push(finding);
       }
     }
   }
-  const inlineDropped = inlineFindings.length - salvagedIds.length;
   // Nothing posted with the batch, so every surviving thread is a linked one.
   const salvagedLinkedIds = [...new Set([...linkedIds, ...salvagedIds])];
 
@@ -864,9 +912,7 @@ export async function postReview(
       pull_number: pullNumber,
       event: verdict,
       body: formatReviewBody(
-        inlineDropped > 0
-          ? `${base}\n\n_(${inlineDropped} inline comment(s) omitted — failed to anchor to diff lines)_`
-          : base,
+        stripLinkedCommentsFooter(renderBody(undelivered)),
         salvagedLinkedIds.length,
         salvagedLinkedIds,
       ),
@@ -874,7 +920,7 @@ export async function postReview(
   } catch {
     throw new Error('Failed to post review to GitHub');
   }
-  return { inlinePosted: salvagedIds.length, inlineDropped };
+  return undelivered;
 }
 
 export async function updateReviewBody(
