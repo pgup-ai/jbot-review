@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resolveApiKeyLists } from '../src/shared/mistral-usage.ts';
+import { opencodeTask } from '../src/shared/opencode-session.ts';
 import { withMistralRetry, mistralBillingError } from '../src/shared/mistral-retry.ts';
 import { IncompleteReviewError, type Finding } from '../src/shared/types.ts';
 import type { ReviewBackend } from '../src/shared/session-concurrency.ts';
@@ -265,3 +266,53 @@ test(
     assert.equal(boots, 1);
   },
 );
+
+test("a caller's cancellation reaches its own session only", async () => {
+  const signals: AbortSignal[] = [];
+  const retry = withMistralRetry(
+    backend(async () => {
+      signals.push(opencodeTask.getStore()!.signal);
+      return 'done';
+    }),
+    () => assert.fail(),
+    async () => assert.fail(),
+    quiet,
+  );
+  const caller = new AbortController();
+  const run = () => retry.runChangesSinceLastReview(model, '', quiet);
+  await Promise.all([opencodeTask.run({ signal: caller.signal }, run), run()]);
+  caller.abort();
+  assert.deepEqual(
+    signals.map((signal) => signal.aborted),
+    [true, false],
+  );
+});
+
+test('an already cancelled caller does not wait for a pending replacement boot', async () => {
+  let finishBoot!: (backend: ReviewBackend) => void;
+  let booting!: () => void;
+  const bootStarted = new Promise<void>((resolve) => {
+    booting = resolve;
+  });
+  const retry = withMistralRetry(
+    backend(async () => {
+      throw Error('HTTP 402');
+    }),
+    () => 'next',
+    () => {
+      booting();
+      return new Promise((resolve) => {
+        finishBoot = resolve;
+      });
+    },
+    quiet,
+  );
+  const run = () => retry.runChangesSinceLastReview(model, '', quiet);
+  const sibling = run();
+  await bootStarted;
+  await assert.rejects(opencodeTask.run({ signal: AbortSignal.abort() }, run), {
+    name: 'AbortError',
+  });
+  finishBoot(backend(async () => 'done'));
+  assert.equal(await sibling, 'done');
+});

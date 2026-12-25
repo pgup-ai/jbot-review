@@ -152,6 +152,8 @@ import {
   openFindingThreadIds,
   recheckReasons,
   selectFindingIndexes,
+  isBelowSeverityFloor,
+  splitForVerification,
   shouldPostReviewComment,
   suppressPreviouslyReported,
   threadsLeftOpen,
@@ -429,6 +431,8 @@ import { createToolTelemetryAccumulator, type ToolTelemetryAccumulator } from '.
 import type { AddressedPriorComment, Finding, FindingVerdict, Severity } from './types.ts';
 import { IncompleteReviewError } from './types.ts';
 import { VerificationEvidence } from './verification-evidence.ts';
+import { opencodeTask } from './opencode-session.ts';
+import { runVerificationPasses } from './verification-passes.ts';
 import { finishVerificationWaves } from './verification-waves.ts';
 
 // One verifier session works serially; shards of this size run in parallel so verify time tracks the slowest shard.
@@ -1909,6 +1913,7 @@ async function runReviewPipeline(params: {
     head: headSha,
     base: baseSha,
     policy: scopePolicy,
+    minSeverity: options.minSeverity,
     priorBodies: localDiff?.priorReview
       ? [localDiff.priorReview]
       : priorJbotReviewGroups.map((group) => group.body),
@@ -3090,6 +3095,7 @@ async function runReviewPipeline(params: {
             head: headSha,
             reviewedHead,
             policyFor,
+            minSeverity: options.minSeverity,
             sessions: adaptiveReuse
               ? auxiliarySessions
               : auxiliarySessions.filter((session) => session === 'guideline-compliance'),
@@ -3174,6 +3180,7 @@ async function runReviewPipeline(params: {
         ? await planComplianceRecheck({
             priorBody: priorJbotReviewGroups.at(-1)?.body ?? '',
             policy: policyFor('guideline-compliance'),
+            minSeverity: options.minSeverity,
             head: headSha,
             files,
             audited: (base, head) => compareCommitFiles(octokit, owner, repo, base, head),
@@ -3226,6 +3233,7 @@ async function runReviewPipeline(params: {
         head: headSha,
         base: baseSha,
         policy: policyFor('guideline-compliance'),
+        minSeverity: options.minSeverity,
       });
       recordCoverage({
         session: 'guideline-compliance',
@@ -3808,6 +3816,8 @@ async function runReviewPipeline(params: {
       (addressed) => (addressedSoFar = addressed),
       () => {},
     );
+    // Auto-approval also counts findings the floor hides, so there they are still verified.
+    const verificationFloor = options.autoApprove ? 'nit' : options.minSeverity;
     const overlapTargets = (lists: Finding[][]) => {
       // Deep-ish copies: resolveFindingAnchors mutates `line` in place, and
       // these are the very objects the final pipeline re-anchors and counts —
@@ -3819,13 +3829,16 @@ async function runReviewPipeline(params: {
       for (const list of gatedLists) {
         resolveFindingAnchors(list, addable, patchByPath, options.evidenceQuotes);
       }
-      const settled = filterReviewNoise(
-        suppressPreviouslyReported(
-          dedupeFindings(...gatedLists),
-          threadsLeftOpen(priorJbotThreads, addressedSoFar),
-          headSha ? addable : undefined,
+      const settled = splitForVerification(
+        filterReviewNoise(
+          suppressPreviouslyReported(
+            dedupeFindings(...gatedLists),
+            threadsLeftOpen(priorJbotThreads, addressedSoFar),
+            headSha ? addable : undefined,
+          ).findings,
         ).findings,
-      ).findings;
+        verificationFloor,
+      ).verifiable;
       return selectFindingIndexes(settled).map((index) => settled[index]);
     };
     const shadow =
@@ -4161,14 +4174,17 @@ async function runReviewPipeline(params: {
     if (noise.dropped.length > 0)
       log(`Dropped ${noise.dropped.length} finding(s) on design notes and plans.`);
     telemetry.snapshot('suppressed', noise.findings);
+    const { verifiable, belowFloor } = splitForVerification(noise.findings, verificationFloor);
+    if (belowFloor.length > 0)
+      log(`Skipping verification of ${belowFloor.length} finding(s) below ${options.minSeverity}.`);
     initialFilteringDone(
       'completed',
       telemetry.enabled ? Buffer.byteLength(JSON.stringify(noise.findings)) : undefined,
     );
     const verificationDone = phases.start({ phase: 'verification', scope: 'run' });
     const refuted: VerdictApplication['dropped'] = [];
-    const verifiedFindings = await finishVerificationWaves({
-      findings: noise.findings,
+    const checkedFindings = await finishVerificationWaves({
+      findings: verifiable,
       firstWave: overlapVerification,
       pendingTargets: options.verifyAuxReady && !optionalEarly ? firstWaveTargets : [],
       logOutcomes: (application) => logVerdictOutcomes(application, log, refuted),
@@ -4212,6 +4228,8 @@ async function runReviewPipeline(params: {
       );
       log(`Guideline verifier shadow: ${JSON.stringify(shadow.report(mainDoneAt!, failed))}`);
     }
+    // Rejoined so telemetry records the skipped ones as severity-filtered.
+    const verifiedFindings = [...checkedFindings, ...belowFloor];
     verificationDone(
       'completed',
       telemetry.enabled ? Buffer.byteLength(JSON.stringify(verifiedFindings)) : undefined,
@@ -4221,8 +4239,12 @@ async function runReviewPipeline(params: {
     log(`Evidence cache: ${JSON.stringify(evidence.stats())}`);
     const finalFilteringDone = phases.start({ phase: 'filtering', scope: 'run' });
     const filteredFindings = filterFindings(
-      collapseRepeatedFindings(verifiedFindings.map(capTestConvention), (finding) =>
-        routeFinding(finding, diffLines),
+      // Floor first: a hidden site must not surface in a shown finding's list of sites.
+      collapseRepeatedFindings(
+        checkedFindings
+          .map(capTestConvention)
+          .filter((finding) => !isBelowSeverityFloor(finding, options.minSeverity)),
+        (finding) => routeFinding(finding, diffLines),
       ),
       options,
     );
@@ -4261,12 +4283,20 @@ async function runReviewPipeline(params: {
                   {
                     ...prior,
                     ...(guidelinesInMain && session === 'guideline-compliance'
-                      ? { head: headSha }
+                      ? { head: headSha, minSeverity: options.minSeverity }
                       : {}),
                   },
                 ];
               return auxCoverage.get(session)?.complete && !partialSessions.has(session)
-                ? [{ session, head: headSha, base: baseSha, policy: policyFor(session) }]
+                ? [
+                    {
+                      session,
+                      head: headSha,
+                      base: baseSha,
+                      policy: policyFor(session),
+                      minSeverity: options.minSeverity,
+                    },
+                  ]
                 : [];
             })
         : [];
@@ -4397,6 +4427,7 @@ async function runReviewPipeline(params: {
               head: headSha,
               base: baseSha,
               policy: scopePolicy,
+              minSeverity: options.minSeverity,
               ...(unresolvedPaths.length ? { recheck: unresolvedPaths } : {}),
             }
           : undefined,
@@ -5252,11 +5283,13 @@ export async function requestFindingVerdicts(
   const count = Math.ceil(total / VERIFICATION_SHARD_SIZE);
   const bounds = Array.from({ length: count + 1 }, (_, i) => Math.floor((i * total) / count));
   if (count > 1) params.log(`Verifying ${total} finding(s) in ${count} parallel shard(s).`);
+  // Room for every shard's second pass, or one shard's would queue another's first.
+  const pairPasses = (params.backend?.freeSessions?.() ?? 0) >= 2 * count;
   const shards = await Promise.all(
     bounds
       .slice(0, -1)
       .map((start, i) =>
-        verifyShard({ ...params, targets: params.targets.slice(start, bounds[i + 1]) }),
+        verifyShard({ ...params, targets: params.targets.slice(start, bounds[i + 1]) }, pairPasses),
       ),
   );
   const failure = shards.find((shard) => shard.failure)?.failure;
@@ -5296,12 +5329,16 @@ type VerificationRequest = {
   onTokenUsage?: TokenUsageRecorder;
   onCoverage?: SessionCoverageRecorder;
 } & (
-  | { backend: Pick<ReviewBackend, 'runFindingVerification'>; previewPrompt?: never }
+  | {
+      backend: Pick<ReviewBackend, 'runFindingVerification' | 'freeSessions'>;
+      previewPrompt?: never;
+    }
   | { previewPrompt: (prompt: string) => void; backend?: never }
 );
 
 async function verifyShard(
   params: VerificationRequest,
+  pairPasses: boolean,
 ): Promise<{ verdicts: FindingVerdictList; failure?: Error }> {
   let evidence =
     params.verificationRetrieval || params.verificationProof
@@ -5557,41 +5594,47 @@ async function verifyShard(
       };
       let batch: FindingVerdictList | undefined;
       if (params.toolLessFirst) {
-        const first = await verify(targets, 'single-shot').catch((error: unknown) => {
-          params.log(
-            `(tool-less verification failed: ${error instanceof Error ? error.message : String(error)})`,
-          );
-          return undefined;
-        });
-        // Only an accepted tool-less confirmation is final: a refutation without a lookup could drop a real bug.
-        const confirmed = (
-          await Promise.all((first ?? []).map((verdict) => check(verdict, true)))
-        ).filter(
-          (verdict) =>
-            verdict.verdict === 'confirmed' && resolvesFinding(targets[verdict.index], verdict),
-        );
-        const rest = targets.filter((_, index) => !confirmed.some((v) => v.index === index));
-        rechecked = rest;
-        const why = recheckReasons(
-          rest.map((target) => first?.find((v) => v.index === targets.indexOf(target))?.verdict),
-        );
-        params.log(
-          `Tool-less verification confirmed ${confirmed.length}/${targets.length}; re-checking ${rest.length} with tools${why ? ` (${why})` : ''}.`,
-        );
-        // A failed re-check leaves its findings unverified; the confirmations stand.
-        const capped = rest.length
-          ? await verify(rest, 'capped').catch((error: unknown) => {
-              failure ??= error instanceof Error ? error : new Error(String(error));
+        // Another wave may have taken the slots since the shards were planned.
+        const parallel = pairPasses && (params.backend.freeSessions?.() ?? 0) >= 2;
+        if (parallel) params.log('Verifying with and without tools at the same time.');
+        const passes = await runVerificationPasses({
+          targets,
+          parallel,
+          confirm: async () => {
+            const first = await verify(targets, 'single-shot').catch((error: unknown) => {
+              params.log(
+                `(tool-less verification failed: ${error instanceof Error ? error.message : String(error)})`,
+              );
               return undefined;
-            })
-          : [];
+            });
+            // Only an accepted tool-less confirmation is final: a refutation without a lookup could drop a real bug.
+            const confirmed = (
+              await Promise.all((first ?? []).map((verdict) => check(verdict, true)))
+            ).filter(
+              (verdict) =>
+                verdict.verdict === 'confirmed' && resolvesFinding(targets[verdict.index], verdict),
+            );
+            const rest = targets.filter((_, index) => !confirmed.some((v) => v.index === index));
+            rechecked = rest;
+            const why = recheckReasons(
+              rest.map(
+                (target) => first?.find((v) => v.index === targets.indexOf(target))?.verdict,
+              ),
+            );
+            params.log(
+              `Tool-less verification confirmed ${confirmed.length}/${targets.length}; re-checking ${rest.length} with tools${why ? ` (${why})` : ''}.`,
+            );
+            return confirmed;
+          },
+          recheck: (list, signal) =>
+            signal
+              ? opencodeTask.run({ signal }, () => verify(list, 'capped'))
+              : verify(list, 'capped'),
+        });
+        failure ??= passes.failure;
         batch = [
-          ...confirmed,
-          ...(await Promise.all(
-            (capped ?? []).map((verdict) =>
-              check({ ...verdict, index: targets.indexOf(rest[verdict.index]) }),
-            ),
-          )),
+          ...passes.confirmed,
+          ...(await Promise.all(passes.rechecked.map((verdict) => check(verdict)))),
         ].map(refutedBy('tools'));
       } else {
         const result = await verify(targets, params.toolLessOnly ? 'single-shot' : undefined);

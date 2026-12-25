@@ -213,6 +213,8 @@ export function withModelFallback(
         () => backend.runChangesSinceLastReview(model, ...args),
         () => to.runChangesSinceLastReview(toModel, ...args),
       ),
+    // A session may start on either model.
+    freeSessions: () => Math.min(backend.freeSessions?.() ?? 0, to.freeSessions?.() ?? 0),
     // Both: pages queued on the rejected model still hold their place there.
     abortSessionsByLabel: (label, log) =>
       (backend.abortSessionsByLabel?.(label, log) ?? 0) +

@@ -5,6 +5,7 @@ import {
   type SemaphorePriority,
   type TokenUsageRecorder,
 } from './opencode.ts';
+import { opencodeTask } from './opencode-session.ts';
 import {
   classifyTelemetryStopReason,
   type BackendTelemetryCapability,
@@ -102,10 +103,13 @@ export interface ReviewBackend {
    * requested within budgetMs. Returns the number of sessions signalled.
    */
   finalizeSessionsByLabel?(label: string, log: (msg: string) => void, budgetMs: number): number;
+  /** Sessions that could start now without queueing; absent when unknown. */
+  freeSessions?(): number;
 }
 
 export interface SessionSlots {
   acquire(priority?: SemaphorePriority, signal?: AbortSignal, group?: string): Promise<() => void>;
+  readonly freeSlots: number;
 }
 
 export function createProviderSessionLimiters(
@@ -148,6 +152,9 @@ export function limitReviewBackendSessions(
     telemetrySession = session,
   ): Promise<T> => {
     const controller = new AbortController();
+    // The caller can cancel a session that is still queued.
+    const task = opencodeTask.getStore();
+    const signal = task ? AbortSignal.any([controller.signal, task.signal]) : controller.signal;
     pending.set(controller, session);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let running: Promise<T> | undefined;
@@ -167,21 +174,13 @@ export function limitReviewBackendSessions(
     });
     try {
       providerRelease = providerSlots
-        ? await providerSlots.acquire(
-            priority,
-            controller.signal,
-            role === 'aux' ? session : undefined,
-          )
+        ? await providerSlots.acquire(priority, signal, role === 'aux' ? session : undefined)
         : undefined;
-      controller.signal.throwIfAborted();
+      signal.throwIfAborted();
       globalRelease = globalSlots
-        ? await globalSlots.acquire(
-            priority,
-            controller.signal,
-            role === 'aux' ? session : undefined,
-          )
+        ? await globalSlots.acquire(priority, signal, role === 'aux' ? session : undefined)
         : undefined;
-      controller.signal.throwIfAborted();
+      signal.throwIfAborted();
       pending.delete(controller);
       clearTimeout(timer);
       if (budget?.deadlineAt !== undefined && budget.deadlineAt <= Date.now())
@@ -268,6 +267,8 @@ export function limitReviewBackendSessions(
       }
       return queued + (backend.abortSessionsByLabel?.(label, log) ?? 0);
     },
+    freeSessions: () =>
+      Math.min(...[globalSlots, providerSlots].map((slots) => slots?.freeSlots ?? Infinity)),
     // Queued sessions have no turn to wrap up; they settle at grace expiry as before.
     ...(backend.finalizeSessionsByLabel
       ? { finalizeSessionsByLabel: backend.finalizeSessionsByLabel.bind(backend) }

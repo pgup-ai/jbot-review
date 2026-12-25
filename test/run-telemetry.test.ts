@@ -141,6 +141,16 @@ test('a pool draw or membership is not a policy change; explicit options and a s
     policy({ ...explicit, modelOptions: { reasoningEffort: 'high' } }, 'opencode/a'),
   );
   const single = normalizeOptions({});
+  // Baselines compare the severity floor themselves; telemetry still records it.
+  assert.equal(
+    policy(single, 'opencode/a'),
+    policy({ ...single, minSeverity: 'P2' }, 'opencode/a'),
+  );
+  assert.equal(runConfiguration(single, 'opencode/a').configuration.minSeverity, 'nit');
+  assert.notEqual(
+    policy(single, 'opencode/a'),
+    policy({ ...single, maxFindings: 3 }, 'opencode/a'),
+  );
   assert.notEqual(policy(single, 'opencode/a'), policy(single, 'opencode/b'));
   // Auxiliary baselines also ignore defaults sized to the diff, but not explicit options,
   // and key the aux backend unless it follows a pool's draw.

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { posix } from 'node:path';
+import { baselineCoversPolicy } from './auxiliary-reuse.ts';
 import { completedReviewHead, type PrFile } from './github.ts';
 import { GIT_DIFF_ARGS, parseGitDiff } from './git.ts';
 import {
@@ -22,6 +23,7 @@ import {
   isGuidelineSource,
   type DiscoveredGuidelines,
 } from './review-context.ts';
+import { VALID_SEVERITIES, type Severity } from './types.ts';
 
 const exec = promisify(execFile);
 const MARKER = /\n<!-- jbot-review:baseline:(\{[^\n]*\}) -->\n/;
@@ -30,6 +32,8 @@ export interface ReviewBaseline {
   head: string;
   base: string;
   policy: string;
+  /** The severity floor the review published at, kept out of `policy`. */
+  minSeverity?: Severity;
   /** Files with a concern verification left unresolved; the next follow-up reviews them again. */
   recheck?: string[];
 }
@@ -157,6 +161,7 @@ export function reviewBaseline(body: string): ReviewBaseline | undefined {
       row.head === head &&
       /^[a-f0-9]{40}$/.test(row.base) &&
       /^[a-f0-9]{64}$/.test(row.policy) &&
+      (row.minSeverity === undefined || VALID_SEVERITIES.has(row.minSeverity)) &&
       (row.recheck === undefined ||
         (Array.isArray(row.recheck) && row.recheck.every((path) => typeof path === 'string')))
     )
@@ -357,6 +362,7 @@ export async function planIncrementalReview(input: {
   head?: string;
   base?: string;
   policy: string;
+  minSeverity: Severity;
   /** Prior jbot review bodies, oldest first. */
   priorBodies?: string[];
   forceFull?: boolean;
@@ -377,7 +383,8 @@ export async function planIncrementalReview(input: {
   const baseline = (input.priorBodies ?? []).map(reviewBaseline).reverse().find(Boolean);
   if (!baseline) return full('no-completed-baseline');
   if (!input.base) return full('base-changed');
-  if (baseline.policy !== input.policy) return full('policy-changed');
+  if (!baselineCoversPolicy(baseline, input.policy, input.minSeverity))
+    return full('policy-changed');
   if (!input.head || input.head === baseline.head) return full('same-head-rerun');
   if (await input.rulesChangedSince(baseline.head)) return full('guidelines-changed');
   let deadline = Date.now() + 5000;

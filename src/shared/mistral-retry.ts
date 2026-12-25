@@ -54,7 +54,11 @@ export function withMistralRetry(
     if (!model.startsWith('mistral/')) return call(first, timeoutMs);
     const deadline = timeoutMs === undefined ? undefined : Date.now() + timeoutMs;
     const token = { label, controller: new AbortController(), waiting: true };
-    const { signal } = token.controller;
+    const outer = opencodeTask.getStore()?.signal;
+    const signal = outer
+      ? AbortSignal.any([token.controller.signal, outer])
+      : token.controller.signal;
+    signal.throwIfAborted();
     const cancelled = new Promise<never>((_, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     });

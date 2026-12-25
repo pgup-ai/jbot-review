@@ -7,6 +7,7 @@ import {
   type ReviewBackend,
   type SessionSlots,
 } from '../src/shared/session-concurrency.ts';
+import { opencodeTask } from '../src/shared/opencode-session.ts';
 import { Semaphore, type SemaphorePriority } from '../src/shared/opencode.ts';
 import { createPhaseTelemetryTracker, createTelemetryRecorder } from '../src/shared/telemetry.ts';
 import { createToolTelemetryAccumulator } from '../src/shared/tool-telemetry.ts';
@@ -130,6 +131,7 @@ describe('limitReviewBackendSessions', () => {
   it('gives main sessions priority over auxiliary sessions', async () => {
     const priorities: SemaphorePriority[] = [];
     const slots: SessionSlots = {
+      freeSlots: 1,
       acquire: async (priority = 'normal') => {
         priorities.push(priority);
         return () => undefined;
@@ -154,6 +156,7 @@ describe('limitReviewBackendSessions', () => {
   it('acquires verification slots ahead of main and auxiliary work', async () => {
     const priorities: SemaphorePriority[] = [];
     const slots: SessionSlots = {
+      freeSlots: 1,
       acquire: async (priority = 'normal') => {
         priorities.push(priority);
         return () => undefined;
@@ -183,6 +186,7 @@ describe('limitReviewBackendSessions', () => {
       },
     };
     const limited = limitReviewBackendSessions(backend, 'aux', {
+      freeSlots: 1,
       acquire: async () => () => undefined,
     });
 
@@ -194,6 +198,16 @@ describe('limitReviewBackendSessions', () => {
       1,
     );
     assert.deepEqual(aborted, ['review-frontend', 'finalize:review-frontend:60000']);
+  });
+
+  it('reports the free sessions of its tighter queue', async () => {
+    const global = new Semaphore(3);
+    const provider = new Semaphore(2);
+    const both = limitReviewBackendSessions(makeBackend(), 'aux', global, provider);
+    assert.equal(both.freeSessions!(), 2);
+    await provider.acquire();
+    assert.equal(both.freeSessions!(), 1);
+    assert.equal(limitReviewBackendSessions(makeBackend(), 'aux', global).freeSessions!(), 3);
   });
 
   it('cancels waiters at either queue without launching or leaking a slot', async () => {
@@ -226,6 +240,26 @@ describe('limitReviewBackendSessions', () => {
     }
   });
 
+  it('drops a queued session as soon as its caller cancels, at either queue', async () => {
+    for (const blockedQueue of ['provider', 'global']) {
+      const provider = new Semaphore(1);
+      const global = new Semaphore(1);
+      const release = await (blockedQueue === 'provider' ? provider : global).acquire();
+      const backend = limitReviewBackendSessions(makeBackend(), 'aux', global, provider);
+      const caller = new AbortController();
+      const queued = opencodeTask.run({ signal: caller.signal }, () =>
+        backend.runFindingVerification('model', 'ctx', [], noLog),
+      );
+      const rejected = assert.rejects(queued, { name: 'AbortError' });
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      caller.abort();
+      await rejected;
+      release();
+      assert.equal(provider.isBusy(), false);
+      assert.equal(global.isBusy(), false);
+    }
+  });
+
   it('passes the verifier model options through the limiter', async () => {
     const seen: unknown[] = [];
     const backend = makeBackend();
@@ -234,6 +268,7 @@ describe('limitReviewBackendSessions', () => {
       return [];
     };
     const limited = limitReviewBackendSessions(backend, 'aux', {
+      freeSlots: 1,
       acquire: async () => () => undefined,
     });
 
@@ -247,6 +282,7 @@ describe('limitReviewBackendSessions', () => {
   it('takes and hands off a provider slot before the global slot', async () => {
     const events: string[] = [];
     const slots = (name: string): SessionSlots => ({
+      freeSlots: 1,
       acquire: async () => {
         events.push(`${name}:acquire`);
         return () => events.push(`${name}:release`);
