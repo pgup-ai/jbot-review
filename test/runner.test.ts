@@ -2165,6 +2165,45 @@ it('keeps tool-less confirmations and re-checks the rest within capped tool turn
   }
 });
 
+it('starts both verification passes together only when a second session is free', async () => {
+  const targets: Finding[] = ['a', 'b'].map((name) => ({
+    path: `${name}.ts`,
+    line: 1,
+    severity: 'P2',
+    title: name,
+    body: 'claim',
+  }));
+  for (const freeSessions of [2, 1]) {
+    const calls: string[] = [];
+    const verdicts = await requestFindingVerdicts({
+      workspace: '/unused',
+      model: 'test/model',
+      prContext: '',
+      sourceContext: async () => 'cited source',
+      targets,
+      toolLessFirst: true,
+      log: () => {},
+      backend: {
+        freeSessions: () => freeSessions,
+        async runFindingVerification(_model, _context, findings, ...rest) {
+          calls.push(`${rest[4]}:${findings.map((finding) => finding.title).join('')}`);
+          return rest[4] === 'capped'
+            ? findings.map((_, index) => ({ index, verdict: 'refuted' as const }))
+            : [
+                { index: 0, verdict: 'confirmed' as const },
+                { index: 1, verdict: 'refuted' as const },
+              ];
+        },
+      },
+    });
+    assert.deepEqual(calls, ['single-shot:ab', freeSessions === 2 ? 'capped:ab' : 'capped:b']);
+    assert.deepEqual(verdicts.map((v) => `${v.index}:${v.verdict}`).sort(), [
+      '0:confirmed',
+      '1:refuted',
+    ]);
+  }
+});
+
 it('keeps the same deduplicated page packs for the tool-using re-check and grounds quotes per target', async () => {
   const targets: Finding[] = ['a', 'b', 'c'].map((name) => ({
     path: `${name}.ts`,

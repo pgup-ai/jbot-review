@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resolveApiKeyLists } from '../src/shared/mistral-usage.ts';
+import { opencodeTask } from '../src/shared/opencode-session.ts';
 import { withMistralRetry, mistralBillingError } from '../src/shared/mistral-retry.ts';
 import { IncompleteReviewError, type Finding } from '../src/shared/types.ts';
 import type { ReviewBackend } from '../src/shared/session-concurrency.ts';
@@ -265,3 +266,24 @@ test(
     assert.equal(boots, 1);
   },
 );
+
+test("a caller's cancellation reaches its own session only", async () => {
+  const signals: AbortSignal[] = [];
+  const retry = withMistralRetry(
+    backend(async () => {
+      signals.push(opencodeTask.getStore()!.signal);
+      return 'done';
+    }),
+    () => assert.fail(),
+    async () => assert.fail(),
+    quiet,
+  );
+  const caller = new AbortController();
+  const run = () => retry.runChangesSinceLastReview(model, '', quiet);
+  await Promise.all([opencodeTask.run({ signal: caller.signal }, run), run()]);
+  caller.abort();
+  assert.deepEqual(
+    signals.map((signal) => signal.aborted),
+    [true, false],
+  );
+});

@@ -139,6 +139,20 @@ describe('withModelFallback', () => {
     assert.deepEqual(rejections, [{ model: 'go/muse', rejection: 'privacy-setting' }]);
   });
 
+  it('reports the free sessions of whichever model has fewer', () => {
+    const free = (sessions?: number) =>
+      ({ freeSessions: sessions === undefined ? undefined : () => sessions }) as ReviewBackend;
+    const wrap = (aux: ReviewBackend, main: ReviewBackend) =>
+      withModelFallback(
+        aux,
+        'go/muse',
+        { backend: main, model: 'go/deepseek', options: (options) => options },
+        () => {},
+      ).freeSessions!();
+    assert.equal(wrap(free(3), free(1)), 1);
+    assert.equal(wrap(free(3), free()), 0);
+  });
+
   it('forwards page recovery through the original and fallback models', async () => {
     const calls: string[] = [];
     const recover = () => {};

@@ -130,6 +130,7 @@ describe('limitReviewBackendSessions', () => {
   it('gives main sessions priority over auxiliary sessions', async () => {
     const priorities: SemaphorePriority[] = [];
     const slots: SessionSlots = {
+      freeSlots: 1,
       acquire: async (priority = 'normal') => {
         priorities.push(priority);
         return () => undefined;
@@ -154,6 +155,7 @@ describe('limitReviewBackendSessions', () => {
   it('acquires verification slots ahead of main and auxiliary work', async () => {
     const priorities: SemaphorePriority[] = [];
     const slots: SessionSlots = {
+      freeSlots: 1,
       acquire: async (priority = 'normal') => {
         priorities.push(priority);
         return () => undefined;
@@ -183,6 +185,7 @@ describe('limitReviewBackendSessions', () => {
       },
     };
     const limited = limitReviewBackendSessions(backend, 'aux', {
+      freeSlots: 1,
       acquire: async () => () => undefined,
     });
 
@@ -194,6 +197,16 @@ describe('limitReviewBackendSessions', () => {
       1,
     );
     assert.deepEqual(aborted, ['review-frontend', 'finalize:review-frontend:60000']);
+  });
+
+  it('reports the free sessions of its tighter queue', async () => {
+    const global = new Semaphore(3);
+    const provider = new Semaphore(2);
+    const both = limitReviewBackendSessions(makeBackend(), 'aux', global, provider);
+    assert.equal(both.freeSessions!(), 2);
+    await provider.acquire();
+    assert.equal(both.freeSessions!(), 1);
+    assert.equal(limitReviewBackendSessions(makeBackend(), 'aux', global).freeSessions!(), 3);
   });
 
   it('cancels waiters at either queue without launching or leaking a slot', async () => {
@@ -234,6 +247,7 @@ describe('limitReviewBackendSessions', () => {
       return [];
     };
     const limited = limitReviewBackendSessions(backend, 'aux', {
+      freeSlots: 1,
       acquire: async () => () => undefined,
     });
 
@@ -247,6 +261,7 @@ describe('limitReviewBackendSessions', () => {
   it('takes and hands off a provider slot before the global slot', async () => {
     const events: string[] = [];
     const slots = (name: string): SessionSlots => ({
+      freeSlots: 1,
       acquire: async () => {
         events.push(`${name}:acquire`);
         return () => events.push(`${name}:release`);

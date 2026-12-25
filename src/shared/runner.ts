@@ -428,6 +428,8 @@ import { createToolTelemetryAccumulator, type ToolTelemetryAccumulator } from '.
 import type { AddressedPriorComment, Finding, FindingVerdict, Severity } from './types.ts';
 import { IncompleteReviewError } from './types.ts';
 import { VerificationEvidence } from './verification-evidence.ts';
+import { opencodeTask } from './opencode-session.ts';
+import { runVerificationPasses } from './verification-passes.ts';
 import { finishVerificationWaves } from './verification-waves.ts';
 
 // One verifier session works serially; shards of this size run in parallel so verify time tracks the slowest shard.
@@ -5312,7 +5314,10 @@ type VerificationRequest = {
   onTokenUsage?: TokenUsageRecorder;
   onCoverage?: SessionCoverageRecorder;
 } & (
-  | { backend: Pick<ReviewBackend, 'runFindingVerification'>; previewPrompt?: never }
+  | {
+      backend: Pick<ReviewBackend, 'runFindingVerification' | 'freeSessions'>;
+      previewPrompt?: never;
+    }
   | { previewPrompt: (prompt: string) => void; backend?: never }
 );
 
@@ -5573,41 +5578,46 @@ async function verifyShard(
       };
       let batch: FindingVerdictList | undefined;
       if (params.toolLessFirst) {
-        const first = await verify(targets, 'single-shot').catch((error: unknown) => {
-          params.log(
-            `(tool-less verification failed: ${error instanceof Error ? error.message : String(error)})`,
-          );
-          return undefined;
-        });
-        // Only an accepted tool-less confirmation is final: a refutation without a lookup could drop a real bug.
-        const confirmed = (
-          await Promise.all((first ?? []).map((verdict) => check(verdict, true)))
-        ).filter(
-          (verdict) =>
-            verdict.verdict === 'confirmed' && resolvesFinding(targets[verdict.index], verdict),
-        );
-        const rest = targets.filter((_, index) => !confirmed.some((v) => v.index === index));
-        rechecked = rest;
-        const why = recheckReasons(
-          rest.map((target) => first?.find((v) => v.index === targets.indexOf(target))?.verdict),
-        );
-        params.log(
-          `Tool-less verification confirmed ${confirmed.length}/${targets.length}; re-checking ${rest.length} with tools${why ? ` (${why})` : ''}.`,
-        );
-        // A failed re-check leaves its findings unverified; the confirmations stand.
-        const capped = rest.length
-          ? await verify(rest, 'capped').catch((error: unknown) => {
-              failure ??= error instanceof Error ? error : new Error(String(error));
+        const parallel = (params.backend.freeSessions?.() ?? 0) >= 2;
+        if (parallel) params.log('Verifying with and without tools at the same time.');
+        const passes = await runVerificationPasses({
+          targets,
+          parallel,
+          confirm: async () => {
+            const first = await verify(targets, 'single-shot').catch((error: unknown) => {
+              params.log(
+                `(tool-less verification failed: ${error instanceof Error ? error.message : String(error)})`,
+              );
               return undefined;
-            })
-          : [];
+            });
+            // Only an accepted tool-less confirmation is final: a refutation without a lookup could drop a real bug.
+            const confirmed = (
+              await Promise.all((first ?? []).map((verdict) => check(verdict, true)))
+            ).filter(
+              (verdict) =>
+                verdict.verdict === 'confirmed' && resolvesFinding(targets[verdict.index], verdict),
+            );
+            const rest = targets.filter((_, index) => !confirmed.some((v) => v.index === index));
+            rechecked = rest;
+            const why = recheckReasons(
+              rest.map(
+                (target) => first?.find((v) => v.index === targets.indexOf(target))?.verdict,
+              ),
+            );
+            params.log(
+              `Tool-less verification confirmed ${confirmed.length}/${targets.length}; re-checking ${rest.length} with tools${why ? ` (${why})` : ''}.`,
+            );
+            return confirmed;
+          },
+          recheck: (list, signal) =>
+            signal
+              ? opencodeTask.run({ signal }, () => verify(list, 'capped'))
+              : verify(list, 'capped'),
+        });
+        failure ??= passes.failure;
         batch = [
-          ...confirmed,
-          ...(await Promise.all(
-            (capped ?? []).map((verdict) =>
-              check({ ...verdict, index: targets.indexOf(rest[verdict.index]) }),
-            ),
-          )),
+          ...passes.confirmed,
+          ...(await Promise.all(passes.rechecked.map((verdict) => check(verdict)))),
         ].map(refutedBy('tools'));
       } else {
         const result = await verify(targets, params.toolLessOnly ? 'single-shot' : undefined);

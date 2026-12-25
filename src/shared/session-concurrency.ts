@@ -102,10 +102,13 @@ export interface ReviewBackend {
    * requested within budgetMs. Returns the number of sessions signalled.
    */
   finalizeSessionsByLabel?(label: string, log: (msg: string) => void, budgetMs: number): number;
+  /** Sessions that could start now without queueing; absent when unknown. */
+  freeSessions?(): number;
 }
 
 export interface SessionSlots {
   acquire(priority?: SemaphorePriority, signal?: AbortSignal, group?: string): Promise<() => void>;
+  readonly freeSlots: number;
 }
 
 export function createProviderSessionLimiters(
@@ -268,6 +271,8 @@ export function limitReviewBackendSessions(
       }
       return queued + (backend.abortSessionsByLabel?.(label, log) ?? 0);
     },
+    freeSessions: () =>
+      Math.min(...[globalSlots, providerSlots].map((slots) => slots?.freeSlots ?? Infinity)),
     // Queued sessions have no turn to wrap up; they settle at grace expiry as before.
     ...(backend.finalizeSessionsByLabel
       ? { finalizeSessionsByLabel: backend.finalizeSessionsByLabel.bind(backend) }
