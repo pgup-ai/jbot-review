@@ -180,6 +180,10 @@ cleanup pass and `jbot-review-pr-self-review` before opening or updating a PR.
    writer replying last. Nothing was fixed there, so until its lines change it
    suppresses a P2-or-lower, non-security finding within three lines that repeats
    its title, or cites the same guideline rule ID with an overlapping title.
+   Open threads do suppress, unless this run resolves them as addressed. A P0/P1
+   or security finding is hidden only by a thread at its own site that is rated at
+   least as high as the finding or is a security thread, never by a grouped
+   thread's other sites.
 10. **Extract pure logic for tests.** New decision logic goes in a pure
     module (like `filter.ts`), unit-tested; `runner.ts` only wires.
 11. **Compromise means shutdown, not mitigation.** Runtime components never

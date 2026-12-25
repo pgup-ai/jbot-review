@@ -88,10 +88,9 @@ function findingStrength(finding: Finding): [number, number] {
 
 /**
  * Merges findings from multiple review sessions, keeping one finding per
- * issue. Line-anchored findings collide on exact path:line; file-level
- * (line-0) findings have no distinguishing line, so they collide only when
- * their titles describe the same issue — two DIFFERENT absence findings on
- * the same file must both survive. On a collision the STRONGEST finding
+ * issue. Findings collide on exact path:line (file-level ones on the path)
+ * and only when they describe the same issue — two DIFFERENT defects on one
+ * line must both survive. On a collision the STRONGEST finding
  * wins — more severe first, then higher confidence — with ties broken by
  * input order, so passing the main review first keeps its richer context.
  * Apply the confidence gate (demoteLowConfidenceBlockingFindings) BEFORE
@@ -106,7 +105,7 @@ export function dedupeFindings(...findingLists: Finding[][]): Finding[] {
     for (const finding of findings) {
       const key = `${finding.path}\0${finding.line > 0 ? finding.line : 0}`;
       const same = byAnchor.get(key) ?? [];
-      const existingIndex = same.find((index) => isSameAnchor(kept[index], finding)) ?? -1;
+      const existingIndex = same.find((index) => isSameDefect(kept[index], finding)) ?? -1;
       if (existingIndex === -1) {
         same.push(kept.length);
         byAnchor.set(key, same);
@@ -128,14 +127,30 @@ export function dedupeFindings(...findingLists: Finding[][]): Finding[] {
   return kept;
 }
 
-function isSameAnchor(a: Finding, b: Finding): boolean {
-  if (a.path !== b.path) return false;
-  if (a.line > 0 || b.line > 0) return a.line === b.line;
+/** Whether two findings on one anchor report one defect. */
+function isSameDefect(a: Finding, b: Finding): boolean {
+  // Verdicts are matched by path, line and title, so equal titles must never both survive.
+  if (a.title === b.title) return true;
   const titleMatch = titleTokenMatch(a.title, b.title);
+  if (titleMatch.shared >= DEDUPE_MIN_SHARED_TOKENS && titleMatch.overlap >= DEDUPE_TITLE_OVERLAP)
+    return true;
+  // Sessions word one defect differently, but on a shared line each then names the other's
+  // subject somewhere in its text; one direction alone also fits two defects in one function.
   return (
-    titleMatch.shared >= FILE_LEVEL_DEDUPE_MIN_SHARED_TOKENS &&
-    titleMatch.overlap >= FILE_LEVEL_DEDUPE_TITLE_OVERLAP
+    a.line > 0 &&
+    coversTitle(a.title, `${b.title}\n${b.body}`) &&
+    coversTitle(b.title, `${a.title}\n${a.body}`)
   );
+}
+
+/** Whether half of a title's significant words, and at least two, are in `text`, give or take an ending. */
+function coversTitle(title: string, text: string): boolean {
+  const tokens = significantTokens(title);
+  const words = significantTokens(text);
+  const found = tokens.filter((token) =>
+    words.some((word) => word.startsWith(token) || token.startsWith(word)),
+  ).length;
+  return found >= DEDUPE_MIN_SHARED_TOKENS && found / tokens.length >= DEDUPE_TITLE_OVERLAP;
 }
 
 /**
@@ -176,8 +191,8 @@ export interface PriorFindingRef {
 
 const SUPPRESS_LINE_TOLERANCE = 3;
 const SUPPRESS_TITLE_OVERLAP = 0.5;
-const FILE_LEVEL_DEDUPE_TITLE_OVERLAP = 0.5;
-const FILE_LEVEL_DEDUPE_MIN_SHARED_TOKENS = 2;
+const DEDUPE_TITLE_OVERLAP = 0.5;
+const DEDUPE_MIN_SHARED_TOKENS = 2;
 
 /**
  * Drops findings that re-report an issue an existing jbot-review thread
@@ -192,6 +207,7 @@ const FILE_LEVEL_DEDUPE_MIN_SHARED_TOKENS = 2;
  *   back to file level), and
  * - content match: at least half of the finding title's significant words
  *   appear in the prior thread's comment body.
+ * A P0/P1 or security finding also survives an open thread rated below it.
  */
 export function suppressPreviouslyReported(
   findings: Finding[],
@@ -222,11 +238,34 @@ export function suppressPreviouslyReported(
       finding.kind === 'security' || SEVERITY_RANK[finding.severity] <= SEVERITY_RANK.P1;
     return !candidates.some(
       ({ thread, text }) =>
-        !('grouped' in thread && capped) &&
+        !(capped && ('grouped' in thread || isRatedBelow(thread.body, finding.severity))) &&
         isSameIssue(finding, titleTokens, thread, text, addable),
     );
   });
   return { findings: kept, suppressedCount: findings.length - kept.length };
+}
+
+/** True for a posted comment labelled with a lower severity and not `security`. */
+function isRatedBelow(threadBody: string, severity: Severity): boolean {
+  const label = /^\*\*(P[0-3]|nit)\b([^*]*)\*\*/.exec(threadBody);
+  return (
+    label !== null &&
+    SEVERITY_RANK[label[1] as Severity] > SEVERITY_RANK[severity] &&
+    !/\bsecurity\b/.test(label[2])
+  );
+}
+
+/** Prior threads minus the open ones this run resolves as addressed: a finding there is a re-detection. */
+export function threadsLeftOpen<
+  T extends { id: string; isResolved?: boolean; sites?: ReadonlyArray<unknown> },
+>(threads: T[], addressed: ReadonlyArray<{ id: string }>): T[] {
+  const resolving = new Set(
+    autoResolvableThreadIds(
+      addressed.map(({ id }) => id),
+      threads,
+    ),
+  );
+  return threads.filter((thread) => thread.isResolved || !resolving.has(thread.id));
 }
 
 function isSameIssue(
@@ -277,9 +316,7 @@ function declinedSameIssue(finding: Finding, thread: PriorFindingRef): boolean {
   )
     return true;
   if (CWE_OR_CVE.test(text) || CWE_OR_CVE.test(thread.body)) return false;
-  return (
-    titles.shared >= FILE_LEVEL_DEDUPE_MIN_SHARED_TOKENS && titles.overlap >= NEAR_IDENTICAL_OVERLAP
-  );
+  return titles.shared >= DEDUPE_MIN_SHARED_TOKENS && titles.overlap >= NEAR_IDENTICAL_OVERLAP;
 }
 
 function significantTokens(text: string): string[] {
@@ -1020,15 +1057,14 @@ export function bodyFindingMarker(findings: Finding[]): string {
 }
 
 /**
- * Findings that are new to the PR. A body-only finding (outside the diff, on a
- * line the PR did not write, or unverified) lives in the review body, which
- * thread suppression cannot see, so it counts unless a prior jbot review body
+ * Findings that are new to the PR. A finding listed in a review body (outside
+ * the diff, on a line the PR did not write, unverified, or refused inline by
+ * GitHub) has no thread to suppress it, so it counts unless a prior jbot review body
  * marks every one of its sites in the same disposition: a newly confirmed
  * concern, or a new site of a grouped finding, is new.
  */
 export function newFindingCount(
   findings: Finding[],
-  bodyOnly: Finding[],
   priorReviews: ReadonlyArray<{ id: number; body: string }>,
 ): number {
   // Newest first; a review without a coverage marker covered every file.
@@ -1056,9 +1092,7 @@ export function newFindingCount(
     reviews
       .find(({ covered, keys }) => !covered || covered.has(path) || keys.has(key))
       ?.keys.has(key) ?? false;
-  return (
-    findings.length - bodyOnly.filter((finding) => bodyFindingKeys(finding).every(reported)).length
-  );
+  return findings.filter((finding) => !bodyFindingKeys(finding).every(reported)).length;
 }
 
 /** Thread ids that may be auto-resolved: a grouped thread stays open, since only its primary site was checked. */

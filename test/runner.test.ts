@@ -143,7 +143,7 @@ describe('buildBody', () => {
       verificationUncertain: true,
     }));
     const body = buildBody('', '', concerns, [], 'm', 'o', 'r');
-    assert.equal(newFindingCount(concerns, concerns, [{ id: 1, body }]), 0);
+    assert.equal(newFindingCount(concerns, [{ id: 1, body }]), 0);
     assert.doesNotMatch(body.slice(0, body.lastIndexOf('\n')), /<!-- jbot-site:abc/);
   });
 

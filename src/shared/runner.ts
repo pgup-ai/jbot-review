@@ -156,6 +156,7 @@ import {
   splitForVerification,
   shouldPostReviewComment,
   suppressPreviouslyReported,
+  threadsLeftOpen,
   unchangedLines,
   routeFinding,
   capTestConvention,
@@ -321,6 +322,7 @@ import {
   ADVISORY_FINDINGS_HEADING,
   reviewCoverageSessions,
   renderOrphanedSection,
+  renderWithinBodyLimit,
   renderUnverifiedSection,
 } from './report.ts';
 import {
@@ -3816,6 +3818,11 @@ async function runReviewPipeline(params: {
       stacked: Boolean(baseRef && defaultBranch && baseRef !== defaultBranch),
       hasHeadSha: !!headSha,
     };
+    let addressedSoFar: AddressedPriorComment[] = [];
+    void addressedPriorCheck.promise.then(
+      (addressed) => (addressedSoFar = addressed),
+      () => {},
+    );
     // Auto-approval also counts findings the floor hides, so there they are still verified.
     const verificationFloor = options.autoApprove ? 'nit' : options.minSeverity;
     const overlapTargets = (lists: Finding[][]) => {
@@ -3833,7 +3840,7 @@ async function runReviewPipeline(params: {
         filterReviewNoise(
           suppressPreviouslyReported(
             dedupeFindings(...gatedLists),
-            priorJbotThreads,
+            threadsLeftOpen(priorJbotThreads, addressedSoFar),
             headSha ? addable : undefined,
           ).findings,
         ).findings,
@@ -4156,13 +4163,13 @@ async function runReviewPipeline(params: {
     const dedupeDropped =
       gatedLists.reduce((sum, gated) => sum + gated.findings.length, 0) - combinedFindings.length;
     if (dedupeDropped > 0) {
-      log(`Deduped ${dedupeDropped} finding(s) that collided on path:line across sessions.`);
+      log(`Deduped ${dedupeDropped} finding(s) that repeated another at the same path:line.`);
     }
     // Full-diff re-review means repeats are possible by design; this is the
     // in-code backstop that drops findings prior jbot threads already cover.
     const suppression = suppressPreviouslyReported(
       combinedFindings,
-      priorJbotThreads,
+      threadsLeftOpen(priorJbotThreads, verifiedAddressedPriorComments),
       headSha ? addable : undefined,
     );
     if (suppression.suppressedCount > 0) {
@@ -4348,16 +4355,21 @@ async function runReviewPipeline(params: {
     // Re-anchoring runs before dedupe/verify/filter, so some of it did not
     // survive; telemetry's rescued set must stay a subset of what was posted.
     const reanchoredIds = new Set(reanchored.map((f) => f.id));
-    telemetry.route({
-      inline,
-      withheld,
-      fileLevel,
-      orphaned,
-      // Ids exist only while telemetry is on, and an undefined id matches every
-      // other finding that lacks one — so never look one up.
-      rescued: inline.filter((f) => f.id !== undefined && reanchoredIds.has(f.id)),
-      anchorMissed,
-    });
+    // Runs again after posting: a comment GitHub did not take moves to `orphaned`.
+    const routeTelemetry = () => {
+      const posted = (list: Finding[]) => list.filter((f) => !orphaned.includes(f));
+      telemetry.route({
+        inline: posted(inline),
+        withheld,
+        fileLevel: posted(fileLevel),
+        orphaned,
+        // Ids exist only while telemetry is on, and an undefined id matches every
+        // other finding that lacks one — so never look one up.
+        rescued: posted(inline).filter((f) => f.id !== undefined && reanchoredIds.has(f.id)),
+        anchorMissed: posted(anchorMissed),
+      });
+    };
+    routeTelemetry();
     const verdict = decideVerdict(filteredFindings);
     finalFilteringDone(
       'completed',
@@ -4370,11 +4382,7 @@ async function runReviewPipeline(params: {
     // Isolated: this is a side-channel hook and must not abort the actual review post below.
     // Terminal telemetry is NOT written here: 'completed' is only earned after
     // the posting/approval phase below succeeds.
-    const findingCount = newFindingCount(
-      filteredFindings,
-      [...orphaned, ...withheld, ...fileLevel],
-      priorJbotReviewGroups,
-    );
+    const findingCount = newFindingCount(filteredFindings, priorJbotReviewGroups);
     try {
       options.onReviewResult?.({
         summary: joinContext(coverageNotice, summary),
@@ -4481,12 +4489,12 @@ async function runReviewPipeline(params: {
         Boolean(carry?.candidates.length),
     );
     const deferCleanComment = options.autoApprove && verifiedFindings.length === 0;
-    const buildCurrentBody = () =>
+    const renderBody = (undelivered: Finding[]) =>
       buildBody(
         changesSinceText,
         summary,
         filteredFindings,
-        orphaned,
+        [...orphaned, ...undelivered],
         model,
         owner,
         repo,
@@ -4495,12 +4503,17 @@ async function runReviewPipeline(params: {
         engineByModel,
         mainReasoningEffort,
         incompleteSessions,
-        reviewMetadata,
+        { ...reviewMetadata, undelivered: undelivered.length },
       );
+    const buildCurrentBody = (undelivered: Finding[] = []) =>
+      renderWithinBodyLimit(undelivered, renderBody);
     let posted = false;
     const postCurrentReviewIfNeeded = async (): Promise<void> => {
       if (!shouldPostComment) {
         log('No new findings on a re-run; skipping the review comment (reacting instead).');
+        // Any finding left is one an earlier review's body already lists.
+        orphaned.push(...inline, ...fileLevel);
+        routeTelemetry();
         return;
       }
 
@@ -4528,25 +4541,26 @@ async function runReviewPipeline(params: {
         }
       }
 
-      const body = buildCurrentBody();
       log(
         `Posting review: verdict=${verdict} inline=${inline.length} file-level=${fileLevel.length} orphaned=${orphaned.length}`,
       );
-      const { inlinePosted, inlineDropped } = await postReview(
+      const undelivered = await postReview(
         octokit,
         owner,
         repo,
         pullNumber,
         verdict,
-        body,
+        buildCurrentBody,
         inline,
         fileLevelCommentIds,
         headSha as string,
       );
       posted = true;
+      orphaned.push(...undelivered);
+      routeTelemetry();
       log(
-        inlineDropped > 0
-          ? `Review posted; ${inlineDropped} inline comment(s) failed to anchor (${inlinePosted} salvaged).`
+        undelivered.length > 0
+          ? `Review posted; ${undelivered.length} of ${inline.length} inline comment(s) not confirmed by GitHub, listed in the review body.`
           : 'Review posted.',
       );
     };
@@ -6611,6 +6625,8 @@ export function buildBody(
     coveredFiles?: string[];
     baseline?: ReviewBaseline;
     carry?: CarryPlan;
+    /** How many of the last `orphaned` findings GitHub did not confirm inline. */
+    undelivered?: number;
   },
 ): string {
   const total = all.length;
@@ -6685,6 +6701,7 @@ export function buildBody(
   }
   const orphanedSection = renderOrphanedSection(
     orphaned.filter((finding) => !isUnresolvedFinding(finding)),
+    experiment?.undelivered,
   );
   if (orphanedSection.length > 0) lines.push(...orphanedSection);
   lines.push(

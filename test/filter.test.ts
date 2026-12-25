@@ -23,6 +23,7 @@ import {
   selectFindingIndexes,
   shouldPostReviewComment,
   suppressPreviouslyReported,
+  threadsLeftOpen,
   unchangedLines,
   routeFinding,
   capTestConvention,
@@ -32,6 +33,7 @@ import {
   coveredFilesMarker,
 } from '../src/shared/filter.ts';
 import type { PriorFindingRef } from '../src/shared/filter.ts';
+import { formatFindingCommentBody } from '../src/shared/github.ts';
 import type { Finding } from '../src/shared/types.ts';
 
 function diff(addable: Map<string, Set<number>>, hasHeadSha = true) {
@@ -104,9 +106,9 @@ describe('isNoiseFile', () => {
 
 describe('dedupeFindings', () => {
   it('keeps the first finding on a path:line collision', () => {
-    const main = [finding({ line: 5, title: 'main wins' })];
+    const main = [finding({ line: 5, title: 'Stale cache entry from main' })];
     const compliance = [
-      finding({ line: 5, title: 'duplicate from compliance' }),
+      finding({ line: 5, title: 'Stale cache entry from compliance' }),
       finding({ line: 9, title: 'unique compliance finding' }),
     ];
 
@@ -114,7 +116,7 @@ describe('dedupeFindings', () => {
 
     assert.deepEqual(
       merged.map((f) => f.title),
-      ['main wins', 'unique compliance finding'],
+      ['Stale cache entry from main', 'unique compliance finding'],
     );
   });
 
@@ -128,46 +130,112 @@ describe('dedupeFindings', () => {
   });
 
   it('keeps the more severe finding on a collision regardless of input order', () => {
-    const main = [finding({ line: 5, severity: 'P3', title: 'weaker main' })];
-    const compliance = [finding({ line: 5, severity: 'P2', title: 'stronger compliance' })];
-
-    const merged = dedupeFindings(main, compliance);
-
-    assert.deepEqual(
-      merged.map((f) => f.title),
-      ['stronger compliance'],
-    );
-  });
-
-  it('breaks severity ties by confidence', () => {
-    const main = [finding({ line: 5, severity: 'P2', confidence: 'low', title: 'low main' })];
+    const main = [finding({ line: 5, severity: 'P3', title: 'Stale cache entry from main' })];
     const compliance = [
-      finding({ line: 5, severity: 'P2', confidence: 'high', title: 'high compliance' }),
+      finding({ line: 5, severity: 'P2', title: 'Stale cache entry from compliance' }),
     ];
 
     const merged = dedupeFindings(main, compliance);
 
     assert.deepEqual(
       merged.map((f) => f.title),
-      ['high compliance'],
+      ['Stale cache entry from compliance'],
+    );
+  });
+
+  it('breaks severity ties by confidence', () => {
+    const main = [
+      finding({ line: 5, severity: 'P2', confidence: 'low', title: 'Stale cache entry from main' }),
+    ];
+    const compliance = [
+      finding({
+        line: 5,
+        severity: 'P2',
+        confidence: 'high',
+        title: 'Stale cache entry from compliance',
+      }),
+    ];
+
+    const merged = dedupeFindings(main, compliance);
+
+    assert.deepEqual(
+      merged.map((f) => f.title),
+      ['Stale cache entry from compliance'],
     );
   });
 
   it('keeps the earlier list on a full tie and preserves first-seen position', () => {
     const main = [
-      finding({ line: 5, severity: 'P2', confidence: 'high', title: 'main wins' }),
+      finding({
+        line: 5,
+        severity: 'P2',
+        confidence: 'high',
+        title: 'Stale cache entry from main',
+      }),
       finding({ line: 9, severity: 'P3', title: 'main only' }),
     ];
     const compliance = [
-      finding({ line: 5, severity: 'P2', confidence: 'high', title: 'compliance tie' }),
+      finding({
+        line: 5,
+        severity: 'P2',
+        confidence: 'high',
+        title: 'Stale cache entry from compliance',
+      }),
     ];
 
     const merged = dedupeFindings(main, compliance);
 
     assert.deepEqual(
       merged.map((f) => f.title),
-      ['main wins', 'main only'],
+      ['Stale cache entry from main', 'main only'],
     );
+  });
+
+  it('keeps two different defects on one line, but merges two wordings of one defect', () => {
+    const merged = (a: Partial<Finding>, b: Partial<Finding>) =>
+      dedupeFindings([finding({ severity: 'P1', ...a })], [finding(b)]).length === 1;
+
+    assert.equal(
+      merged(
+        { title: 'Refund uses the pre-tax subtotal', body: 'The customer is refunded too little.' },
+        { title: 'Webhook retry sends a second refund', body: 'No idempotency key is passed.' },
+      ),
+      false,
+    );
+    // Similar titles.
+    assert.equal(
+      merged(
+        { title: '`drain` infinite-loops when one item remains' },
+        { title: '`drain` infinite-loops on odd-length arrays' },
+      ),
+      true,
+    );
+    // Titles share one word; each body names what the other title is about.
+    const loop = {
+      title: '`drain` never terminates on odd-length arrays',
+      body: '`width` returns 0 once one item remains, so the loop pushes empty batches.',
+    };
+    assert.equal(
+      merged(loop, {
+        title: '`width` returns 0 when one item remains',
+        body: 'On odd-length arrays `drain` then loops and never terminates.',
+      }),
+      true,
+    );
+    // Only one side names the other's subject: two defects in one function.
+    assert.equal(
+      merged(loop, {
+        title: '`drain` mutates its input argument',
+        body: 'Callers reuse those arrays and never expect a change.',
+      }),
+      false,
+    );
+    // One shared word is not enough, nor is a word found inside another.
+    assert.equal(merged({ title: 'File read' }, { title: 'Profile read' }), false);
+    assert.equal(merged({ title: 'Lock race' }, { title: 'Block trace' }), false);
+    assert.equal(merged({ title: 'Loop hangs' }, { title: 'Loops hang' }), true);
+    // Equal titles with no comparable word would share one verdict, so they still merge.
+    assert.equal(merged({ title: 'Bug' }, { title: 'Bug' }), true);
   });
 });
 
@@ -754,6 +822,43 @@ describe('suppressPreviouslyReported', () => {
     assert.equal(findings.length, 1);
   });
 
+  it('keeps P0, P1 and security findings an open lower-rated thread would hide', () => {
+    const title = 'Refund amount uses pre-tax subtotal';
+    const survives = (found: Partial<Finding>, posted: Partial<Finding>) =>
+      suppressPreviouslyReported(
+        [finding({ line: 11, title, ...found })],
+        [
+          {
+            path: thread.path,
+            line: 10,
+            body: formatFindingCommentBody(finding({ title, ...posted })),
+          },
+        ],
+      ).findings.length === 1;
+
+    assert.equal(survives({ severity: 'P0' }, { severity: 'P1' }), true);
+    assert.equal(survives({ severity: 'P1' }, { severity: 'P2', kind: 'bug' }), true);
+    assert.equal(survives({ kind: 'security' }, { severity: 'P3', confidence: 'high' }), true);
+    assert.equal(survives({ severity: 'P1' }, { severity: 'P1' }), false);
+    assert.equal(survives({ severity: 'P1' }, { severity: 'P2', kind: 'security' }), false);
+    assert.equal(survives({ severity: 'P2' }, { severity: 'P3' }), false);
+  });
+
+  it('drops only the open threads this run resolves as addressed', () => {
+    const threads = [
+      { id: 'open' },
+      { id: 'fixed' },
+      { id: 'grouped', sites: [{ path: 'src/b.ts', line: 20 }] },
+      { id: 'declined', isResolved: true },
+    ];
+    assert.deepEqual(
+      threadsLeftOpen(threads, [{ id: 'fixed' }, { id: 'grouped' }, { id: 'declined' }]).map(
+        ({ id }) => id,
+      ),
+      ['open', 'grouped', 'declined'],
+    );
+  });
+
   it('suppresses against a resolved thread a human declined', () => {
     const { suppressedCount } = suppressPreviouslyReported(
       [finding({ line: 11, title: 'Refund amount uses pre-tax subtotal' })],
@@ -935,15 +1040,12 @@ describe('shouldPostReviewComment', () => {
     const contextLine = finding({ severity: 'P1', line: 1, title: 'Lock is released early' });
     const older = finding({ line: 9, title: 'Older issue' });
     assert.equal(
-      shouldPostReviewComment(
-        1,
-        newFindingCount([contextLine], [contextLine], [review(posted([older]))]),
-      ),
+      shouldPostReviewComment(1, newFindingCount([contextLine], [review(posted([older]))])),
       true,
     );
     const listed = posted([older, contextLine]);
     assert.equal(
-      shouldPostReviewComment(1, newFindingCount([contextLine], [contextLine], [review(listed)])),
+      shouldPostReviewComment(1, newFindingCount([contextLine], [review(listed)])),
       false,
     );
     // The same title on another file, and another entry on this path, are not this finding.
@@ -951,33 +1053,33 @@ describe('shouldPostReviewComment', () => {
       { ...contextLine, path: 'src/other.ts' },
       { ...contextLine, title: 'Other' },
     ]);
-    assert.equal(newFindingCount([contextLine], [contextLine], [review(split)]), 1);
+    assert.equal(newFindingCount([contextLine], [review(split)]), 1);
     // A key quoted earlier in the body, not in jbot's trailer, is never read.
     const quoted = posted([older], `Quoted: ${bodyFindingMarker([contextLine])} in a finding`);
-    assert.equal(newFindingCount([contextLine], [contextLine], [review(quoted)]), 1);
+    assert.equal(newFindingCount([contextLine], [review(quoted)]), 1);
     // An unverified concern re-detected is old; confirmed since, it is new.
     const concern = finding({ title: 'Retry may race', verificationUncertain: true });
-    assert.equal(newFindingCount([concern], [concern], [review(posted([concern]))]), 0);
+    assert.equal(newFindingCount([concern], [review(posted([concern]))]), 0);
     const confirmed = finding({ title: concern.title });
-    assert.equal(newFindingCount([confirmed], [confirmed], [review(posted([concern]))]), 1);
+    assert.equal(newFindingCount([confirmed], [review(posted([concern]))]), 1);
     // A grouped finding with one new site is new.
     const reported = finding({ path: 'src/a.ts', line: 10, title: 'Unscoped write (TS-13)' });
     const group = { ...reported, alsoAt: [{ path: 'src/b.ts', line: 20 }] };
-    assert.equal(newFindingCount([group], [group], [review(posted([reported]))]), 1);
+    assert.equal(newFindingCount([group], [review(posted([reported]))]), 1);
     // Changed code at the same site is new too.
     const before = { ...contextLine, evidence: 'releaseLock();' };
     const after = { ...before, evidence: 'releaseLock(); retry();' };
-    assert.equal(newFindingCount([after], [after], [review(posted([before]))]), 1);
+    assert.equal(newFindingCount([after], [review(posted([before]))]), 1);
     // A grouped site with changed code is new, judged by its own quote.
     const sited = { ...group, alsoAt: [{ path: 'src/b.ts', line: 20, evidence: 'a();' }] };
     const resited = { ...group, alsoAt: [{ path: 'src/b.ts', line: 20, evidence: 'b();' }] };
-    assert.equal(newFindingCount([resited], [resited], [review(posted([sited]))]), 1);
+    assert.equal(newFindingCount([resited], [review(posted([sited]))]), 1);
     // Per file: a later review that skipped a.ts does not make its finding new; one that covered it and dropped it does.
     const earlier = review(posted([contextLine]));
     const skipped = review(`## J-Bot\n${coveredFilesMarker(['src/b.ts'])}`);
-    assert.equal(newFindingCount([contextLine], [contextLine], [earlier, skipped]), 0);
+    assert.equal(newFindingCount([contextLine], [earlier, skipped]), 0);
     const dropped = review(`## J-Bot\n${coveredFilesMarker(['src/example.ts'])}`);
-    assert.equal(newFindingCount([contextLine], [contextLine], [earlier, skipped, dropped]), 1);
+    assert.equal(newFindingCount([contextLine], [earlier, skipped, dropped]), 1);
     // An incremental review that listed an outside-PR caller reported it, though its coverage omits that file.
     const caller = finding({
       path: 'src/caller.ts',
@@ -985,7 +1087,7 @@ describe('shouldPostReviewComment', () => {
       title: 'Caller breaks on new return type',
     });
     const incremental = review(`${posted([caller])}\n${coveredFilesMarker(['src/example.ts'])}`);
-    assert.equal(newFindingCount([caller], [caller], [incremental]), 0);
+    assert.equal(newFindingCount([caller], [incremental]), 0);
   });
 
   it('always posts the first visible run, clean or not', () => {

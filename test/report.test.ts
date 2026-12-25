@@ -11,6 +11,7 @@ import {
   isMainReviewLabel,
   PARTIAL_COVERAGE_REASON,
   renderOrphanedSection,
+  renderWithinBodyLimit,
   renderUnverifiedSection,
   reviewCoverageSessions,
   condenseSummary,
@@ -172,6 +173,33 @@ test('renderOrphanedSection: lists outside-diff findings flat with bodies', () =
   const text = lines.join('\n');
   assert.match(text, /- \*\*P2 · bug\*\* \(\*conf: high\*\) Outside one — `src\/o\.ts:2`/);
   assert.match(text, /\n {2}b1/);
+});
+
+test('renderWithinBodyLimit cuts undelivered text to the room the rest of the body leaves', () => {
+  const two = [f({ title: 'One', body: 'x'.repeat(40_000) }), f({ title: 'Two' })];
+  const render = (rest: string, undelivered = two) =>
+    renderWithinBodyLimit(undelivered, (findings) =>
+      [rest, ...renderOrphanedSection(findings, findings.length)].join('\n'),
+    );
+  assert.match(render('short'), /One[\s\S]*Finding truncated to[\s\S]*Two[\s\S]*Because reasons\./);
+  const crowded = render('y'.repeat(50_000));
+  assert.ok(crowded.length < 65_536);
+  assert.match(crowded, /One[\s\S]*Two[\s\S]*Because reasons\./);
+  // Every cut adds a notice, and postReview adds markers after this, so the total stays at 58 KB.
+  for (const count of [130, 400]) {
+    // Escaping a comment opener makes it longer.
+    for (const body of ['x'.repeat(2_000), '<!--'.repeat(500)]) {
+      const many = Array.from({ length: count }, () => f({ body }));
+      assert.ok(Buffer.byteLength(render('short', many)) <= 58_000);
+    }
+  }
+});
+
+test('renderOrphanedSection says how many findings GitHub did not confirm inline', () => {
+  const plain = renderOrphanedSection([f(), f(), f()]);
+  const notice = renderOrphanedSection([f(), f(), f()], 2).filter((line) => !plain.includes(line));
+  assert.equal(notice.length, 1);
+  assert.match(notice[0], /\b2\b/);
 });
 
 test('renderOrphanedSection: empty input yields no section', () => {

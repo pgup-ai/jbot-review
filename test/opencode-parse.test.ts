@@ -6,6 +6,29 @@ import { parseFindingVerdicts, parseReview } from '../src/shared/opencode.ts';
 const noLog = (): void => undefined;
 
 describe('parseReview', () => {
+  it('logs how many finding rows it rejected, without their content', () => {
+    const row = { path: 'a.ts', line: 3, severity: 'P2', title: 'Kept', body: 'b' };
+    const logs: string[] = [];
+    const { findings, addressedPriorComments } = parseReview(
+      JSON.stringify({
+        findings: [row, { ...row, line: '3', title: 'SECRET' }, null],
+        addressedPriorComments: [null, { id: 'T1' }],
+      }),
+      'review',
+      (msg) => logs.push(msg),
+    );
+
+    assert.deepEqual(
+      findings.map(({ title }) => title),
+      ['Kept'],
+    );
+    assert.deepEqual(logs, ['review: rejected 2 malformed finding row(s).']);
+    assert.deepEqual(
+      addressedPriorComments.map(({ id }) => id),
+      ['T1'],
+    );
+  });
+
   it('accepts both camelCase and snake_case addressed-commit keys', () => {
     const raw = JSON.stringify({
       summary: 'ok',
@@ -311,24 +334,29 @@ describe('parseFindingVerdicts', () => {
     );
   });
 
-  it('skips out-of-range, duplicate, and unknown-verdict entries', () => {
+  it('skips and counts out-of-range, duplicate, null, and unknown-verdict entries', () => {
     const raw = JSON.stringify({
       verdicts: [
         { index: 5, verdict: 'refuted' },
         { index: 0, verdict: 'maybe' },
         { index: 1, verdict: 'refuted' },
         { index: 1, verdict: 'confirmed' },
+        null,
       ],
     });
 
-    const verdicts = parseFindingVerdicts(raw, 2, noLog);
+    const logs: string[] = [];
+    const verdicts = parseFindingVerdicts(raw, 2, (msg) => logs.push(msg));
 
     assert.deepEqual(verdicts, [{ index: 1, verdict: 'refuted', reason: undefined }]);
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], /rejected 4 /);
   });
 
   it('returns undefined (fail-open signal) on unusable responses', () => {
     assert.equal(parseFindingVerdicts('not json at all', 2, noLog), undefined);
     assert.equal(parseFindingVerdicts('{"something": []}', 2, noLog), undefined);
+    assert.equal(parseFindingVerdicts('null', 2, noLog), undefined);
     assert.throws(
       () => parseFindingVerdicts('not json at all', 2, noLog, { strict: true }),
       /unparseable JSON/,

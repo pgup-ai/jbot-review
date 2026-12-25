@@ -489,6 +489,13 @@ describe('createTelemetryRecorder finding dispositions', () => {
       withheld: [f],
     });
     assert.equal(rec.findingRows()[0].disposition, 'withheld-unverified');
+    // A comment GitHub did not take is routed again, to the review body, with no posted line.
+    const rescued = [{ ...f, line: 8 }];
+    rec.route({ inline: [f], fileLevel: [], orphaned: [], rescued, anchorMissed: [] });
+    assert.equal(rec.findingRows()[0].line, 8);
+    rec.route({ inline: [], fileLevel: [], orphaned: [f], rescued: [], anchorMissed: [] });
+    assert.equal(rec.findingRows()[0].disposition, 'orphaned');
+    assert.equal(rec.findingRows()[0].line, 5);
   });
 
   it('detects the stage each dropped finding fell out at', () => {
