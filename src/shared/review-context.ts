@@ -1283,16 +1283,21 @@ const SEVERITY_LEVEL_LINE =
   /^\s*(?:(?:[-*+|]|\d+[.)])\s*[`*_]*(?=P[0-3]\b)|[`*_]*(?=P[0-3][`*_]*\s*[|:]))(P[0-3])/;
 
 /**
- * Lines [start, end) holding a doc's severity rules: its severity section, or
- * the list that defines two or more levels with the paragraph introducing it.
+ * Lines [start, end) holding a doc's severity rules: its severity section when
+ * that names two or more levels, or the list that defines them with the
+ * paragraph introducing it.
  */
 function severityRuleLines(lines: string[]) {
   const headings = markdownHeadings(lines);
-  const at = headings.findIndex(({ title }) => SEVERITY_HEADING.test(title));
-  if (at >= 0) {
-    const { title, line: start, level } = headings[at];
-    const next = headings.slice(at + 1).find((heading) => heading.level <= level);
-    return { title, start, end: next?.line ?? lines.length };
+  for (const [index, { title, line: start, level }] of headings.entries()) {
+    if (!SEVERITY_HEADING.test(title)) continue;
+    const next = headings.slice(index + 1).find((heading) => heading.level <= level);
+    const end = next?.line ?? lines.length;
+    const named = lines
+      .slice(start, end)
+      .join('\n')
+      .match(/\bP[0-3]\b/g);
+    if (new Set(named).size > 1) return { title, start, end };
   }
   for (const [index, { title, line }] of headings.entries()) {
     const sectionEnd = headings[index + 1]?.line ?? lines.length;
@@ -2246,13 +2251,14 @@ export function formatSeverityRules(
   discovered: DiscoveredGuidelines,
   maxBytes = MAX_SEVERITY_RULES_BYTES,
 ): string {
-  const rules = discovered.docs
-    .filter((doc) => doc.severity)
-    .map((doc) => `### ${doc.label}\n${doc.text}`)
-    .join('\n\n');
-  return Buffer.byteLength(rules) <= maxBytes
-    ? rules
-    : `${truncateUtf8(rules, maxBytes - 32)}\n[section truncated]`;
+  const docs = discovered.docs.filter((doc) => doc.severity);
+  const blocks = docs.map((doc) => `### ${doc.label}\n${doc.text}`);
+  const rules = blocks.join('\n\n');
+  if (Buffer.byteLength(rules) <= maxBytes) return rules;
+  const kept = truncateUtf8(rules, maxBytes - MAX_SEVERITY_NOTE_BYTES);
+  const partial = docs.filter((_, index) => !kept.includes(blocks[index]));
+  const labels = boundedJoin(uniqueLabels(partial.map((doc) => doc.label)), 200);
+  return `${kept}\n[Severity rules truncated; incomplete: ${labels}]`;
 }
 
 /**
@@ -2267,6 +2273,7 @@ export const MAX_FINDER_GUIDELINE_BYTES = 24 * 1024;
 export const MAX_LENS_GUIDELINE_BYTES = 8 * 1024;
 // Taken first from the finder slice, 1 KB of a lens's: a finding rated without the repo's levels is misrated.
 const MAX_SEVERITY_RULES_BYTES = 3 * 1024;
+const MAX_SEVERITY_NOTE_BYTES = 256;
 // Rendered omitted-doc labels in the budget note (invariant #4 backstop).
 const MAX_OMITTED_LABEL_BYTES = 1024;
 // Skipped section headings tell a session with tools which part of a file to open.
@@ -2318,7 +2325,7 @@ export function formatFinderGuidelines(
   };
   const pointers =
     options.contextPack && !options.lens
-      ? discovered.docs.filter(pointer).map((doc) => doc.label)
+      ? discovered.docs.filter((doc) => !doc.severity && pointer(doc)).map((doc) => doc.label)
       : [];
   const pointerLabels = new Set(pointers);
   const finderDocs = discovered.docs.filter((doc) => !pointerLabels.has(doc.label));

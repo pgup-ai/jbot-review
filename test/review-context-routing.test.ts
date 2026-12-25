@@ -641,6 +641,7 @@ describe('discoverGuidelineDocs with diff routing', () => {
         '- `../../AGENTS.md`',
         '## Severity',
         '- `P0`: a wrong balance.',
+        '- `P1`: a broken caller.',
         '### Test code',
         'Matcher shape is a nit.',
         'Rating advice. '.repeat(300),
@@ -675,7 +676,10 @@ describe('discoverGuidelineDocs with diff routing', () => {
     );
     assert.ok(Buffer.byteLength(lens) <= MAX_LENS_GUIDELINE_BYTES);
     // Long rules are cut so they cannot crowd out the rest of the slice.
-    assert.match(finder, /\[section truncated\][^]*Check every write/);
+    assert.match(
+      finder,
+      /\[Severity rules truncated; incomplete: \.pr-governance\/review\/PROMPT\.md \(§Severity\)\][^]*Check every write/,
+    );
     assert.doesNotMatch(
       discovered.docs.find((doc) => doc.label === '.pr-governance/review/PROMPT.md')!.text,
       /wrong balance/,
@@ -720,6 +724,36 @@ describe('discoverGuidelineDocs with diff routing', () => {
       assert.match(rest, /Verify each finding\.[^]*Report the trigger/);
       assert.doesNotMatch(rest, /leaked credential/);
     }
+  });
+
+  it('skips a severity heading that defines no levels', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-empty-severity-'));
+    roots.push(root);
+    const agents = join(root, 'AGENTS.md');
+    writeFileSync(agents, '# Agents\n## Severity\nSee the handbook.');
+    assert.equal(formatSeverityRules(await discoverGuidelineDocs(root, ['src/check.ts'])), '');
+    writeFileSync(
+      agents,
+      '# Agents\n## Severity\nSee below.\n## Levels\n- `P0`: a leak.\n- `P1`: a broken caller.',
+    );
+    assert.equal(
+      formatSeverityRules(await discoverGuidelineDocs(root, ['src/check.ts'])),
+      '### AGENTS.md (§Levels)\n- `P0`: a leak.\n- `P1`: a broken caller.',
+    );
+  });
+
+  it('keeps severity rules that only name other docs in a context-pack finder', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-pointer-severity-'));
+    roots.push(root);
+    writeFileSync(
+      join(root, 'AGENTS.md'),
+      '# Agents\nKeep changes small.\n## Severity\n- `P0`: breaks `CONTRACT.md`.\n- `P1`: breaks `STYLE.md`.',
+    );
+    const discovered = await discoverGuidelineDocs(root, ['src/check.ts']);
+    assert.match(
+      formatFinderGuidelines(discovered, { contextPack: true }),
+      /breaks `CONTRACT\.md`/,
+    );
   });
 
   it('keeps a small root doc whole in both passes after splitting out its severity rules', async () => {
