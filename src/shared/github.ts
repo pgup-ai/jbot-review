@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { Octokit as CoreOctokit } from '@octokit/core';
@@ -789,31 +790,6 @@ export async function postApprovalReview(
 // A gateway error can precede the write it reports on; look for the review only after this.
 const POST_SETTLE_MS = 5_000;
 
-async function listReviews(octokit: Octokit, owner: string, repo: string, pullNumber: number) {
-  return octokit.paginate(octokit.rest.pulls.listReviews, {
-    owner,
-    repo,
-    pull_number: pullNumber,
-    per_page: 100,
-  });
-}
-
-/** Whether a failed createReview posted anyway, judged only by reviews that appeared since. */
-export function reviewPostState(
-  reviews: ReadonlyArray<{ id: number | bigint; body?: string | null; commit_id?: string | null }>,
-  knownIds: ReadonlySet<number>,
-  headSha: string,
-  body: string,
-): 'posted' | 'absent' | 'unknown' {
-  const added = reviews.filter((review) => !knownIds.has(asId(review.id)));
-  const normalize = (text?: string | null) => (text ?? '').replace(/\r\n/g, '\n').trim();
-  if (added.some((review) => normalize(review.body) === normalize(body))) return 'posted';
-  // A concurrent run's review of this head, or this one with its body altered: cannot tell.
-  return added.some((review) => review.commit_id === headSha && isJbotReviewBody(review.body ?? ''))
-    ? 'unknown'
-    : 'absent';
-}
-
 /**
  * Posts one review; inline-anchorable findings become inline comments. Returns
  * the findings GitHub did not confirm inline, whose text the posted body holds:
@@ -840,17 +816,14 @@ export async function postReview(
   // The footer stores unique ids, so the expected-thread count must be built
   // from the same set — a duplicate would wait forever for a thread that never was.
   const linkedIds = [...new Set(linkedCommentIds)];
+  // Names this batch, as another run's review of the same head can read the same. It sits
+  // under the heading: completedReviewHead rejects a trailer holding a marker it does not know.
+  const batchMarker = `<!-- jbot-review:batch:${randomUUID()} -->`;
   const batchBody = formatReviewBody(
     stripLinkedCommentsFooter(renderBody([])),
     inlineFindings.length + linkedIds.length,
     linkedIds,
-  );
-  const list = () => listReviews(octokit, owner, repo, pullNumber);
-  // Two reviews of one head can share a body, so an older match proves nothing.
-  const knownIds = await list().then(
-    (reviews) => new Set(reviews.map(({ id }) => asId(id))),
-    () => undefined,
-  );
+  ).replace('\n', `\n${batchMarker}\n`);
   let rejected = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
@@ -871,14 +844,21 @@ export async function postReview(
       return [];
     } catch (error) {
       rejected = (error as { status?: number } | null)?.status === 422;
-      if (rejected || !knownIds) break;
+      if (rejected) break;
       await sleep(settleMs);
-      const state = await list().then(
-        (reviews) => reviewPostState(reviews, knownIds, headSha, batchBody),
-        () => 'unknown',
-      );
-      if (state === 'posted') return [];
-      if (state === 'unknown') break;
+      const posted = await octokit
+        .paginate(octokit.rest.pulls.listReviews, {
+          owner,
+          repo,
+          pull_number: pullNumber,
+          per_page: 100,
+        })
+        .then(
+          (reviews) => reviews.some(({ body }) => body?.includes(batchMarker)),
+          () => undefined,
+        );
+      if (posted) return [];
+      if (posted === undefined) break;
     }
   }
 

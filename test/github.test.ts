@@ -18,7 +18,6 @@ import {
   postAddressedThreadReply,
   postApprovalReview,
   postReview,
-  reviewPostState,
   removeOwnPrReaction,
   selectResolvedJbotReviewsToFinalize,
   selectSupersededCleanJbotReviews,
@@ -1118,8 +1117,6 @@ describe('review posting', () => {
     body: 'b',
   });
 
-  type Posted = { id?: number; body: string; commit_id?: string };
-
   /**
    * Fake GitHub: each batched createReview fails with the next of `statuses` (then succeeds),
    * after storing the review when that attempt is in `applied`. Per-comment posts reject `badLine`.
@@ -1129,29 +1126,25 @@ describe('review posting', () => {
     {
       badLine,
       applied = [],
-      alter = (body) => body,
-      prior = [],
+      listFails = false,
     }: {
       badLine?: number;
       applied?: number[];
-      alter?: (body: string) => string;
-      prior?: Posted[];
+      listFails?: boolean;
     } = {},
   ) {
-    const state = { batches: 0, posted: [] as number[], reviews: [...prior] };
+    const state = { batches: 0, posted: [] as number[], reviews: [] as Array<{ body: string }> };
     const octokit = {
-      paginate: async () => [...state.reviews],
+      paginate: async () => {
+        if (listFails) throw new Error('down');
+        return [...state.reviews];
+      },
       rest: {
         pulls: {
           listReviews: {},
-          createReview: async (params: Posted & { comments?: unknown[] }) => {
+          createReview: async (params: { body: string; comments?: unknown[] }) => {
             const status = params.comments ? statuses[state.batches++] : undefined;
-            if (status === undefined || applied.includes(state.batches))
-              state.reviews.push({
-                ...params,
-                id: state.reviews.length + 1,
-                body: alter(params.body),
-              });
+            if (status === undefined || applied.includes(state.batches)) state.reviews.push(params);
             if (status !== undefined) throw Object.assign(new Error('failed'), { status });
           },
           createReviewComment: async (params: { line: number }) => {
@@ -1228,25 +1221,6 @@ describe('review posting', () => {
     assert.ok(!full.state.reviews[0].body.includes(ORPHANED_FINDINGS_HEADING));
   });
 
-  it('recognizes its own review only among those that appeared since', () => {
-    const own = { id: 2, body: '## J-Bot Code Review\r\nown\r\n', commit_id: HEAD };
-    const state = (...added: Array<typeof own>) =>
-      reviewPostState(
-        [{ ...own, id: 1 }, ...added],
-        new Set([1]),
-        HEAD,
-        own.body.replace(/\r/g, ''),
-      );
-    assert.equal(state(), 'absent');
-    assert.equal(state(own), 'posted', 'GitHub may store CRLF line ends');
-    assert.equal(state({ ...own, body: '## J-Bot Code Review\nother' }), 'unknown');
-    assert.equal(state({ ...own, body: 'A human review' }), 'absent');
-    assert.equal(
-      state({ ...own, body: '## J-Bot Code Review\nother', commit_id: 'old' }),
-      'absent',
-    );
-  });
-
   it('never duplicates or loses comments after an ambiguous failure', async () => {
     const findings = [finding(5), finding(7)];
 
@@ -1266,10 +1240,12 @@ describe('review posting', () => {
     await post(bodyOnly.octokit, []);
     assert.equal(bodyOnly.state.reviews.length, 1, 'nor is one without inline comments');
 
-    // An older review of this head with the same body is not this attempt.
-    const rerun = flakyOctokit([502], { prior: applied.state.reviews });
-    assert.deepEqual(await post(rerun.octokit, findings), []);
-    assert.equal(rerun.state.batches, 2);
+    // Another run's review of this head reads the same, yet proves nothing about this batch.
+    const other = flakyOctokit([502]);
+    other.state.reviews.push(...applied.state.reviews);
+    assert.deepEqual(await post(other.octokit, findings), []);
+    assert.equal(other.state.batches, 2);
+    assert.equal(completedReviewHead(applied.state.reviews[0].body), HEAD);
 
     const down = flakyOctokit([502, 502]);
     assert.deepEqual(lines(await post(down.octokit, findings)), [5, 7]);
@@ -1277,14 +1253,11 @@ describe('review posting', () => {
     assert.equal(down.state.reviews.length, 1);
     assert.match(down.state.reviews[0].body, /t5 — `a\.ts:5`[\s\S]*t7 — `a\.ts:7`/);
 
-    // A new jbot review of this head with another body: cannot tell, so no batch is sent twice.
-    const unknown = flakyOctokit([502], {
-      applied: [1],
-      alter: () => '## J-Bot Code Review\nother',
-    });
+    // The reviews cannot be read: cannot tell, so no batch is sent twice.
+    const unknown = flakyOctokit([502], { applied: [1], listFails: true });
     assert.deepEqual(lines(await post(unknown.octokit, findings)), [5, 7]);
     assert.equal(unknown.state.batches, 1);
-    for (const { state } of [applied, transient, late, rerun, down, unknown])
+    for (const { state } of [applied, transient, late, other, down, unknown])
       assert.deepEqual(state.posted, [], 'no comment is posted on its own after such a failure');
   });
 });

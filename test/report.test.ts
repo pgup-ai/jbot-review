@@ -187,8 +187,11 @@ test('renderWithinBodyLimit cuts undelivered text to the room the rest of the bo
   assert.match(crowded, /One[\s\S]*Two[\s\S]*Because reasons\./);
   // Every cut adds a notice, and postReview adds markers after this, so the total stays at 58 KB.
   for (const count of [130, 400]) {
-    const many = Array.from({ length: count }, () => f({ body: 'x'.repeat(2_000) }));
-    assert.ok(Buffer.byteLength(render('short', many)) <= 58_000);
+    // Escaping a comment opener makes it longer.
+    for (const body of ['x'.repeat(2_000), '<!--'.repeat(500)]) {
+      const many = Array.from({ length: count }, () => f({ body }));
+      assert.ok(Buffer.byteLength(render('short', many)) <= 58_000);
+    }
   }
 });
 

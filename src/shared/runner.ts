@@ -4504,6 +4504,9 @@ async function runReviewPipeline(params: {
     const postCurrentReviewIfNeeded = async (): Promise<void> => {
       if (!shouldPostComment) {
         log('No new findings on a re-run; skipping the review comment (reacting instead).');
+        // Any finding left is one an earlier review's body already lists.
+        orphaned.push(...inline, ...fileLevel);
+        routeTelemetry();
         return;
       }
 

@@ -35,10 +35,12 @@ export function renderWithinBodyLimit(
     REVIEW_BODY_BYTES -
     Buffer.byteLength(render(undelivered.map((finding) => ({ ...finding, body: '' }))));
   const share = Math.floor(room / undelivered.length) - TRUNCATION_NOTICE_BYTES;
+  // Escaped before the cut: `render` escapes too, and that lengthens the text.
   return render(
     undelivered.map((finding) => ({
       ...finding,
-      body: share > 0 ? truncateUtf8WithNotice(finding.body, share, 'Finding') : '',
+      body:
+        share > 0 ? truncateUtf8WithNotice(neutralizeMarkers(finding.body), share, 'Finding') : '',
     })),
   );
 }
