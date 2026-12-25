@@ -152,6 +152,7 @@ import {
   openFindingThreadIds,
   recheckReasons,
   selectFindingIndexes,
+  splitBelowSeverityFloor,
   shouldPostReviewComment,
   suppressPreviouslyReported,
   unchangedLines,
@@ -3805,6 +3806,8 @@ async function runReviewPipeline(params: {
       stacked: Boolean(baseRef && defaultBranch && baseRef !== defaultBranch),
       hasHeadSha: !!headSha,
     };
+    // Auto-approval also counts findings the floor hides, so there they are still verified.
+    const verificationFloor = options.autoApprove ? 'nit' : options.minSeverity;
     const overlapTargets = (lists: Finding[][]) => {
       // Deep-ish copies: resolveFindingAnchors mutates `line` in place, and
       // these are the very objects the final pipeline re-anchors and counts —
@@ -3816,13 +3819,16 @@ async function runReviewPipeline(params: {
       for (const list of gatedLists) {
         resolveFindingAnchors(list, addable, patchByPath, options.evidenceQuotes);
       }
-      const settled = filterReviewNoise(
-        suppressPreviouslyReported(
-          dedupeFindings(...gatedLists),
-          priorJbotThreads,
-          headSha ? addable : undefined,
+      const settled = splitBelowSeverityFloor(
+        filterReviewNoise(
+          suppressPreviouslyReported(
+            dedupeFindings(...gatedLists),
+            priorJbotThreads,
+            headSha ? addable : undefined,
+          ).findings,
         ).findings,
-      ).findings;
+        verificationFloor,
+      ).kept;
       return selectFindingIndexes(settled).map((index) => settled[index]);
     };
     const shadow =
@@ -4158,14 +4164,20 @@ async function runReviewPipeline(params: {
     if (noise.dropped.length > 0)
       log(`Dropped ${noise.dropped.length} finding(s) on design notes and plans.`);
     telemetry.snapshot('suppressed', noise.findings);
+    const { kept: verifiable, belowFloor } = splitBelowSeverityFloor(
+      noise.findings,
+      verificationFloor,
+    );
+    if (belowFloor.length > 0)
+      log(`Skipping verification of ${belowFloor.length} finding(s) below ${options.minSeverity}.`);
     initialFilteringDone(
       'completed',
       telemetry.enabled ? Buffer.byteLength(JSON.stringify(noise.findings)) : undefined,
     );
     const verificationDone = phases.start({ phase: 'verification', scope: 'run' });
     const refuted: VerdictApplication['dropped'] = [];
-    const verifiedFindings = await finishVerificationWaves({
-      findings: noise.findings,
+    const checkedFindings = await finishVerificationWaves({
+      findings: verifiable,
       firstWave: overlapVerification,
       pendingTargets: options.verifyAuxReady && !optionalEarly ? firstWaveTargets : [],
       logOutcomes: (application) => logVerdictOutcomes(application, log, refuted),
@@ -4209,6 +4221,8 @@ async function runReviewPipeline(params: {
       );
       log(`Guideline verifier shadow: ${JSON.stringify(shadow.report(mainDoneAt!, failed))}`);
     }
+    // Rejoined so telemetry records the skipped ones as severity-filtered.
+    const verifiedFindings = [...checkedFindings, ...belowFloor];
     verificationDone(
       'completed',
       telemetry.enabled ? Buffer.byteLength(JSON.stringify(verifiedFindings)) : undefined,
@@ -4218,7 +4232,7 @@ async function runReviewPipeline(params: {
     log(`Evidence cache: ${JSON.stringify(evidence.stats())}`);
     const finalFilteringDone = phases.start({ phase: 'filtering', scope: 'run' });
     const filteredFindings = filterFindings(
-      collapseRepeatedFindings(verifiedFindings.map(capTestConvention), (finding) =>
+      collapseRepeatedFindings(checkedFindings.map(capTestConvention), (finding) =>
         routeFinding(finding, diffLines),
       ),
       options,

@@ -883,14 +883,30 @@ export function resolveFindingAnchors(
   return moved;
 }
 
+/**
+ * Splits off the findings the severity floor hides whatever a verifier says.
+ * Tentative ones are kept: confirming one re-rates it.
+ */
+export function splitBelowSeverityFloor(
+  findings: Finding[],
+  minSeverity: Severity,
+): { kept: Finding[]; belowFloor: Finding[] } {
+  const kept: Finding[] = [];
+  const belowFloor: Finding[] = [];
+  for (const finding of findings) {
+    const hidden =
+      !isUnresolvedFinding(finding) && SEVERITY_RANK[finding.severity] > SEVERITY_RANK[minSeverity];
+    (hidden ? belowFloor : kept).push(finding);
+  }
+  return { kept, belowFloor };
+}
+
 export function filterFindings(
   findings: Finding[],
   options: { minSeverity: Severity; maxFindings: number },
 ): Finding[] {
-  const shown = (severity: Severity) =>
-    SEVERITY_RANK[severity] <= SEVERITY_RANK[options.minSeverity];
-  let published = findings.filter(
-    (finding) => !isUnresolvedFinding(finding) && shown(finding.severity),
+  let published = splitBelowSeverityFloor(findings, options.minSeverity).kept.filter(
+    (finding) => !isUnresolvedFinding(finding),
   );
   if (options.maxFindings > 0)
     published = [...published]

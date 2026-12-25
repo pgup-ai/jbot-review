@@ -8,6 +8,7 @@ import {
   allegesPrStatement,
   citesPrStatementRule,
   filterFindings,
+  splitBelowSeverityFloor,
   filterReviewNoise,
   collapseRepeatedFindings,
   isUnresolvedFinding,
@@ -1242,6 +1243,22 @@ describe('anchorFindings', () => {
       false,
     );
     assert.deepEqual(out.anchorMissed, [fallback], 'a model-declared line 0 is not an anchor miss');
+  });
+
+  it('splits off only resolved findings below the severity floor', () => {
+    const shown = finding({ severity: 'P2' });
+    const hidden = [finding({ severity: 'P3' }), finding({ severity: 'nit', kind: 'convention' })];
+    const tentative = [
+      finding({ severity: 'P3', kind: 'investigate' }),
+      finding({ severity: 'P3', confidence: 'low' }),
+      finding({ severity: 'nit', verificationUncertain: true }),
+    ];
+    const all = [hidden[0], shown, ...tentative, hidden[1]];
+    assert.deepEqual(splitBelowSeverityFloor(all, 'P2'), {
+      kept: [shown, ...tentative],
+      belowFloor: hidden,
+    });
+    assert.deepEqual(splitBelowSeverityFloor(all, 'nit').belowFloor, []);
   });
 
   it('keeps findings outside the changed-file set in the review body', () => {
