@@ -686,14 +686,28 @@ export function recheckReasons(verdicts: (FindingVerdict['verdict'] | undefined)
   return [...counts].map(([reason, count]) => `${reason} ${count}`).join(', ');
 }
 
+/**
+ * The level a verifier may raise an underrated finding to: only a confirmed P2
+ * defect, and only with a stated impact. P3s stay put, so an advisory never
+ * turns blocking on the verifier's word.
+ */
+function raisedSeverity(target: Finding, verdict: FindingVerdict): Severity | undefined {
+  return target.severity === 'P2' &&
+    ['bug', 'security', 'performance'].includes(target.kind ?? '') &&
+    verdict.reason?.trim() &&
+    (verdict.severity === 'P0' || verdict.severity === 'P1')
+    ? verdict.severity
+    : undefined;
+}
+
 function confirmedFinding(target: Finding, verdict: FindingVerdict): Finding {
   // A gap in the description shows nothing about the code, so it never blocks above P2.
   const cap = (severity: Severity): Severity =>
     verdict.description !== undefined && SEVERITY_RANK[severity] < SEVERITY_RANK.P2
       ? 'P2'
       : severity;
-  const finding: Finding =
-    cap(target.severity) === target.severity ? target : { ...target, severity: 'P2' };
+  const severity = cap(raisedSeverity(target, verdict) ?? target.severity);
+  const finding: Finding = severity === target.severity ? target : { ...target, severity };
   if (!isUnresolvedFinding(finding)) {
     const support = verdict.verifiedSupport;
     if (

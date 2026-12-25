@@ -854,6 +854,9 @@ export function parseFindingVerdicts(
           ? { description: typeof v.quote === 'string' ? v.quote : '' }
           : {}),
         ...(v.verdict === 'confirmed' && finding ? { finding } : {}),
+        ...(v.verdict === 'confirmed' && VALID_SEVERITIES.has(v.severity as Finding['severity'])
+          ? { severity: v.severity as Finding['severity'] }
+          : {}),
       });
     }
   }

@@ -69,6 +69,8 @@ export interface GuidelineDoc {
    * Absent for docs with no declared scope and for `alwaysApply: true` rules.
    */
   globs?: string[];
+  /** The repo's severity rules, split out of a doc it requires for every review. */
+  severity?: true;
 }
 
 export function selectGuidelineSections(text: string, titles: string[]): string | undefined {
@@ -1275,6 +1277,30 @@ function routedRuleSections(text: string, rules: { prefix: string; section: stri
 }
 
 /**
+ * A required doc's severity rules become their own doc, labelled like a routed
+ * section: they name nothing in the diff, so a byte budget would rank them out.
+ */
+function splitSeverityRules(doc: GuidelineDoc): GuidelineDoc[] {
+  const lines = doc.text.replace(/\r\n/g, '\n').split('\n');
+  const headings = markdownHeadings(lines);
+  const at = headings.findIndex(({ title }) => /^severity\b/i.test(title));
+  if (at < 0) return [doc];
+  const start = headings[at].line;
+  const end =
+    headings.slice(at + 1).find(({ level }) => level <= headings[at].level)?.line ?? lines.length;
+  const rest = [...lines.slice(0, start), ...lines.slice(end)].join('\n').trim();
+  return [
+    {
+      ...doc,
+      label: `${doc.label} (§${headings[at].title})`,
+      text: lines.slice(start, end).join('\n').trim(),
+      severity: true,
+    },
+    ...(rest ? [{ ...doc, text: rest }] : []),
+  ];
+}
+
+/**
  * A doc one route loads whole while another cites its rule IDs: each cited
  * section becomes its own doc, labelled like an extracted one so it ranks as a
  * routed rule, and the rest stays under the doc's label. `source` is the doc
@@ -1792,7 +1818,10 @@ export async function discoverGuidelineDocs(
       const path = resolveMarkdownReference(cwd, governanceDir, reference);
       return path ? [relative(cwd, path)] : [];
     });
-    return { ...buildDiscoveredGuidelines(docs, seen, referencedDocs, budgetExhausted), required };
+    const rated = docs.flatMap((doc) =>
+      required.includes(doc.label) ? splitSeverityRules(doc) : [doc],
+    );
+    return { ...buildDiscoveredGuidelines(rated, seen, referencedDocs, budgetExhausted), required };
   }
 
   try {
@@ -2159,6 +2188,17 @@ export function formatRankedGuidelines(discovered: DiscoveredGuidelines, files: 
   return [...blocks, note].filter(Boolean).join('\n\n');
 }
 
+/** The repo's severity rules for the sessions that rate findings, or '' when it has none. */
+export function formatSeverityRules(discovered: DiscoveredGuidelines): string {
+  const rules = discovered.docs
+    .filter((doc) => doc.severity)
+    .map((doc) => `### ${doc.label}\n${doc.text}`)
+    .join('\n\n');
+  return Buffer.byteLength(rules) <= MAX_SEVERITY_RULES_BYTES
+    ? rules
+    : `${truncateUtf8(rules, MAX_SEVERITY_RULES_BYTES - 32)}\n[section truncated]`;
+}
+
 /**
  * Finder-pass guideline budget. Bug-finder shards and recall lenses get this
  * relevance-ranked slice instead of the full set; the dedicated
@@ -2169,6 +2209,8 @@ export function formatRankedGuidelines(discovered: DiscoveredGuidelines, files: 
 export const MAX_FINDER_GUIDELINE_BYTES = 24 * 1024;
 /** Lens passes keep a contract excerpt only: rules are the compliance pass's job. */
 export const MAX_LENS_GUIDELINE_BYTES = 8 * 1024;
+// Taken first from the finder slice: a finding rated without the repo's levels is misrated.
+const MAX_SEVERITY_RULES_BYTES = 3 * 1024;
 // Rendered omitted-doc labels in the budget note (invariant #4 backstop).
 const MAX_OMITTED_LABEL_BYTES = 1024;
 // Skipped section headings tell a session with tools which part of a file to open.
@@ -2223,9 +2265,11 @@ export function formatFinderGuidelines(
       ? discovered.docs.filter(pointer).map((doc) => doc.label)
       : [];
   const pointerLabels = new Set(pointers);
-  const finderDocs = pointers.length
-    ? discovered.docs.filter((doc) => !pointerLabels.has(doc.label))
-    : discovered.docs;
+  const finderDocs = discovered.docs.filter(
+    (doc) => !doc.severity && !pointerLabels.has(doc.label),
+  );
+  const severity = options.lens ? '' : formatSeverityRules(discovered);
+  const pinned = severity && `${severity}\n\n`;
   const docs = options.lens
     ? discovered.docs.map((doc) => {
         const lines = doc.text.replace(/\r\n/g, '\n').split('\n');
@@ -2248,9 +2292,9 @@ export function formatFinderGuidelines(
         return { ...doc, text: lines.filter((_, index) => !omitted.has(index)).join('\n') };
       })
     : finderDocs;
-  return renderGuidelineBlock(
+  const rendered = renderGuidelineBlock(
     guidelineSources(docs, effectiveRelevance),
-    capBytes,
+    capBytes - Buffer.byteLength(pinned),
     (fragmentOmissions) => {
       const omitted = uniqueLabels([
         ...fragmentOmissions,
@@ -2287,6 +2331,7 @@ export function formatFinderGuidelines(
       return `${GUIDANCE_BUDGET_HEADING}\n${budgetNotes.join('; ')}. ${coverage}`;
     },
   );
+  return pinned + rendered;
 }
 
 /**

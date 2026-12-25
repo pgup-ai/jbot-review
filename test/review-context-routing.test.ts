@@ -9,8 +9,10 @@ import {
   discoverBaseGuidelineDocs,
   discoverGuidelineDocs,
   formatFinderGuidelines,
+  MAX_FINDER_GUIDELINE_BYTES,
   formatGuidelines,
   formatRankedGuidelines,
+  formatSeverityRules,
   splitRoutedSections,
 } from '../src/shared/review-context.ts';
 
@@ -618,6 +620,54 @@ describe('discoverGuidelineDocs with diff routing', () => {
     assert.match(out, /Test-helper findings are nit/);
     // A conditional list's doc still has to name something in the diff.
     assert.doesNotMatch(out, /decimal types/);
+  });
+
+  it("delivers a required doc's severity rules to both passes, even from a reading-list doc", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-severity-'));
+    roots.push(root);
+    mkdirSync(join(root, '.pr-governance/review'), { recursive: true });
+    writeFileSync(
+      join(root, '.pr-governance/README.md'),
+      '### Architecture-sensitive implementation or refactor\n- `design/SEAMS.md`\n### PR review\n- `review/PROMPT.md`',
+    );
+    writeFileSync(
+      join(root, '.pr-governance/review/PROMPT.md'),
+      [
+        '# Prompt',
+        '## Required Reading',
+        '- `../../AGENTS.md`',
+        '## Severity',
+        '- `P0`: a wrong balance.',
+        '### Test code',
+        'Matcher shape is a nit.',
+        'Rating advice. '.repeat(300),
+        '## Output',
+        'Findings first.',
+      ].join('\n'),
+    );
+    // Enough nearby guidance to fill either budget.
+    writeFileSync(join(root, 'AGENTS.md'), `# Agents\n${'Keep changes small. '.repeat(3000)}`);
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src/AGENTS.md'), `# Src\n${'Check every write. '.repeat(3000)}`);
+
+    const discovered = await discoverGuidelineDocs(root, ['src/check.ts']);
+    const label = '.pr-governance/review/PROMPT.md (§Severity)';
+    for (const out of [
+      formatRankedGuidelines(discovered, [{ filename: 'src/check.ts' }]),
+      formatFinderGuidelines(discovered, { forFiles: ['src/check.ts'] }),
+    ]) {
+      assert.equal(out.split(`### ${label}`).length, 2);
+      assert.match(out, /a wrong balance\.[^]*Matcher shape is a nit/);
+    }
+    const finder = formatFinderGuidelines(discovered, { forFiles: ['src/check.ts'] });
+    assert.ok(Buffer.byteLength(finder) <= MAX_FINDER_GUIDELINE_BYTES);
+    assert.match(formatSeverityRules(discovered), /a wrong balance/);
+    // Long rules are cut so they cannot crowd out the rest of the slice.
+    assert.match(finder, /\[section truncated\][^]*Check every write/);
+    assert.doesNotMatch(
+      discovered.docs.find((doc) => doc.label === '.pr-governance/review/PROMPT.md')!.text,
+      /wrong balance/,
+    );
   });
 
   it('reads guideline sources at the base, through renames, and reports only needed unloadable files', async () => {

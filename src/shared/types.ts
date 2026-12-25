@@ -187,6 +187,8 @@ export interface FindingVerdict {
   verdict: VerificationVerdict;
   reason?: string;
   finding?: Pick<Finding, 'title' | 'severity' | 'kind' | 'evidence'>;
+  /** The level the verifier rates an ordinary confirmed finding at; applied only as a raise. */
+  severity?: Severity;
   unavailable?: boolean;
   /** Set when the verifier judged from the PR description: the text it quoted, or ''. */
   description?: string;
