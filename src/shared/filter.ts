@@ -706,14 +706,20 @@ function confirmedFinding(target: Finding, verdict: FindingVerdict): Finding {
     verdict.description !== undefined && SEVERITY_RANK[severity] < SEVERITY_RANK.P2
       ? 'P2'
       : severity;
-  const severity = cap(raisedSeverity(target, verdict) ?? target.severity);
-  const finding: Finding = severity === target.severity ? target : { ...target, severity };
+  const raised = verdict.description === undefined && raisedSeverity(target, verdict);
+  const finding: Finding = raised
+    ? {
+        ...target,
+        severity: raised,
+        body: `${target.body}\n\nRated ${raised} on verification: ${verdict.reason}`,
+      }
+    : { ...target, severity: cap(target.severity) };
   if (!isUnresolvedFinding(finding)) {
     const support = verdict.verifiedSupport;
     if (
       !support ||
       verdict.unavailable ||
-      support.target !== JSON.stringify([finding.path, finding.line, finding.title, finding.body])
+      support.target !== JSON.stringify([target.path, target.line, target.title, target.body])
     )
       return finding;
     const citations = support.references

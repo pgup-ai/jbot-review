@@ -670,6 +670,40 @@ describe('discoverGuidelineDocs with diff routing', () => {
     );
   });
 
+  it('finds severity levels a root doc defines under another heading, without a governance README', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-root-severity-'));
+    roots.push(root);
+    writeFileSync(
+      join(root, 'AGENTS.md'),
+      [
+        '# Agents',
+        '## 12. Review Standards',
+        'Verify each finding.',
+        '',
+        'Tag every finding with the highest level it meets.',
+        '',
+        '- `P0`: a leaked credential.',
+        '- `P1`: a broken caller.',
+        '',
+        'Report the trigger.',
+      ].join('\n'),
+    );
+    const discovered = await discoverGuidelineDocs(root, ['src/check.ts']);
+    assert.equal(
+      formatSeverityRules(discovered),
+      [
+        '### AGENTS.md (§12. Review Standards)',
+        'Tag every finding with the highest level it meets.',
+        '',
+        '- `P0`: a leaked credential.',
+        '- `P1`: a broken caller.',
+      ].join('\n'),
+    );
+    const rest = discovered.docs.find((doc) => doc.label === 'AGENTS.md')!.text;
+    assert.match(rest, /Verify each finding\.[^]*Report the trigger/);
+    assert.doesNotMatch(rest, /leaked credential/);
+  });
+
   it('reads guideline sources at the base, through renames, and reports only needed unloadable files', async () => {
     const root = mkdtempSync(join(tmpdir(), 'jbot-base-rules-'));
     roots.push(root);
@@ -830,8 +864,14 @@ describe('rendered guideline block byte caps', () => {
     assert.ok(Buffer.byteLength(formatGuidelines(discovered), 'utf8') <= 96 * 1024);
     // 0/5/30 are smaller than the truncation marker itself — still never exceeded.
     for (const cap of [24 * 1024, 30, 5, 0]) {
-      const out = formatFinderGuidelines(discovered, { capBytes: cap });
-      assert.ok(Buffer.byteLength(out, 'utf8') <= cap, `finder <= ${cap}`);
+      for (const severity of [undefined, true] as const) {
+        const [first, ...others] = docs;
+        const out = formatFinderGuidelines(
+          { ...discovered, docs: [{ ...first, severity }, ...others] },
+          { capBytes: cap },
+        );
+        assert.ok(Buffer.byteLength(out, 'utf8') <= cap, `finder <= ${cap}`);
+      }
     }
   });
 });

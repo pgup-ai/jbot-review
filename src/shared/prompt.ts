@@ -128,17 +128,19 @@ Inspect relevant test code and use the provided check-status summary when
 available. Do not report a violation merely because you did not execute a
 command.`;
 
-const REVIEW_SEVERITY_POLICY = `## Severity tags
-
-Use these severity levels.
-
-| Tag  | Meaning                                            |
+const DEFAULT_SEVERITY_LEVELS = `| Tag  | Meaning                                            |
 | ---- | -------------------------------------------------- |
 | P0   | Critical bug or security vulnerability              |
 | P1   | High-impact issue (logic error, data loss, breakage)|
 | P2   | Medium issue (missing error handling, edge case)    |
 | P3   | Minor improvement (cleaner approach, DRY, clarity)  |
-| nit  | Trivial suggestion (naming, comment, formatting)    |
+| nit  | Trivial suggestion (naming, comment, formatting)    |`;
+
+const REVIEW_SEVERITY_POLICY = `## Severity tags
+
+Use these severity levels.
+
+${DEFAULT_SEVERITY_LEVELS}
 
 Where the repository guidelines define their own severity levels, those replace
 this table for every finding, bugs included: use the highest level whose
@@ -1081,7 +1083,8 @@ from file style. A recommendation needs a concrete benefit on changed code.
 For written-rule violations use the guidelines' own severity levels or rating
 where they give one, nit included; otherwise P1 only for a mandatory/blocking rule
 with material impact, P2 for a clear standard violation, and P3 for a
-recommendation; never P0. Prefer the lower severity when uncertain.`;
+recommendation. Use P0 only where the guidelines define it. Prefer the lower
+severity when uncertain.`;
 
 export type ReviewPlaybookId =
   | 'code-review-core'
@@ -1840,14 +1843,13 @@ const VERIFICATION_CLAIM_CHECK = `- Compare the finding's claimed identifiers, o
   holds is not confirmation.`;
 
 const VERIFICATION_SEVERITY_RULE = `- "severity": only on a confirmed P2 bug, security or performance finding whose
-  proven impact is worse than P2, for example "severity": "P1". Use the repository
-  severity rules when supplied; otherwise P0 is production breakage, data loss or
-  corruption, wrong amounts of money, or a security gap, and P1 is any other
-  failure on a main path. "reason" must state that impact. Omit it otherwise.`;
+  proven impact is worse than P2, for example "severity": "P1". Use the severity
+  levels supplied below. "reason" must state that impact: it is published with the
+  higher rating. Omit it otherwise.`;
 
-/** The repo's severity levels, for the session that re-rates confirmed findings. */
-export function buildVerifierSeverityRules(rules: string): string {
-  return rules && `## Repository severity rules\n\n${rules}`;
+/** The levels the main review rated by: the repo's own, or the default table. */
+export function buildVerifierSeverityRules(repoRules: string): string {
+  return `## Severity levels\n\n${repoRules || DEFAULT_SEVERITY_LEVELS}`;
 }
 
 const PR_STATEMENT_BASIS_PROMPT = `## Findings a PR statement settles

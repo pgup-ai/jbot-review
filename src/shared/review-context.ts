@@ -69,7 +69,7 @@ export interface GuidelineDoc {
    * Absent for docs with no declared scope and for `alwaysApply: true` rules.
    */
   globs?: string[];
-  /** The repo's severity rules, split out of a doc it requires for every review. */
+  /** The repo's severity rules, split out of the doc that defines them. */
   severity?: true;
 }
 
@@ -1276,28 +1276,66 @@ function routedRuleSections(text: string, rules: { prefix: string; section: stri
   return { sections, found, missing };
 }
 
+const SEVERITY_HEADING = /^(?:[\d.]+\s+)?severity\b/i;
+/** A list item or table row that defines a level: "- `P0`: a wrong balance." */
+const SEVERITY_LEVEL_LINE = /^\s*(?:[-*+]|\|)\s*[`*_]*(P[0-3])\b/;
+
 /**
- * A required doc's severity rules become their own doc, labelled like a routed
- * section: they name nothing in the diff, so a byte budget would rank them out.
+ * Lines [start, end) holding a doc's severity rules: its severity section, or
+ * the list that defines two or more levels with the paragraph introducing it.
  */
-function splitSeverityRules(doc: GuidelineDoc): GuidelineDoc[] {
-  const lines = doc.text.replace(/\r\n/g, '\n').split('\n');
+function severityRuleLines(lines: string[]) {
   const headings = markdownHeadings(lines);
-  const at = headings.findIndex(({ title }) => /^severity\b/i.test(title));
-  if (at < 0) return [doc];
-  const start = headings[at].line;
-  const end =
-    headings.slice(at + 1).find(({ level }) => level <= headings[at].level)?.line ?? lines.length;
-  const rest = [...lines.slice(0, start), ...lines.slice(end)].join('\n').trim();
-  return [
-    {
-      ...doc,
-      label: `${doc.label} (§${headings[at].title})`,
-      text: lines.slice(start, end).join('\n').trim(),
-      severity: true,
-    },
-    ...(rest ? [{ ...doc, text: rest }] : []),
-  ];
+  const at = headings.findIndex(({ title }) => SEVERITY_HEADING.test(title));
+  if (at >= 0) {
+    const { title, line: start, level } = headings[at];
+    const next = headings.slice(at + 1).find((heading) => heading.level <= level);
+    return { title, start, end: next?.line ?? lines.length };
+  }
+  for (const [index, { title, line }] of headings.entries()) {
+    const sectionEnd = headings[index + 1]?.line ?? lines.length;
+    const levels = lines.flatMap((text, i) =>
+      i > line && i < sectionEnd && SEVERITY_LEVEL_LINE.test(text) ? [i] : [],
+    );
+    if (new Set(levels.map((i) => SEVERITY_LEVEL_LINE.exec(lines[i])![1])).size < 2) continue;
+    let start = levels[0];
+    while (start - 1 > line && !lines[start - 1].trim()) start--;
+    while (start - 1 > line && lines[start - 1].trim()) start--;
+    let end = levels.at(-1)! + 1;
+    while (end < sectionEnd && lines[end].trim()) end++;
+    return { title, start, end };
+  }
+  return undefined;
+}
+
+/**
+ * Gives the repo's severity rules their own doc, labelled like a routed section:
+ * they name nothing in the diff, so a byte budget would rank them out. The docs a
+ * governance README requires define them first, then the root guideline files.
+ */
+function splitSeverityRules(docs: GuidelineDoc[], required: string[]): GuidelineDoc[] {
+  for (const sources of [required, ROOT_GUIDELINE_FILES]) {
+    const split = docs.flatMap((doc): GuidelineDoc[] => {
+      const source = doc.label.replace(/ \(§.*\)$/, '');
+      if (!sources.includes(source)) return [doc];
+      const lines = doc.text.replace(/\r\n/g, '\n').split('\n');
+      const found = severityRuleLines(lines);
+      if (!found) return [doc];
+      const { title, start, end } = found;
+      const rest = [...lines.slice(0, start), ...lines.slice(end)].join('\n').trim();
+      return [
+        {
+          ...doc,
+          label: `${source} (§${title})`,
+          text: lines.slice(start, end).join('\n').trim(),
+          severity: true,
+        },
+        ...(rest ? [{ ...doc, text: rest }] : []),
+      ];
+    });
+    if (split.some((doc) => doc.severity)) return split;
+  }
+  return docs;
 }
 
 /**
@@ -1818,9 +1856,7 @@ export async function discoverGuidelineDocs(
       const path = resolveMarkdownReference(cwd, governanceDir, reference);
       return path ? [relative(cwd, path)] : [];
     });
-    const rated = docs.flatMap((doc) =>
-      required.includes(doc.label) ? splitSeverityRules(doc) : [doc],
-    );
+    const rated = splitSeverityRules(docs, required);
     return { ...buildDiscoveredGuidelines(rated, seen, referencedDocs, budgetExhausted), required };
   }
 
@@ -1843,7 +1879,8 @@ export async function discoverGuidelineDocs(
   }
 
   await flushDeferredReferences();
-  return buildDiscoveredGuidelines(docs, seen, referencedDocs, budgetExhausted);
+  const rated = splitSeverityRules(docs, []);
+  return buildDiscoveredGuidelines(rated, seen, referencedDocs, budgetExhausted);
 }
 
 export async function discoverGuidelines(
@@ -2265,11 +2302,12 @@ export function formatFinderGuidelines(
       ? discovered.docs.filter(pointer).map((doc) => doc.label)
       : [];
   const pointerLabels = new Set(pointers);
-  const finderDocs = discovered.docs.filter(
-    (doc) => !doc.severity && !pointerLabels.has(doc.label),
-  );
   const severity = options.lens ? '' : formatSeverityRules(discovered);
-  const pinned = severity && `${severity}\n\n`;
+  // A cap too small for the block leaves the severity docs to the normal fill.
+  const pinned = severity && Buffer.byteLength(severity) + 2 <= capBytes ? `${severity}\n\n` : '';
+  const finderDocs = discovered.docs.filter(
+    (doc) => !(pinned && doc.severity) && !pointerLabels.has(doc.label),
+  );
   const docs = options.lens
     ? discovered.docs.map((doc) => {
         const lines = doc.text.replace(/\r\n/g, '\n').split('\n');

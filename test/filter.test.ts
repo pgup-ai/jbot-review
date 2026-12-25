@@ -405,6 +405,9 @@ describe('applyFindingVerdicts', () => {
       );
 
     assert.deepEqual(severityOf(target, raise), ['P0', 'P0']);
+    // The higher rating must say why; the finder's text only argues for a P2.
+    const { body } = applyFindingVerdicts([target], [0], [raise]).findings[0];
+    assert.ok(body.startsWith(target.body) && body.includes(raise.reason));
     for (const [f, verdict, expected] of [
       [target, { ...raise, severity: 'P3' as const }, 'P2'],
       [target, { ...raise, reason: ' ' }, 'P2'],
