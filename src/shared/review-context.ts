@@ -1278,7 +1278,7 @@ function routedRuleSections(text: string, rules: { prefix: string; section: stri
 
 const SEVERITY_HEADING = /^(?:[\d.]+\s+)?severity\b/i;
 /** A list item or table row that defines a level: "- `P0`: a wrong balance." */
-const SEVERITY_LEVEL_LINE = /^\s*(?:[-*+]|\|)\s*[`*_]*(P[0-3])\b/;
+const SEVERITY_LEVEL_LINE = /^\s*(?:[-*+|]|\d+[.)])\s*[`*_]*(P[0-3])\b/;
 
 /**
  * Lines [start, end) holding a doc's severity rules: its severity section, or
@@ -1294,14 +1294,15 @@ function severityRuleLines(lines: string[]) {
   }
   for (const [index, { title, line }] of headings.entries()) {
     const sectionEnd = headings[index + 1]?.line ?? lines.length;
-    const levels = lines.flatMap((text, i) =>
-      i > line && i < sectionEnd && SEVERITY_LEVEL_LINE.test(text) ? [i] : [],
-    );
-    if (new Set(levels.map((i) => SEVERITY_LEVEL_LINE.exec(lines[i])![1])).size < 2) continue;
-    let start = levels[0];
+    const levels = lines.slice(line + 1, sectionEnd).flatMap((text, i) => {
+      const level = SEVERITY_LEVEL_LINE.exec(text)?.[1];
+      return level ? [{ level, at: line + 1 + i }] : [];
+    });
+    if (new Set(levels.map(({ level }) => level)).size < 2) continue;
+    let start = levels[0].at;
     while (start - 1 > line && !lines[start - 1].trim()) start--;
     while (start - 1 > line && lines[start - 1].trim()) start--;
-    let end = levels.at(-1)! + 1;
+    let end = levels.at(-1)!.at + 1;
     while (end < sectionEnd && lines[end].trim()) end++;
     return { title, start, end };
   }
