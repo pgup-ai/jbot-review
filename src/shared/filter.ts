@@ -687,13 +687,14 @@ export function recheckReasons(verdicts: (FindingVerdict['verdict'] | undefined)
 }
 
 /**
- * The level a verifier may raise an underrated finding to: only a confirmed P2
- * defect, and only with a stated impact. P3s stay put, so an advisory never
- * turns blocking on the verifier's word.
+ * The level a verifier may raise an underrated finding to: only a confirmed P2 or
+ * P3 defect, and only with a stated impact. Finders file reachable P0s as P3
+ * "edge cases", but an advisory never turns blocking on the verifier's word.
  */
 function raisedSeverity(target: Finding, verdict: FindingVerdict): Severity | undefined {
-  return target.severity === 'P2' &&
-    ['bug', 'security', 'performance'].includes(target.kind ?? '') &&
+  const kinds = { P2: ['bug', 'security', 'performance'], P3: ['bug', 'security'] };
+  return (target.severity === 'P2' || target.severity === 'P3') &&
+    kinds[target.severity].includes(target.kind ?? '') &&
     verdict.reason?.trim() &&
     (verdict.severity === 'P0' || verdict.severity === 'P1')
     ? verdict.severity

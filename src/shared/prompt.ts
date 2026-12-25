@@ -1842,10 +1842,12 @@ const VERIFICATION_CLAIM_CHECK = `- Compare the finding's claimed identifiers, o
   verbatim, and explain the incorrect result. A request to check whether a premise
   holds is not confirmation.`;
 
-const VERIFICATION_SEVERITY_RULE = `- "severity": only on a confirmed P2 bug, security or performance finding whose
-  proven impact is worse than P2, for example "severity": "P1". Use the severity
-  levels supplied below. "reason" must state that impact: it is published with the
-  higher rating. Omit it otherwise.`;
+const VERIFICATION_SEVERITY_RULE = `- "severity": "P0" or "P1", only on a confirmed finding rated too low: a P2 bug,
+  security or performance finding, or a P3 bug or security finding. Check each one
+  you confirm against the severity levels supplied below: when its proven impact
+  meets the P0 or P1 definition, give that level even if the trigger is rare,
+  unless the levels say otherwise. "reason" must state that impact: it is published
+  with the higher rating. Omit it otherwise.`;
 
 /** The levels the main review rated by: the repo's own, or the default table. */
 export function buildVerifierSeverityRules(repoRules: string): string {

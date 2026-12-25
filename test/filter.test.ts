@@ -391,7 +391,7 @@ describe('applyFindingVerdicts', () => {
     }
   });
 
-  it('lets the verifier raise only a confirmed P2 defect, with a stated impact', () => {
+  it('lets the verifier raise only a confirmed P2 or P3 defect, with a stated impact', () => {
     const target = finding({ severity: 'P2', kind: 'bug' });
     const raise = {
       index: 0,
@@ -413,7 +413,10 @@ describe('applyFindingVerdicts', () => {
       [target, { ...raise, reason: ' ' }, 'P2'],
       [target, { ...raise, description: '' }, 'P2'],
       [{ ...target, kind: 'maintainability' as const }, raise, 'P2'],
-      [{ ...target, severity: 'P3' as const }, raise, 'P3'],
+      [{ ...target, severity: 'P3' as const }, raise, 'P0'],
+      [{ ...target, severity: 'P3' as const }, { ...raise, severity: 'P2' as const }, 'P3'],
+      [{ ...target, severity: 'P3' as const, kind: 'performance' as const }, raise, 'P3'],
+      [{ ...target, severity: 'nit' as const }, raise, 'nit'],
       [{ ...target, severity: 'P1' as const }, raise, 'P1'],
     ] as const)
       assert.deepEqual(severityOf(f, verdict), [expected, expected]);
