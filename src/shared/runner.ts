@@ -152,7 +152,8 @@ import {
   openFindingThreadIds,
   recheckReasons,
   selectFindingIndexes,
-  splitBelowSeverityFloor,
+  isBelowSeverityFloor,
+  splitForVerification,
   shouldPostReviewComment,
   suppressPreviouslyReported,
   unchangedLines,
@@ -3821,7 +3822,7 @@ async function runReviewPipeline(params: {
       for (const list of gatedLists) {
         resolveFindingAnchors(list, addable, patchByPath, options.evidenceQuotes);
       }
-      const settled = splitBelowSeverityFloor(
+      const settled = splitForVerification(
         filterReviewNoise(
           suppressPreviouslyReported(
             dedupeFindings(...gatedLists),
@@ -3830,7 +3831,7 @@ async function runReviewPipeline(params: {
           ).findings,
         ).findings,
         verificationFloor,
-      ).kept;
+      ).verifiable;
       return selectFindingIndexes(settled).map((index) => settled[index]);
     };
     const shadow =
@@ -4166,10 +4167,7 @@ async function runReviewPipeline(params: {
     if (noise.dropped.length > 0)
       log(`Dropped ${noise.dropped.length} finding(s) on design notes and plans.`);
     telemetry.snapshot('suppressed', noise.findings);
-    const { kept: verifiable, belowFloor } = splitBelowSeverityFloor(
-      noise.findings,
-      verificationFloor,
-    );
+    const { verifiable, belowFloor } = splitForVerification(noise.findings, verificationFloor);
     if (belowFloor.length > 0)
       log(`Skipping verification of ${belowFloor.length} finding(s) below ${options.minSeverity}.`);
     initialFilteringDone(
@@ -4236,7 +4234,9 @@ async function runReviewPipeline(params: {
     const filteredFindings = filterFindings(
       // Floor first: a hidden site must not surface in a shown finding's list of sites.
       collapseRepeatedFindings(
-        splitBelowSeverityFloor(checkedFindings.map(capTestConvention), options.minSeverity).kept,
+        checkedFindings
+          .map(capTestConvention)
+          .filter((finding) => !isBelowSeverityFloor(finding, options.minSeverity)),
         (finding) => routeFinding(finding, diffLines),
       ),
       options,

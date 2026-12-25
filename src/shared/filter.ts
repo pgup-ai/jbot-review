@@ -13,6 +13,7 @@ import {
   parseVerificationProof,
   type Finding,
   type FindingConfidence,
+  type FindingKind,
   type FindingVerdict,
   type Severity,
 } from './types.ts';
@@ -883,30 +884,41 @@ export function resolveFindingAnchors(
   return moved;
 }
 
-/**
- * Splits off the findings the severity floor hides whatever a verifier says.
- * Tentative ones are kept: confirming one re-rates it.
- */
-export function splitBelowSeverityFloor(
+/** Kinds whose confirmed P2 or P3 the verifier may raise above the floor. */
+const RAISABLE_KINDS: Partial<Record<Severity, FindingKind[]>> = {
+  P2: ['bug', 'security', 'performance'],
+  P3: ['bug', 'security'],
+};
+
+/** Tentative findings are never below the floor: confirming one re-rates it. */
+export function isBelowSeverityFloor(finding: Finding, minSeverity: Severity): boolean {
+  return (
+    !isUnresolvedFinding(finding) && SEVERITY_RANK[finding.severity] > SEVERITY_RANK[minSeverity]
+  );
+}
+
+/** Splits off the findings the severity floor hides whatever a verifier says. */
+export function splitForVerification(
   findings: Finding[],
   minSeverity: Severity,
-): { kept: Finding[]; belowFloor: Finding[] } {
-  const kept: Finding[] = [];
+): { verifiable: Finding[]; belowFloor: Finding[] } {
+  const verifiable: Finding[] = [];
   const belowFloor: Finding[] = [];
   for (const finding of findings) {
-    const hidden =
-      !isUnresolvedFinding(finding) && SEVERITY_RANK[finding.severity] > SEVERITY_RANK[minSeverity];
-    (hidden ? belowFloor : kept).push(finding);
+    const raisable = finding.kind && RAISABLE_KINDS[finding.severity]?.includes(finding.kind);
+    const skipped = !raisable && isBelowSeverityFloor(finding, minSeverity);
+    (skipped ? belowFloor : verifiable).push(finding);
   }
-  return { kept, belowFloor };
+  return { verifiable, belowFloor };
 }
 
 export function filterFindings(
   findings: Finding[],
   options: { minSeverity: Severity; maxFindings: number },
 ): Finding[] {
-  let published = splitBelowSeverityFloor(findings, options.minSeverity).kept.filter(
-    (finding) => !isUnresolvedFinding(finding),
+  let published = findings.filter(
+    (finding) =>
+      !isUnresolvedFinding(finding) && !isBelowSeverityFloor(finding, options.minSeverity),
   );
   if (options.maxFindings > 0)
     published = [...published]
