@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 
 import {
+  canCheckGlobalGuidelinesInMain,
+  citedGuidelineSections,
   discoverBaseGuidelineDocs,
   discoverGuidelineDocs,
   formatFinderGuidelines,
@@ -708,6 +710,48 @@ describe('discoverGuidelineDocs with diff routing', () => {
       assert.match(rest, /Verify each finding\.[^]*Report the trigger/);
       assert.doesNotMatch(rest, /leaked credential/);
     }
+  });
+
+  it('keeps a small root doc whole in both passes after splitting out its severity rules', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-small-severity-'));
+    roots.push(root);
+    const levels = `- \`P0\`: a leaked credential.\n${'- Rating advice.\n'.repeat(300)}- \`P1\`: last level.`;
+    writeFileSync(
+      join(root, 'AGENTS.md'),
+      `# Agents\n## Severity\n${levels}\n## Naming\nPrefer short names.`,
+    );
+    const discovered = await discoverGuidelineDocs(root, ['src/check.ts']);
+    assert.equal(canCheckGlobalGuidelinesInMain(discovered), true);
+    for (const out of [
+      formatRankedGuidelines(discovered, [{ filename: 'src/check.ts' }]),
+      formatFinderGuidelines(discovered, { forFiles: ['src/check.ts'] }),
+    ]) {
+      assert.match(out, /leaked credential[^]*last level/);
+      assert.match(out, /Prefer short names/);
+    }
+  });
+
+  it('quotes the part of a split section that holds the cited rule', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-severity-ids-'));
+    roots.push(root);
+    mkdirSync(join(root, '.pr-governance/design'), { recursive: true });
+    mkdirSync(join(root, '.pr-governance/review'), { recursive: true });
+    writeFileSync(
+      join(root, '.pr-governance/README.md'),
+      '## Rule IDs\n- `TS-<n>` maps to `design/STANDARDS.md`\n### PR review\n- `design/STANDARDS.md`',
+    );
+    writeFileSync(
+      join(root, '.pr-governance/review/rules-for-diff.yaml'),
+      "entries:\n  - name: all\n    paths: ['src/**']\n    docs: []\n    rules: [TS-4, TS-4.2]",
+    );
+    writeFileSync(
+      join(root, '.pr-governance/design/STANDARDS.md'),
+      '## 4. Reviews\nName the deploy order.\n### 4.2 Levels\n- `P0`: a leaked credential.\n- `P1`: a broken caller.',
+    );
+    const { docs } = await discoverGuidelineDocs(root, ['src/check.ts']);
+    assert.equal(docs.filter((doc) => doc.severity).length, 1);
+    assert.match(citedGuidelineSections('Breaks TS-4.', docs).join(), /Name the deploy order/);
+    assert.match(citedGuidelineSections('Breaks TS-4.2.', docs).join(), /a leaked credential/);
   });
 
   it('reads guideline sources at the base, through renames, and reports only needed unloadable files', async () => {

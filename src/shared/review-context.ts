@@ -1309,6 +1309,9 @@ function severityRuleLines(lines: string[]) {
   return undefined;
 }
 
+/** The file a doc or one of its extracted sections came from. */
+const sectionSource = (label: string) => label.replace(/ \(§.*\)$/, '');
+
 /**
  * Gives the repo's severity rules their own doc, labelled like a routed section:
  * they name nothing in the diff, so a byte budget would rank them out. The docs a
@@ -1317,21 +1320,25 @@ function severityRuleLines(lines: string[]) {
 function splitSeverityRules(docs: GuidelineDoc[], required: string[]): GuidelineDoc[] {
   for (const sources of [required, ROOT_GUIDELINE_FILES]) {
     const split = docs.flatMap((doc): GuidelineDoc[] => {
-      const source = doc.label.replace(/ \(§.*\)$/, '');
+      const source = sectionSource(doc.label);
       if (!sources.includes(source)) return [doc];
       const lines = doc.text.replace(/\r\n/g, '\n').split('\n');
       const found = severityRuleLines(lines);
       if (!found) return [doc];
       const { title, start, end } = found;
+      const text = lines.slice(start, end).join('\n').trim();
       const rest = [...lines.slice(0, start), ...lines.slice(end)].join('\n').trim();
+      const severity = { ...doc, label: `${source} (§${title})`, text, severity: true as const };
+      if (!rest) return [severity];
+      if (!doc.ruleIds) return [severity, { ...doc, text: rest }];
+      // A finding that cites a rule by ID quotes the part holding that rule's body.
+      const kept = doc.ruleIds.filter((id) => {
+        const rule = splitRuleId(id);
+        return rule && extractRuleSection(rest, rule.section, rule.prefix)?.includes('\n');
+      });
       return [
-        {
-          ...doc,
-          label: `${source} (§${title})`,
-          text: lines.slice(start, end).join('\n').trim(),
-          severity: true,
-        },
-        ...(rest ? [{ ...doc, text: rest }] : []),
+        { ...severity, ruleIds: doc.ruleIds.filter((id) => !kept.includes(id)) },
+        { ...doc, text: rest, ruleIds: kept },
       ];
     });
     if (split.some((doc) => doc.severity)) return split;
@@ -1974,7 +1981,7 @@ export function canCheckGlobalGuidelinesInMain(discovered: DiscoveredGuidelines)
     discovered.docs.every(
       (doc) =>
         doc.relevance === GUIDELINE_RELEVANCE.root &&
-        ROOT_GUIDELINE_FILES.includes(doc.label) &&
+        ROOT_GUIDELINE_FILES.includes(doc.severity ? sectionSource(doc.label) : doc.label) &&
         !doc.globs?.length &&
         !/\[[^\n]*truncated/i.test(doc.text),
     ) &&
@@ -2303,7 +2310,9 @@ export function formatFinderGuidelines(
       ? discovered.docs.filter(pointer).map((doc) => doc.label)
       : [];
   const pointerLabels = new Set(pointers);
-  const severity = options.lens ? '' : formatSeverityRules(discovered);
+  // Guidance that fits whole needs no pinned block, which would cut long severity rules.
+  const fitsWhole = Buffer.byteLength(formatGuidelines(discovered)) <= capBytes;
+  const severity = options.lens || fitsWhole ? '' : formatSeverityRules(discovered);
   // A cap too small for the block leaves the severity docs to the normal fill.
   const pinned = severity && Buffer.byteLength(severity) + 2 <= capBytes ? `${severity}\n\n` : '';
   const finderDocs = discovered.docs.filter(
