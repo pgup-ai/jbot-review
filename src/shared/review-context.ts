@@ -10,6 +10,7 @@ import type { PrFile } from './github.ts';
 import { ADVISORY_FINDINGS_HEADING, ORPHANED_FINDINGS_HEADING } from './report.ts';
 import {
   buildFairGuidelineFragments,
+  buildGuidelineFragments,
   type GuidelineFragment,
   type GuidelineFragmentSource,
   selectGuidelineFragments,
@@ -1957,6 +1958,12 @@ function renderGuidelineBlock(
   const fragments = buildFairGuidelineFragments(sources, capBytes, MAX_GUIDELINE_FRAGMENT_BYTES);
   let bodyCap = capBytes;
   let plan = selectGuidelineFragments(fragments, bodyCap, renderGuidelineFragment);
+  // Part headings alone can push a set that fits past the cap.
+  if (plan.omittedSourceLabels.length > 0 && !buildNotice([], () => [])) {
+    const unsplit = buildGuidelineFragments(sources, Infinity);
+    const whole = selectGuidelineFragments(unsplit, capBytes, renderGuidelineFragment);
+    if (whole.omittedSourceLabels.length === 0) return whole.text;
+  }
 
   for (;;) {
     const notice = truncateUtf8(
@@ -2310,14 +2317,7 @@ export function formatFinderGuidelines(
       ? discovered.docs.filter(pointer).map((doc) => doc.label)
       : [];
   const pointerLabels = new Set(pointers);
-  // Guidance that fits whole needs no pinned block, which would cut long severity rules.
-  const fitsWhole = Buffer.byteLength(formatGuidelines(discovered)) <= capBytes;
-  const severity = options.lens || fitsWhole ? '' : formatSeverityRules(discovered);
-  // A cap too small for the block leaves the severity docs to the normal fill.
-  const pinned = severity && Buffer.byteLength(severity) + 2 <= capBytes ? `${severity}\n\n` : '';
-  const finderDocs = discovered.docs.filter(
-    (doc) => !(pinned && doc.severity) && !pointerLabels.has(doc.label),
-  );
+  const finderDocs = discovered.docs.filter((doc) => !pointerLabels.has(doc.label));
   const docs = options.lens
     ? discovered.docs.map((doc) => {
         const lines = doc.text.replace(/\r\n/g, '\n').split('\n');
@@ -2340,46 +2340,55 @@ export function formatFinderGuidelines(
         return { ...doc, text: lines.filter((_, index) => !omitted.has(index)).join('\n') };
       })
     : finderDocs;
-  const rendered = renderGuidelineBlock(
-    guidelineSources(docs, effectiveRelevance),
-    capBytes - Buffer.byteLength(pinned),
-    (fragmentOmissions) => {
-      const omitted = uniqueLabels([
-        ...fragmentOmissions,
-        ...pointers,
-        ...(!complianceCovers ? discovered.referenced : []),
-      ]);
-      if (omitted.length === 0 && !discovered.budgetExhausted && procedureOmissions.length === 0)
-        return '';
-      const budgetNotes: string[] = [];
-      if (procedureOmissions.length > 0) {
-        budgetNotes.push(
-          `Development-procedure headings and introductory text omitted; nested subsections retained: ${boundedJoin(procedureOmissions, MAX_OMITTED_LABEL_BYTES)}`,
-        );
-      }
-      if (fragmentOmissions.length > 0) {
-        budgetNotes.push(
-          `Guidance was partially or fully omitted from this pass to stay within the ${capBytes} byte finder budget; ${omittedLabelText(omitted)}`,
-        );
-      } else if (omitted.length > 0) {
-        budgetNotes.push(omittedLabelText(omitted));
-      }
-      if (discovered.budgetExhausted) {
-        budgetNotes.push(
-          `repository guidance also hit the ${MAX_GUIDELINE_CANDIDATE_BYTES} byte candidate budget upstream`,
-        );
-      }
-      const coverage = complianceCovers
-        ? 'The full set is reviewed by the separate guideline-compliance pass.'
-        : options.canReadWorkspace === false
-          ? 'The guideline-compliance pass is not running this run. Omitted guidance is unavailable to this session.'
-          : options.baseRevision
-            ? `The guideline-compliance pass is not running this run. Read any omitted guideline file that applies to the changed files from the base revision with \`git show ${options.baseRevision}:<path>\`; never read guideline files from the working tree, which holds the PR's own version.`
-            : 'The guideline-compliance pass is not running this run. Read any omitted file that applies to the changed files.';
-      return `${GUIDANCE_BUDGET_HEADING}\n${budgetNotes.join('; ')}. ${coverage}`;
-    },
-  );
-  return pinned + rendered;
+  let cut = false;
+  const render = (sources: GuidelineDoc[], cap: number) =>
+    renderGuidelineBlock(
+      guidelineSources(sources, effectiveRelevance),
+      cap,
+      (fragmentOmissions) => {
+        cut = fragmentOmissions.length > 0;
+        const omitted = uniqueLabels([
+          ...fragmentOmissions,
+          ...pointers,
+          ...(!complianceCovers ? discovered.referenced : []),
+        ]);
+        if (omitted.length === 0 && !discovered.budgetExhausted && procedureOmissions.length === 0)
+          return '';
+        const budgetNotes: string[] = [];
+        if (procedureOmissions.length > 0) {
+          budgetNotes.push(
+            `Development-procedure headings and introductory text omitted; nested subsections retained: ${boundedJoin(procedureOmissions, MAX_OMITTED_LABEL_BYTES)}`,
+          );
+        }
+        if (fragmentOmissions.length > 0) {
+          budgetNotes.push(
+            `Guidance was partially or fully omitted from this pass to stay within the ${capBytes} byte finder budget; ${omittedLabelText(omitted)}`,
+          );
+        } else if (omitted.length > 0) {
+          budgetNotes.push(omittedLabelText(omitted));
+        }
+        if (discovered.budgetExhausted) {
+          budgetNotes.push(
+            `repository guidance also hit the ${MAX_GUIDELINE_CANDIDATE_BYTES} byte candidate budget upstream`,
+          );
+        }
+        const coverage = complianceCovers
+          ? 'The full set is reviewed by the separate guideline-compliance pass.'
+          : options.canReadWorkspace === false
+            ? 'The guideline-compliance pass is not running this run. Omitted guidance is unavailable to this session.'
+            : options.baseRevision
+              ? `The guideline-compliance pass is not running this run. Read any omitted guideline file that applies to the changed files from the base revision with \`git show ${options.baseRevision}:<path>\`; never read guideline files from the working tree, which holds the PR's own version.`
+              : 'The guideline-compliance pass is not running this run. Read any omitted file that applies to the changed files.';
+        return `${GUIDANCE_BUDGET_HEADING}\n${budgetNotes.join('; ')}. ${coverage}`;
+      },
+    );
+  const rendered = render(docs, capBytes);
+  // Pin the severity rules only when something was cut: the pinned block shortens long ones.
+  const severity = options.lens || !cut ? '' : formatSeverityRules(discovered);
+  const room = capBytes - Buffer.byteLength(severity) - 2;
+  if (!severity || room < 0) return rendered;
+  const rest = docs.filter((doc) => !doc.severity);
+  return `${severity}\n\n${render(rest, room)}`;
 }
 
 /**
