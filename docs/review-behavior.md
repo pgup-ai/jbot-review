@@ -58,8 +58,8 @@ last completed. The review states when it did.
 
 ## Findings
 
-Severities are `P0`, `P1`, `P2`, `P3` and `nit`. If your guidelines say what
-`P0`–`P3` mean, J-Bot uses those definitions for every finding.
+Severities are `P0`, `P1`, `P2`, `P3` and `nit`. If your guidelines define
+`P0`–`P3`, J-Bot uses [those definitions](guidelines.md#how-they-are-used) for every finding.
 
 ### Verification
 

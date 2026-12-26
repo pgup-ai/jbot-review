@@ -49,7 +49,8 @@ comments. You can run the same review locally before you push.
              github-token: ${{ secrets.GITHUB_TOKEN }}
    ```
 
-   The `closed` trigger cancels a running review when the PR is merged or closed.
+   The `closed` trigger cancels a running review when the PR is merged or closed. If you set
+   `concurrency` on the job instead, add a separate job for `closed` in the same group.
 
 3. **Open a non-draft PR.** J-Bot reviews it, and again after each push.
 
@@ -167,8 +168,8 @@ npm run review:local -- --workspace /path/to/repo --base origin/main
 
 - It compares your working tree with the merge-base of `origin/HEAD`, or of
   `origin/main` if that is not set. Uncommitted changes are included; untracked files
-  are listed but not reviewed. Through the [ACP gateway](docs/gateways.md#client), only
-  committed changes are reviewed.
+  are listed but not reviewed. Through the [ACP gateway](docs/gateways.md#client) with a
+  repository and ref set, only committed changes are reviewed.
 - `--base <ref>` or `JBOT_LOCAL_BASE` changes the base. Nothing is fetched for you.
 - `--preview` shows the plan without calling a model.
 - `JBOT_LOCAL_REPORT=true` also writes `.jbot-review/last-run.md`.

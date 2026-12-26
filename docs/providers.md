@@ -33,7 +33,8 @@ These run on the OpenCode server, except `poolside`, which J-Bot calls directly.
 
 - **Kimi:** use `-global` for keys from kimi.ai and `-cn` for keys from kimi.com.
 - **TokenRouter:** set `JBOT_TOKENROUTER_BASE_URL` to override the endpoint. In a
-  workflow, set it in the step's `env`; the published action has no input for it.
+  workflow, set it in the step's `env`. The `tokenrouter-base-url` input exists only in this
+  repository's own `action.yml`, not in the published `pgup-ai/jbot-review-action`.
 
 ### OpenAI-compatible endpoints
 

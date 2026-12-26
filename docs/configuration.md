@@ -6,21 +6,21 @@ Provider credentials are in [Providers](providers.md).
 
 ## Common inputs
 
-| Input                     | Default               | Description                                                                                                                           |
-| ------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`                   | `opencode` default    | `provider/model`, or a comma-separated [pool](#model-pools). Required for `openai-compatible`.                                        |
-| `github-token`            | `${{ github.token }}` | Reads the PR and posts the review.                                                                                                    |
-| `thread-resolution-token` | —                     | Resolves threads and minimizes finished reviews when `github-token` [cannot](review-behavior.md#thread-resolution).                   |
-| `auto-approve`            | `false`               | Approve a clean, mergeable head. See [auto-approval](review-behavior.md#auto-approval).                                               |
-| `min-severity`            | `nit`                 | Lowest severity to post: `P0`, `P1`, `P2`, `P3` or `nit`.                                                                             |
-| `max-findings`            | `0`                   | Cap on posted findings; `0` means no limit.                                                                                           |
-| `include-prior-comments`  | `true`                | Give the reviewer the PR's existing comments. `false` also turns off repeat suppression and automatic thread resolution.              |
-| `dry-run`                 | `false`               | Log the review instead of posting it.                                                                                                 |
-| `fail-on-error`           | `true`                | Fail the job when the review cannot complete. `false` downgrades that to a warning.                                                   |
-| `pr-number`               | —                     | PR to review on `workflow_dispatch`.                                                                                                  |
-| `sdk-engine`              | `opencode`            | `dsh` runs supported DeepSeek models on [DeepSeek Harness](providers.md#deepseek-harness). Read its security note first.              |
-| `opencode-proxy-url`      | —                     | HTTP(S) proxy for OpenCode. Ignored on fork PRs; skipped with a warning when unreachable. When in use, it forces the OpenCode engine. |
-| `provider`                | from `model`          | Deprecated. See [legacy `provider`](#legacy-provider).                                                                                |
+| Input                     | Default               | Description                                                                                                                                        |
+| ------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`                   | `opencode` default    | `provider/model`, or a comma-separated [pool](#model-pools). Required for `openai-compatible`.                                                     |
+| `github-token`            | `${{ github.token }}` | Reads the PR and posts the review.                                                                                                                 |
+| `thread-resolution-token` | —                     | Resolves threads and minimizes finished reviews when `github-token` [cannot](review-behavior.md#thread-resolution).                                |
+| `auto-approve`            | `false`               | Approve a clean, mergeable head. See [auto-approval](review-behavior.md#auto-approval).                                                            |
+| `min-severity`            | `nit`                 | Lowest severity to post: `P0`, `P1`, `P2`, `P3` or `nit`.                                                                                          |
+| `max-findings`            | `0`                   | Cap on posted findings; `0` means no limit.                                                                                                        |
+| `include-prior-comments`  | `true`                | Give the reviewer the PR's existing comments. `false` also stops open threads from suppressing repeats, and turns off automatic thread resolution. |
+| `dry-run`                 | `false`               | Log the review instead of posting it.                                                                                                              |
+| `fail-on-error`           | `true`                | Fail the job when the review cannot complete. `false` downgrades that to a warning.                                                                |
+| `pr-number`               | —                     | PR to review on `workflow_dispatch`.                                                                                                               |
+| `sdk-engine`              | `opencode`            | `dsh` runs supported DeepSeek models on [DeepSeek Harness](providers.md#deepseek-harness). Read its security note first.                           |
+| `opencode-proxy-url`      | —                     | HTTP(S) proxy for OpenCode. Ignored on fork PRs; skipped with a warning when unreachable. When in use, it forces the OpenCode engine.              |
+| `provider`                | from `model`          | Deprecated. See [legacy `provider`](#legacy-provider).                                                                                             |
 
 The old unified `api-key` input is no longer read. Use the provider's own input,
 such as `opencode-api-key`.
@@ -154,16 +154,16 @@ review only.
 
 These have no input. In a workflow, set them in the action step's `env`:
 
-| Variable                    | Default        | Effect                                                                                                                                                                          |
-| --------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `JBOT_RULES_ONLY_TESTS`     | `true`         | New test files get only the guideline pass and are listed in the review. Does not apply when that pass does not run, when `auto-approve` is on, or when the PR adds only tests. |
-| `JBOT_GUIDELINE_SWEEP`      | `false`        | Check guidelines as a follow-up in the main review session instead of a separate one (OpenCode, DeepSeek Harness and CommandCode).                                              |
-| `JBOT_GUIDELINE_RANK`       | ranked         | `legacy` restores the earlier per-file guideline budget.                                                                                                                        |
-| `JBOT_GUIDELINE_WIDEN`      | `auto`         | `full` gives the main review full guideline text when the guideline pass is skipped, instead of an excerpt.                                                                     |
-| `JBOT_VERIFY_OVERLAP_GRACE` | `false`        | Verify main findings as soon as the main review returns; later findings get another batch.                                                                                      |
-| `JBOT_VERIFY_AUX_READY`     | `false`        | With the setting above, start a second verifier once the auxiliary passes finish.                                                                                               |
-| `JBOT_SHARD_CACHE_DIR`      | runner temp    | Where the Action keeps completed review pages for reuse. Empty disables it. Must be outside the checkout.                                                                       |
-| `JBOT_REVIEW_EXPERIMENT`    | `context-pack` | [Experiment preset](experiments.md#presets).                                                                                                                                    |
+| Variable                    | Default        | Effect                                                                                                                                                                                                                                    |
+| --------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `JBOT_RULES_ONLY_TESTS`     | `true`         | New test files get only the guideline pass and are listed in the review. Applies only when that pass runs as its own session (not with `JBOT_GUIDELINE_SWEEP`). Does not apply when `auto-approve` is on, or when the PR adds only tests. |
+| `JBOT_GUIDELINE_SWEEP`      | `false`        | Check guidelines as a follow-up in the main review session instead of a separate one (OpenCode, DeepSeek Harness and CommandCode).                                                                                                        |
+| `JBOT_GUIDELINE_RANK`       | ranked         | `legacy` restores the earlier per-file guideline budget.                                                                                                                                                                                  |
+| `JBOT_GUIDELINE_WIDEN`      | `auto`         | `full` gives the main review full guideline text when the guideline pass is skipped, instead of an excerpt.                                                                                                                               |
+| `JBOT_VERIFY_OVERLAP_GRACE` | `false`        | Verify main findings as soon as the main review returns; later findings get another batch.                                                                                                                                                |
+| `JBOT_VERIFY_AUX_READY`     | `false`        | With the setting above, start a second verifier once the auxiliary passes finish.                                                                                                                                                         |
+| `JBOT_SHARD_CACHE_DIR`      | runner temp    | Where the Action keeps completed review pages for reuse. Empty disables it. Must be outside the checkout.                                                                                                                                 |
+| `JBOT_REVIEW_EXPERIMENT`    | `context-pack` | [Experiment preset](experiments.md#presets).                                                                                                                                                                                              |
 
 Backend-specific variables are in [Providers](providers.md), gateway variables in
 [Gateways](gateways.md), and prompt experiments in

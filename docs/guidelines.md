@@ -26,8 +26,9 @@ incomplete. Local reviews read rules from your working tree.
 The main review gets the most relevant excerpts. The guideline pass gets more and
 checks the diff rule by rule; `enable-guideline-pass: false` turns it off.
 
-If your rules say what `P0`–`P3` mean, J-Bot uses those definitions. Other scales, such as
-Critical/High/Low, are read only as ordinary guidance. Put the definitions in `REVIEW.md`,
+If your rules define severity levels, the reviewer uses them in place of its own. Write them
+as `P0`–`P3`: J-Bot does not recognize other scales, such as Critical/High/Low, as severity
+rules, so verification uses the default levels instead. Put the definitions in `REVIEW.md`,
 another root guideline file, or a document your governance README requires.
 
 Size limits apply, and J-Bot tells the reviewer what was left out:
