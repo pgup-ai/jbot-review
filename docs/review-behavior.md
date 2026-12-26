@@ -72,8 +72,10 @@ posted. It skips those `min-severity` would hide, unless verification could rais
   The comment then says why.
 - **Uncertain** candidates appear under **Unverified concerns** in the review body,
   never as comments. They are left out of severity counts and prevent approval.
-  The next run checks each listed one again, once, if its file's patch has not changed.
-  The body lists up to 10.
+  The body lists up to 10; the rest are in the run logs and, when written,
+  [`unverified-findings.json`](experiments.md#telemetry). The next review that
+  actually runs (not one skipped for an unchanged diff) checks each listed one again,
+  once, if its file's patch has not changed.
 
 ### Where findings appear
 
