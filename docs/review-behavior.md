@@ -27,7 +27,7 @@ core review always, plus API contracts, backend data, frontend, external
 integrations and infrastructure. They focus attention without limiting scope.
 
 Claims about how a library behaves internally must be backed by its types or source in
-the checkout. Otherwise the reviewer is told to leave them out.
+the checkout. Otherwise they are listed under **Unverified concerns**.
 
 ## Follow-up reviews
 
@@ -58,13 +58,13 @@ last completed. The review states when it did.
 
 ## Findings
 
-Severities are `P0`, `P1`, `P2`, `P3` and `nit`. If your guidelines define their
-own severity levels, J-Bot uses those for every finding.
+Severities are `P0`, `P1`, `P2`, `P3` and `nit`. If your guidelines say what
+`P0`–`P3` mean, J-Bot uses those definitions for every finding.
 
 ### Verification
 
 With `verify-findings` on, a separate session checks each candidate before it is
-posted, except those `min-severity` would hide anyway:
+posted. It skips those `min-severity` would hide, unless verification could raise them:
 
 - **Refuted** findings are dropped.
 - **Confirmed** findings are posted. Verification can raise a confirmed P2 bug,
@@ -100,13 +100,15 @@ J-Bot does not repeat a finding that an open thread already covers:
 
 - Non-security findings on design notes and plans (`*-design-note.md`, `*-plan.md`,
   `docs/**/plans/**`) are dropped.
-- Low-confidence P0–P2 findings never block; they become unverified concerns or P3.
+- Low-confidence P0–P2 findings do not block unless verification confirms them, and it then
+  sets their severity.
 - Findings that cite only `TS-6` test-convention rules are rated `nit`, unless they
   concern what a test covers or could miss.
 
 ## What gets posted
 
-The first review of a PR is always posted. Later runs post only when they have
+The first completed review of a PR is posted, even when clean, unless `dry-run` is on or
+the PR was skipped. Later runs post only when they have
 something new, so a clean re-run is usually silent.
 
 The review body gives an advisory verdict:
@@ -128,8 +130,9 @@ finding thread is resolved. It is removed when a new review starts. It needs the
 
 ### Thread resolution
 
-When an earlier finding is fixed, J-Bot replies and resolves its thread. Once every
-thread in a review is resolved, that review is collapsed and minimized.
+When an earlier finding is fixed, J-Bot replies and resolves its thread. A comment that
+lists several locations is not resolved automatically; resolve it yourself once all are
+fixed. When every thread in a review is resolved, that review is collapsed and minimized.
 
 Some `GITHUB_TOKEN`s cannot do this and log
 `Resource not accessible by integration`. Store a PAT or GitHub App token that can

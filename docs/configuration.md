@@ -6,21 +6,21 @@ Provider credentials are in [Providers](providers.md).
 
 ## Common inputs
 
-| Input                     | Default               | Description                                                                                                              |
-| ------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `model`                   | `opencode` default    | `provider/model`, or a comma-separated [pool](#model-pools). Required for `openai-compatible`.                           |
-| `github-token`            | `${{ github.token }}` | Reads the PR and posts the review.                                                                                       |
-| `thread-resolution-token` | —                     | Resolves threads and minimizes finished reviews when `github-token` [cannot](review-behavior.md#thread-resolution).      |
-| `auto-approve`            | `false`               | Approve a clean, mergeable head. See [auto-approval](review-behavior.md#auto-approval).                                  |
-| `min-severity`            | `nit`                 | Lowest severity to post: `P0`, `P1`, `P2`, `P3` or `nit`.                                                                |
-| `max-findings`            | `0`                   | Cap on posted findings; `0` means no limit.                                                                              |
-| `include-prior-comments`  | `true`                | Give the reviewer the PR's existing review comments.                                                                     |
-| `dry-run`                 | `false`               | Log the review instead of posting it.                                                                                    |
-| `fail-on-error`           | `true`                | Fail the job when the review cannot complete. `false` downgrades that to a warning.                                      |
-| `pr-number`               | —                     | PR to review on `workflow_dispatch`.                                                                                     |
-| `sdk-engine`              | `opencode`            | `dsh` runs supported DeepSeek models on [DeepSeek Harness](providers.md#deepseek-harness). Read its security note first. |
-| `opencode-proxy-url`      | —                     | HTTP(S) proxy for OpenCode. Ignored on fork PRs; skipped with a warning when unreachable. Forces the OpenCode engine.    |
-| `provider`                | from `model`          | Deprecated. See [legacy `provider`](#legacy-provider).                                                                   |
+| Input                     | Default               | Description                                                                                                                           |
+| ------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`                   | `opencode` default    | `provider/model`, or a comma-separated [pool](#model-pools). Required for `openai-compatible`.                                        |
+| `github-token`            | `${{ github.token }}` | Reads the PR and posts the review.                                                                                                    |
+| `thread-resolution-token` | —                     | Resolves threads and minimizes finished reviews when `github-token` [cannot](review-behavior.md#thread-resolution).                   |
+| `auto-approve`            | `false`               | Approve a clean, mergeable head. See [auto-approval](review-behavior.md#auto-approval).                                               |
+| `min-severity`            | `nit`                 | Lowest severity to post: `P0`, `P1`, `P2`, `P3` or `nit`.                                                                             |
+| `max-findings`            | `0`                   | Cap on posted findings; `0` means no limit.                                                                                           |
+| `include-prior-comments`  | `true`                | Give the reviewer the PR's existing comments. `false` also turns off repeat suppression and automatic thread resolution.              |
+| `dry-run`                 | `false`               | Log the review instead of posting it.                                                                                                 |
+| `fail-on-error`           | `true`                | Fail the job when the review cannot complete. `false` downgrades that to a warning.                                                   |
+| `pr-number`               | —                     | PR to review on `workflow_dispatch`.                                                                                                  |
+| `sdk-engine`              | `opencode`            | `dsh` runs supported DeepSeek models on [DeepSeek Harness](providers.md#deepseek-harness). Read its security note first.              |
+| `opencode-proxy-url`      | —                     | HTTP(S) proxy for OpenCode. Ignored on fork PRs; skipped with a warning when unreachable. When in use, it forces the OpenCode engine. |
+| `provider`                | from `model`          | Deprecated. See [legacy `provider`](#legacy-provider).                                                                                |
 
 The old unified `api-key` input is no longer read. Use the provider's own input,
 such as `opencode-api-key`.
@@ -101,16 +101,16 @@ model: opencode/deepseek-v4.1-flash,openai/gpt-6-luna
 `model-options` sets the main model's effort. An explicit value wins, within what
 the model accepts. Otherwise the default is `low`, except:
 
-| Model                                                                     | Default                                                               |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Muse Spark 1.3 Contributor on `opencode-go` or `commandcode`              | `high` for the main review only                                       |
-| `hy4-flash` and `hy4-flash-free` on `opencode-go`                         | `high` for the main review only                                       |
-| Muse Ember 1.1, `openai/gpt-6.1-terra`, Claude Haiku 5 and later          | `high`                                                                |
-| Space Bunny                                                               | `high`; on CommandCode, `medium` for diffs over 20 KB                 |
-| GLM 5.3 and GLM 5.3 Flash                                                 | Always `high`, even when set explicitly; `low` for the guideline pass |
-| DeepSeek V4 and V4.1 on `opencode` or `opencode-go`; V4.1 Flash on `vibe` | Always `low`                                                          |
-| `poolside`                                                                | The provider's own default                                            |
-| `openai-compatible`                                                       | Not sent                                                              |
+| Model                                                                                                           | Default                                                               |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Muse Spark 1.3 Contributor on `opencode-go` or `commandcode`                                                    | `high` for the main review only                                       |
+| `hy4-flash` and `hy4-flash-free` on `opencode-go`                                                               | `high` for the main review only                                       |
+| Muse Ember 1.1, `openai/gpt-6.1-terra`, and Claude Haiku 5 or later on `anthropic`, `opencode` or `opencode-go` | `high`                                                                |
+| Space Bunny                                                                                                     | `high`; on CommandCode, `medium` for diffs over 20 KB                 |
+| GLM 5.3 and GLM 5.3 Flash                                                                                       | Always `high`, even when set explicitly; `low` for the guideline pass |
+| DeepSeek V4 and V4.1 on `opencode` or `opencode-go`; V4.1 Flash on `vibe`                                       | Always `low`                                                          |
+| `poolside`                                                                                                      | The provider's own default                                            |
+| `openai-compatible`                                                                                             | Not sent                                                              |
 
 Verification runs at `low`, or one tier below a higher main effort. The guideline
 pass runs at `low` or the nearest supported tier.
@@ -120,8 +120,8 @@ Backends differ in how they take it:
 - **Claude models** on `anthropic`, `opencode` and `opencode-go` receive it as
   `effort`. An explicit `effort` option is sent unchanged, so an unsupported level
   fails at the provider.
-- **CommandCode** maps it to the CLI's tiers. MiMo v2.6 models have no adjustable
-  effort there.
+- **CommandCode** maps it to the CLI's tiers for models J-Bot knows. Others, and MiMo
+  v2.6, keep the CLI's default even when you set an effort.
 - **Mistral Vibe** passes it as `--thinking`.
 - **Devin** encodes effort in the model id, such as `devin/swe-2-high`.
 - **Codex** takes it in brackets: `codex/gpt-6-astra[high]`.
@@ -129,7 +129,7 @@ Backends differ in how they take it:
 
 ### Legacy `provider`
 
-Setting `provider` pins it: a matching `provider/` prefix is stripped from the
+Setting `provider` (`PROVIDER` for local review and the webhook app) pins it: a matching `provider/` prefix is stripped from the
 model, and any other prefix is treated as part of the model id. It exists for old
 configurations. New ones should qualify `model` and leave it unset.
 
@@ -144,7 +144,9 @@ Local review and the webhook app read `MODEL` and the provider variables in
 `JBOT_REVIEW_SHARDS`, `JBOT_DYNAMIC_FANOUT`, `JBOT_MODEL_OPTIONS`,
 `JBOT_PROMPT_CACHE`, `JBOT_SKIP_DOC_ONLY`, `JBOT_MAX_CONCURRENT_SESSIONS`,
 `JBOT_REVIEW_TELEMETRY`, `JBOT_EVIDENCE_QUOTES` and `JBOT_SDK_ENGINE`.
-`JBOT_SKIP_UNCHANGED` applies to the webhook app only.
+`JBOT_SKIP_UNCHANGED` applies to the webhook app only. `JBOT_LOCAL_BASE` (default base
+ref) and `JBOT_LOCAL_REPORT=true` (write `.jbot-review/last-run.md`) apply to local
+review only.
 
 These have no input. In a workflow, set them in the action step's `env`:
 

@@ -6,7 +6,8 @@ them on another machine's agent (**ACP gateway**).
 ## Observer gateway
 
 The observer records agent sessions and streams them to a web viewer. It covers
-sessions that use the [Agent Client Protocol](https://agentclientprotocol.com).
+`cursor`, `codex` and `kilo` sessions, plus `devin` through the ACP gateway. OpenCode
+sessions do not appear.
 
 > **Journals contain prompts and diffs.** Use only a gateway you control, for
 > repositories you own. Credentials are not sent.
@@ -22,10 +23,10 @@ npm run gateway
 npm run gateway:demo
 ```
 
-To watch a real review:
+To watch a real review with one of those providers:
 
 ```bash
-JBOT_OBSERVER_URL=http://127.0.0.1:8790 npm run review:local
+JBOT_OBSERVER_URL=http://127.0.0.1:8790 MODEL=codex/default npm run review:local
 ```
 
 | Reviewer variable     | Purpose                                                   |
@@ -52,8 +53,9 @@ process manager. [`deploy/observer`](../deploy/observer/README.md) has a full ex
 
 ## ACP gateway
 
-The ACP gateway runs a review on an agent hosted by a **companion** on another
-machine, so the agent's credentials never leave it. It serves `devin`, `cursor`,
+The gateway runs a review on an agent hosted by a **companion** on another machine, over
+the [Agent Client Protocol](https://agentclientprotocol.com). The agent's credentials
+never leave that machine. It serves `devin`, `cursor`,
 `codex` and `kilo`. Other providers ignore it.
 
 ### Companion
@@ -91,15 +93,17 @@ Run this where the review starts:
 JBOT_ACP_GATEWAY_URL=https://observer.example.com \
 JBOT_ACP_GATEWAY_TOKEN=<JBOT_GATEWAY_TOKEN> \
 JBOT_ACP_GATEWAY_ENDPOINT=laptop \
+JBOT_ACP_GATEWAY_REPO=https://github.com/<owner>/<repo>.git \
+JBOT_ACP_GATEWAY_REF=<branch or SHA> \
 MODEL=devin/default npm run review:local
 ```
 
-`JBOT_ACP_GATEWAY_URL` turns routing on; the token and endpoint are then required. The
-companion clones the repository itself, so a routed review covers committed `HEAD`,
-not uncommitted changes. Push first.
+`JBOT_ACP_GATEWAY_URL` turns routing on; the token and endpoint are then required. The companion clones
+`JBOT_ACP_GATEWAY_REPO` itself, so a local review then covers committed `HEAD`, not
+uncommitted changes. Push first. Without the repo and ref, the agent works in an empty
+directory and sees only the prompt.
 
-In CI, also pass the clone URL, head and base as `JBOT_ACP_GATEWAY_REPO`,
-`JBOT_ACP_GATEWAY_REF` and `JBOT_ACP_GATEWAY_BASE`, as
+In CI, set the ref to the PR head and also pass `JBOT_ACP_GATEWAY_BASE`, as
 [this repository's workflow](../.github/workflows/jbot-review.yml) does.
 `JBOT_ACP_GATEWAY_RUN` names the run.
 

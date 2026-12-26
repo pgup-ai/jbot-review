@@ -187,10 +187,11 @@ are right.
 
 - **Your code goes to the provider you choose.** J-Bot runs on your runner, but the diff
   and the files it reads are sent to that model.
-- **PR text can try to manipulate the reviewer.** The default backend cannot edit files
-  or use web tools, and its tools cannot see your provider keys.
-- **Some backends are for trusted PRs only:** `cline`, `cline-pass`, `vibe`, and
-  `sdk-engine: dsh`. See [what each backend can access](docs/providers.md#security).
+- **PR text can try to manipulate the reviewer.** The default backend has no edit or
+  web tools and hides your provider keys from its shell, but the shell is not a security
+  boundary.
+- **Some backends are for trusted PRs only:** `cline`, `cline-pass`, `codex`,
+  `cursor`, `kilo`, `vibe`, and `sdk-engine: dsh`. See [what each backend can access](docs/providers.md#security).
 - **PRs from forks get no secrets** by default, so J-Bot cannot review them with your
   key. See
   [GitHub's documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).

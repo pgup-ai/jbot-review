@@ -32,8 +32,8 @@ These run on the OpenCode server, except `poolside`, which J-Bot calls directly.
 | `poolside`              | `poolside/laguna-s-2.1`                                         | `poolside-api-key`          | `POOLSIDE_API_KEY`               |
 
 - **Kimi:** use `-global` for keys from kimi.ai and `-cn` for keys from kimi.com.
-- **TokenRouter:** set `JBOT_TOKENROUTER_BASE_URL` to override the endpoint. The
-  public action does not expose the `tokenrouter-base-url` input.
+- **TokenRouter:** set `JBOT_TOKENROUTER_BASE_URL` to override the endpoint. In a
+  workflow, set it in the step's `env`; the published action has no input for it.
 
 ### OpenAI-compatible endpoints
 
@@ -118,11 +118,11 @@ Keep JSON credentials on one line in `.env`; `npm run env:minify-auth` does that
 Three inputs accept a comma-separated list. J-Bot reads each key's usage at the
 start of the run and picks one:
 
-| Input                    | Picks the key with                                                       | When every key is spent                                                             |
-| ------------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `opencode-api-key`       | The most `opencode-go` monthly allowance left per day until its reset    | Prefers one that bills overage to credit. Reading usage needs the `all` permission. |
-| `commandcode-access-key` | The largest share of its weekly limit left                               | Stops the run. It also stops when no key's usage can be read.                       |
-| `mistral-api-key`        | The largest share left of the API (`mistral`) or Vibe (`vibe`) allowance | Uses a pay-as-you-go key if there is one; otherwise rejects the model.              |
+| Input                    | Picks the key with                                                       | When every key is spent                                                                        |
+| ------------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `opencode-api-key`       | The most `opencode-go` monthly allowance left per day until its reset    | Prefers one that bills overage to credit. Reading usage needs the `all` permission.            |
+| `commandcode-access-key` | The largest share of its weekly limit left                               | Stops the run. It also stops when no key's usage can be read.                                  |
+| `mistral-api-key`        | The largest share left of the API (`mistral`) or Vibe (`vibe`) allowance | Uses a pay-as-you-go key, then one whose usage could not be read; otherwise rejects the model. |
 
 If Mistral refuses a request for billing, J-Bot retries it with the next key.
 
@@ -131,15 +131,16 @@ If Mistral refuses a request for billing, J-Bot retries it with the next key.
 J-Bot runs a model over text a PR author controls. Backends differ in what a
 prompt injection could reach:
 
-| Backend                                                  | Access                                                                                                                                       |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| OpenCode (default)                                       | Reads the checkout and runs allowlisted shell commands. Edits and web tools are denied, and provider keys are kept out of tool environments. |
-| `poolside`, `grok`                                       | No checkout access; they see only the supplied prompt.                                                                                       |
-| `qoder`                                                  | Reads and searches the checkout. No shell, writes or web.                                                                                    |
-| `codex`, `cursor`, `devin`, `kilo`, `commandcode`, `dim` | Run in their own read-only or plan modes.                                                                                                    |
-| **DeepSeek Harness** (`sdk-engine: dsh`)                 | **Trusted PRs only.** Can read runner secrets and reach the network.                                                                         |
-| **`cline`, `cline-pass`**                                | **Trusted PRs only.** Every tool is auto-approved, including shell and writes, and the checkout's `.cline/hooks` and `.clinerules` load.     |
-| **`vibe`**                                               | **Trusted PRs only.** Runs in the checkout with an auto-approved shell, so it can change the workspace and read `MISTRAL_API_KEY`.           |
+| Backend                                  | Access                                                                                                                                                                                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenCode (default)                       | Reads the checkout and runs shell commands. Common mutating, interpreter and download commands are blocked, which stops accidents, not a determined injection. Edit and web tools are off, and provider keys are left out of tool environments. |
+| `poolside`, `grok`                       | No checkout access; they see only the supplied prompt.                                                                                                                                                                                          |
+| `qoder`                                  | Reads and searches the checkout. No shell, writes or web.                                                                                                                                                                                       |
+| `devin`, `commandcode`, `dim`            | Run in their own read-only or plan modes.                                                                                                                                                                                                       |
+| **`codex`, `cursor`, `kilo`**            | **Trusted PRs only.** Run in their own read-only or plan modes, but inherit the runner's environment, including the GitHub token and provider keys.                                                                                             |
+| **DeepSeek Harness** (`sdk-engine: dsh`) | **Trusted PRs only.** Can read runner secrets and reach the network.                                                                                                                                                                            |
+| **`cline`, `cline-pass`**                | **Trusted PRs only.** Every tool is auto-approved, including shell and writes, and the checkout's `.cline/hooks` and `.clinerules` load.                                                                                                        |
+| **`vibe`**                               | **Trusted PRs only.** Runs in the checkout with an auto-approved shell, so it can change the workspace and read `MISTRAL_API_KEY`.                                                                                                              |
 
 CLI credentials are written to temporary homes and removed after the run, or
 passed only through the environment. GitHub does not give secrets to

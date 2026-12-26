@@ -6,7 +6,8 @@ is needed beyond the files themselves.
 ## Files it reads
 
 - `AGENTS.md`, `REVIEW.md`, `CLAUDE.md`, `CONTRIBUTING.md`
-- `TECHNICAL_STANDARDS.md`, `ARCHITECTURE.md`
+- `TECHNICAL_STANDARDS.md`, `ARCHITECTURE.md`, `DESIGN.md`, `DECISIONS.md`
+- `.github/copilot-instructions.md`
 - `.cursorrules`, `.windsurfrules`, `.cursor/BUGBOT.md`, `.cursor/rules/*.{md,mdc}`
 - `.coderabbit.yaml`, `.coderabbit.yml`, `greptile.json`
 - `.pr-governance/README.md` and the Markdown documents it references
@@ -16,16 +17,17 @@ directories are read too. `.mdc` rules whose path scope does not match the PR ar
 skipped. Documents referenced from the other files are listed for the reviewer to
 open if needed.
 
-Rules are read from the PR's **base**, so a PR cannot change the rules that judge
-it. If they cannot be read, the review runs without them and reports itself
-incomplete.
+On a pull request, rules are read from its **base**, so a PR cannot change the rules that
+judge it. If they cannot be read, the review runs without them and reports itself
+incomplete. Local reviews read rules from your working tree.
 
 ## How they are used
 
 The main review gets the most relevant excerpts. The guideline pass gets more and
 checks the diff rule by rule; `enable-guideline-pass: false` turns it off.
 
-If your rules define severity levels, J-Bot uses them. Put them in `REVIEW.md`,
+If your rules say what `P0`–`P3` mean, J-Bot uses those definitions. Other scales, such as
+Critical/High/Low, are read only as ordinary guidance. Put the definitions in `REVIEW.md`,
 another root guideline file, or a document your governance README requires.
 
 Size limits apply, and J-Bot tells the reviewer what was left out:
@@ -37,9 +39,9 @@ Size limits apply, and J-Bot tells the reviewer what was left out:
 | Given to the guideline pass   | 96 KB  |
 | Given to the main review      | 24 KB  |
 
-Over the limit, rules are ranked: those you [route](#routing-rules-to-paths) first,
-then `REVIEW.md` and required governance documents, then sections that mention the
-changed paths.
+Over the limit, the guideline pass takes [routed](#routing-rules-to-paths) rule IDs first,
+then `REVIEW.md` and required governance documents, then routed files and sections that
+mention the changed paths.
 
 ## Routing rules to paths
 

@@ -61,14 +61,14 @@ JBOT_REVIEW_EXPERIMENT=context-pack npm run review:local -- --base origin/main
 Copy `.jbot-review/telemetry.jsonl` between runs. Repeated runs of one configuration
 vary, so a single pair proves little.
 
-| Command                                                                   | Use                                                                                      |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `npm run performance:review -- a.jsonl b.jsonl`                           | Compare timing, coverage and tokens from telemetry files.                                |
-| `npm run benchmark:review`                                                | Score recall and precision. See the [corpus contract](../plan/review-quality-corpus.md). |
-| `npm run judge:findings`                                                  | Score local findings against reference comments.                                         |
-| `npm run replay:context-pack`                                             | Score context packs offline.                                                             |
-| `npm run evidence:baseline -- --trace "$JBOT_TRANSCRIPT_DIR"`             | Analyze what a run read.                                                                 |
-| `node --env-file=.env --import tsx scripts/incremental-review-compare.ts` | Compare full and incremental reviews without posting.                                    |
+| Command                                                                                         | Use                                                                                      |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `npm run performance:review -- a.jsonl b.jsonl`                                                 | Compare timing, coverage and tokens from telemetry files.                                |
+| `npm run benchmark:review`                                                                      | Score recall and precision. See the [corpus contract](../plan/review-quality-corpus.md). |
+| `npm run judge:findings -- --references refs.json --results results.json --judge-model <model>` | Score local findings against reference comments.                                         |
+| `npm run replay:context-pack -- --runs runs.jsonl --repo /path/to/clone`                        | Score context packs offline.                                                             |
+| `npm run evidence:baseline -- --trace "$JBOT_TRANSCRIPT_DIR"`                                   | Analyze what a run read.                                                                 |
+| `node --env-file=.env --import tsx scripts/incremental-review-compare.ts`                       | Compare full and incremental reviews without posting.                                    |
 
 `JBOT_TRANSCRIPT_DIR` saves OpenCode session transcripts. Its `evidence-trace.jsonl`
 is **not sanitized**: it holds full prompts, source and tool calls.
