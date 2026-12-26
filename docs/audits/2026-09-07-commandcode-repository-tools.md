@@ -434,7 +434,7 @@ P1 retained and full finder coverage. Local logs and results are retained under
 Run `34183061911` completed its selected passes, but never launched interactions:
 the incremental reducer trusted the reviewed-head marker from an earlier run
 whose interactions pass had aborted. Removed that reducer and its now-unused
-removed-export scanner. The maintained [rerun policy](../../README.md#project-guidelines)
+removed-export scanner. The maintained [rerun policy](../review-behavior.md#follow-up-reviews)
 requires explicit completion evidence; the full-diff dynamic fan-out and
 main-shard cache were preserved. OpenCode and Pi auxiliary repair failures were
 moved to the runner's existing fail-open handler so failed repair no longer

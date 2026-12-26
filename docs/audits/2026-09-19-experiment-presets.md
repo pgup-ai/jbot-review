@@ -3,7 +3,7 @@
 ## Decision at the time of this audit
 
 This decision predates the branch default changing to `diff-batches`. For current
-controls, see the [README](../../README.md#review-experiment-preset). The required
+controls, see the [presets](../experiments.md#presets). The required
 full-corpus gate for that default change remains a separate merge requirement.
 
 The recommendation was `JBOT_REVIEW_EXPERIMENT=off` in production. None of these

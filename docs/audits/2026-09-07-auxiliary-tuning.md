@@ -89,7 +89,7 @@ route capabilities differ. Neither recall nor precision was established; the
 verifier and GitHub-specific auxiliary checks were not exercised. No success-rate,
 tail-percentile, or model-ranking claim is justified by three attempts per route.
 
-Raw local artifacts and their run-ID mapping are retained outside the repository. See [Comparing review runs](../../README.md#comparing-review-runs)
+Raw local artifacts and their run-ID mapping are retained outside the repository. See [Comparing review runs](../experiments.md#comparing-runs)
 for the report command and interpretation.
 
 ## Decision
