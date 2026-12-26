@@ -47,6 +47,7 @@ For the most thorough review on a provider tier that allows concurrency:
 
 ```yaml
 review-passes: '3'
+dynamic-fanout: 'false'
 review-shards: '0'
 max-concurrent-sessions: '6'
 ```

@@ -100,7 +100,8 @@ can run in code instead of a model. Commit the checks as
 2. **Review every check, then commit it in `shadow` mode.** Shadow checks post
    nothing. Reviews log `Rule checks (shadow)` with how many matches had a guideline
    finding within three lines. That compares locations only, so confirm the finding
-   cites the same rule.
+   cites the same rule. The guideline pass must have run: it is skipped on a small
+   low-risk first review unless `dynamic-fanout` is `false`.
 
 3. **Switch a check to `enforce`** once they agree. Matches are then posted, and the
    guideline pass skips that rule in the files the check covers.

@@ -165,7 +165,8 @@ npm run review:local -- --workspace /path/to/repo --base origin/main
 
 - It compares your working tree with the merge-base of `origin/HEAD`, or of
   `origin/main` if that is not set. Uncommitted changes are included; untracked files
-  are listed but not reviewed.
+  are listed but not reviewed. Through the [ACP gateway](docs/gateways.md#client), only
+  committed changes are reviewed.
 - `--base <ref>` or `JBOT_LOCAL_BASE` changes the base. Nothing is fetched for you.
 - `--preview` shows the plan without calling a model.
 - `JBOT_LOCAL_REPORT=true` also writes `.jbot-review/last-run.md`.
@@ -188,8 +189,8 @@ are right.
 - **Your code goes to the provider you choose.** J-Bot runs on your runner, but the diff
   and the files it reads are sent to that model.
 - **PR text can try to manipulate the reviewer.** The default backend has no edit or
-  web tools and hides your provider keys from its shell, but the shell is not a security
-  boundary.
+  web tools and leaves provider keys out of its shell environment, but the shell is not a
+  security boundary and can read files on the machine, such as a local `.env`.
 - **Some backends are for trusted PRs only:** `cline`, `cline-pass`, `codex`,
   `cursor`, `kilo`, `vibe`, and `sdk-engine: dsh`. See [what each backend can access](docs/providers.md#security).
 - **PRs from forks get no secrets** by default, so J-Bot cannot review them with your

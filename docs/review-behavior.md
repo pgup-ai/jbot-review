@@ -72,7 +72,8 @@ posted. It skips those `min-severity` would hide, unless verification could rais
   The comment then says why.
 - **Uncertain** candidates appear under **Unverified concerns** in the review body,
   never as comments. They are left out of severity counts and prevent approval.
-  The next run checks each one again, once, if its file's patch has not changed.
+  The next run checks each listed one again, once, if its file's patch has not changed.
+  The body lists up to 10.
 
 ### Where findings appear
 
