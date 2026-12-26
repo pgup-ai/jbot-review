@@ -64,7 +64,7 @@ vary, so a single pair proves little.
 | Command                                                                                         | Use                                                                                      |
 | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `npm run performance:review -- a.jsonl b.jsonl`                                                 | Compare timing, coverage and tokens from telemetry files.                                |
-| `npm run benchmark:review`                                                                      | Score recall and precision. See the [corpus contract](../plan/review-quality-corpus.md). |
+| `npm run benchmark:review -- --manifest manifest.json --output <directory>`                     | Score recall and precision. See the [corpus contract](../plan/review-quality-corpus.md). |
 | `npm run judge:findings -- --references refs.json --results results.json --judge-model <model>` | Score local findings against reference comments.                                         |
 | `npm run replay:context-pack -- --runs runs.jsonl --repo /path/to/clone`                        | Score context packs offline.                                                             |
 | `npm run evidence:baseline -- --trace "$JBOT_TRANSCRIPT_DIR"`                                   | Analyze what a run read.                                                                 |

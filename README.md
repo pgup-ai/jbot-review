@@ -65,8 +65,10 @@ To teach it your team's rules, add an `AGENTS.md` or `REVIEW.md`. See
    dropped, and unconfirmed ones are listed apart.
 4. J-Bot posts what is new, and resolves earlier threads you have fixed.
 
-After a small push it may review only the affected files. It never blocks a merge by
-itself, and approves only if you turn on `auto-approve`. See
+After a small push it may review only the affected files. Findings never block a merge
+by themselves, but a review that cannot finish fails its job, which blocks the merge if
+you made it a required check (see [`fail-on-error`](docs/configuration.md)).
+J-Bot approves only if you turn on `auto-approve`. See
 [Review behavior](docs/review-behavior.md).
 
 ### One-off reviews
