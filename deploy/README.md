@@ -32,14 +32,15 @@ the worker executes untrusted PR code via opencode's `bash`.)
 
 ## Prerequisites
 
-- A VPS with **Node 22.19+** (the `engines` floor the pi SDK sets), **git**, and
+- A VPS with **Node 22.19+** (the `engines` floor in `package.json`), **git**, and
   **opencode** (`npm i -g @opencode/cli@2.5.0`). The existing CloudCone box
   (`ssh jbot-vps`, `/opt/jbot-review`) has git and opencode; check `node -v`
   against the floor before deploying.
 - **dsh** (`npm i -g @deepseek-ai/dsh@0.2.2-rc.1`, which needs **Node 24.9+**) to run opencode/opencode-go
-  DeepSeek models on DeepSeek Harness, the default engine for them; without it,
-  or without Landlock or bwrap on the host, those reviews fall back to opencode
-  and log why.
+  DeepSeek models on DeepSeek Harness, which needs `JBOT_SDK_ENGINE=dsh` in the
+  worker env and only suits repositories whose PR authors you trust
+  ([why](../docs/providers.md#deepseek-harness)). Without the binary, or without
+  Landlock or bwrap on the host, those reviews fall back to opencode and log why.
 - The **control plane reachable over HTTPS** — the `jbot-review-app` API exposing
   `/internal/jobs/*` (deployed to Render, or fronted by a `cloudflared` tunnel for
   local testing). The worker **rejects non-`https://`** URLs (localhost allowed).
