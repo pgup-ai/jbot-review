@@ -56,10 +56,13 @@ On free or throttled tiers, keep `review-shards: '1'` and lower the concurrency.
 
 ## Outputs
 
-| Output            | Value                                                                                                                                                                       |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `findings-posted` | Findings and unverified concerns that no earlier J-Bot review listed. Unset when the review fails before posting.                                                           |
-| `terminal-state`  | `completed`; `partial` when the main review was cut off and its partial results were posted; or `failed`. A partial review fails the job unless `fail-on-error` is `false`. |
+| Output            | Value                                                                                                                                                                                                                                     |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `findings-posted` | Findings and unverified concerns that no earlier J-Bot review listed, posted or, in a dry run, logged. Unset when the review is skipped or fails before posting.                                                                          |
+| `terminal-state`  | `completed`, also when the review was skipped or a supporting pass failed; `partial` when the main review was cut off and its partial results were posted; or `failed`. A partial review fails the job unless `fail-on-error` is `false`. |
+
+`completed` does not prove full coverage. Check the review's coverage notice or
+[telemetry](experiments.md#telemetry).
 
 ## Choosing a model
 
