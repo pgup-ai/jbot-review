@@ -198,6 +198,9 @@ describe('extractRuleSection', () => {
       '  ```',
       '- (1.00)',
       '  ```',
+      '```',
+      'another example',
+      '```',
       '',
       'Examples:',
     ].join('\n');

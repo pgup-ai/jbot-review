@@ -197,7 +197,7 @@ function extractRuleBullet(lines: string[], id: string): string | undefined {
       line.search(/\S/) <= indent &&
       // Inside a fence the item opened, unindented example lines still belong to it.
       (fenced[index]
-        ? !fenced[index - 1]
+        ? fenced[index] === 'open'
         : !lines[index - 1].trim() || /^\s*(?:[-*+]|\d+[.)]|#{1,6})\s/.test(line)),
   );
   return lines
@@ -207,12 +207,12 @@ function extractRuleBullet(lines: string[], id: string): string | undefined {
 }
 
 /** Which lines sit in ``` / ~~~ fences: headings and rules there are examples, not policy. */
-function fencedLines(lines: readonly string[]): boolean[] {
+function fencedLines(lines: readonly string[]): ('open' | 'inside' | undefined)[] {
   // CommonMark fence rules: at most 3 spaces of indent; a fence closes only on a
   // bare run of the SAME character at least as long as the opener — so
   // ` ```example `, a `~~~` in a ``` block, and a shorter ``` in a ```` block all
   // fail to close it.
-  const fenced: boolean[] = [];
+  const fenced: ('open' | 'inside' | undefined)[] = [];
   let fenceChar: '`' | '~' | undefined;
   let fenceLen = 0;
   for (const line of lines) {
@@ -221,13 +221,13 @@ function fencedLines(lines: readonly string[]): boolean[] {
     const char = run?.[0] as '`' | '~' | undefined;
     if (fenceChar === undefined) {
       const opens = char !== undefined && (char === '~' || !m![2].includes('`'));
-      fenced.push(opens);
+      fenced.push(opens ? 'open' : undefined);
       if (opens) {
         fenceChar = char;
         fenceLen = run!.length;
       }
     } else {
-      fenced.push(true);
+      fenced.push('inside');
       if (char === fenceChar && run!.length >= fenceLen && m![2].trim() === '') {
         fenceChar = undefined;
       }

@@ -1458,10 +1458,8 @@ export async function discoverGuidelineDocs(
 
   /** The docs the governance README lists for every review. */
   function requiredReading(readme: string): string[] {
-    // List by list: extraction puts every backticked path ahead of every link.
-    return REVIEW_READING.flatMap((title) =>
-      extractMarkdownDocumentReferences(selectGuidelineSections(readme, [title]) ?? ''),
-    ).flatMap((reference) => {
+    const reading = REVIEW_READING.map((title) => selectGuidelineSections(readme, [title]) ?? '');
+    return extractMarkdownDocumentReferences(reading.join('\n')).flatMap((reference) => {
       const path = resolveMarkdownReference(cwd, governanceDir, reference);
       return path ? [relative(cwd, path)] : [];
     });
@@ -2452,18 +2450,13 @@ export function selectFinderGuidelineText(params: {
   });
 }
 
+/** In document order: a reading list's order ranks its docs. */
 function extractMarkdownDocumentReferences(markdown: string): string[] {
-  const references: string[] = [];
   const patterns = [/`([^`\n]+\.md(?:#[^`\n]+)?)`/gi, /\[[^\]]+\]\(([^)\s]+\.md(?:#[^)]+)?)\)/gi];
-
-  for (const pattern of patterns) {
-    for (const match of markdown.matchAll(pattern)) {
-      const reference = match[1]?.trim();
-      if (reference) references.push(reference);
-    }
-  }
-
-  return [...new Set(references)];
+  const matches = patterns
+    .flatMap((pattern) => [...markdown.matchAll(pattern)])
+    .sort((a, b) => a.index - b.index);
+  return [...new Set(matches.map((match) => match[1].trim()))];
 }
 
 function resolveMarkdownReference(

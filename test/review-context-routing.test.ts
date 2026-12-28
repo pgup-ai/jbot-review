@@ -631,6 +631,7 @@ describe('discoverGuidelineDocs with diff routing', () => {
         '### PR review',
         'Also read:',
         '- [the checklist](review/CHECKLIST.md)',
+        '- `../REVIEW.md`',
       ].join('\n'),
     );
     writeFileSync(join(root, 'AGENTS.md'), '# Agents\nKeep changes small.');
@@ -650,6 +651,7 @@ describe('discoverGuidelineDocs with diff routing', () => {
     // The PR review list first: a full budget cuts from the other end.
     assert.deepEqual(discovered.required, [
       '.pr-governance/review/CHECKLIST.md',
+      'REVIEW.md',
       'AGENTS.md',
       '.pr-governance/design/SEAMS.md',
     ]);
