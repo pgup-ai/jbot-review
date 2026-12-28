@@ -342,7 +342,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     models: OPENCODE_ZEN_MODELS,
   },
   deepseek: {
-    defaultModel: 'deepseek/deepseek-v4-flash',
+    defaultModel: 'deepseek/deepseek-flash',
     keyEnv: 'DEEPSEEK_API_KEY',
     keyInput: 'deepseek-api-key',
   },

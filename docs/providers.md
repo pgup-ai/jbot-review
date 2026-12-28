@@ -14,7 +14,7 @@ These run on the OpenCode server, except `poolside`, which J-Bot calls directly.
 | ----------------------- | --------------------------------------------------------------- | --------------------------- | -------------------------------- |
 | `opencode`              | `opencode/deepseek-v4.1-flash`                                  | `opencode-api-key`          | `OPENCODE_API_KEY`               |
 | `opencode-go`           | `opencode-go/deepseek-v4.1-flash`                               | `opencode-api-key`          | `OPENCODE_API_KEY`               |
-| `deepseek`              | `deepseek/deepseek-v4-flash`                                    | `deepseek-api-key`          | `DEEPSEEK_API_KEY`               |
+| `deepseek`              | `deepseek/deepseek-flash`                                       | `deepseek-api-key`          | `DEEPSEEK_API_KEY`               |
 | `openai`                | `openai/gpt-6-luna`                                             | `openai-api-key`            | `OPENAI_API_KEY`                 |
 | `openai-compatible`     | none; `model` is required                                       | `openai-compatible-api-key` | `JBOT_OPENAI_COMPATIBLE_API_KEY` |
 | `anthropic`             | `anthropic/claude-sonnet-4-6`                                   | `anthropic-api-key`         | `ANTHROPIC_API_KEY`              |

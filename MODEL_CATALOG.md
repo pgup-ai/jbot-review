@@ -14,7 +14,7 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 
 | Provider                | Catalog              |  Models | J-Bot default                                                   |
 | ----------------------- | -------------------- | ------: | --------------------------------------------------------------- |
-| `deepseek`              | Models.dev           |       4 | `deepseek/deepseek-v4-flash`                                    |
+| `deepseek`              | Models.dev           |       4 | `deepseek/deepseek-flash`                                       |
 | `openai`                | Models.dev           |      50 | `openai/gpt-6-luna`                                             |
 | `anthropic`             | Models.dev           |      15 | `anthropic/claude-sonnet-4-6`                                   |
 | `google`                | Models.dev           |      39 | `google/gemini-3.8-flash`                                       |
@@ -49,10 +49,10 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 
 ### `deepseek`
 
-4 model IDs. Default: `deepseek/deepseek-v4-flash`.
+4 model IDs. Default: `deepseek/deepseek-flash`.
 
-- `deepseek/deepseek-flash`
-- `deepseek/deepseek-v4-flash` **(default)**
+- `deepseek/deepseek-flash` **(default)**
+- `deepseek/deepseek-v4-flash`
 - `deepseek/deepseek-v4-flash-vision-exp`
 - `deepseek/deepseek-v4-pro`
 
