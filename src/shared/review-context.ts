@@ -1154,8 +1154,9 @@ const MAX_GUIDELINE_FRAGMENT_BYTES = 4 * 1024;
 // per-file guideline cap); only the extracted section is charged to the budget.
 const MAX_RULE_DOC_BYTES = 512 * 1024;
 const MAX_PARENT_RULE_BYTES = 2 * 1024;
-// The governance README's base reading chain and the list its "PR review" entry adds to it.
-const REVIEW_READING = ['Architecture-sensitive implementation or refactor', 'PR review'];
+// The governance README's PR review list, then the base reading chain it adds to; a full budget
+// keeps the earlier docs.
+const REVIEW_READING = ['PR review', 'Architecture-sensitive implementation or refactor'];
 
 // Routes are PR-controlled and can cite hundreds of sections with arbitrarily
 // long dotted ids, so their omission metadata needs its own bound.

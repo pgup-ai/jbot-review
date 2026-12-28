@@ -642,10 +642,11 @@ describe('discoverGuidelineDocs with diff routing', () => {
       `# Checklist\n${'Check every item. '.repeat(400)}\n## Severity\nTest-helper findings are nit.`,
     );
     const discovered = await discoverGuidelineDocs(root, ['src/check.ts']);
+    // The PR review list first: a full budget cuts from the other end.
     assert.deepEqual(discovered.required, [
+      '.pr-governance/review/CHECKLIST.md',
       'AGENTS.md',
       '.pr-governance/design/SEAMS.md',
-      '.pr-governance/review/CHECKLIST.md',
     ]);
     const out = formatRankedGuidelines(discovered, [{ filename: 'src/check.ts' }]);
     // A required doc whose only section is short still keeps it.
