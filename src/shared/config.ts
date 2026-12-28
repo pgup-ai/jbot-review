@@ -714,8 +714,9 @@ export function providerSessionConcurrency(providerID: string): number | undefin
  *     (GMI, …) reject alongside function tools — "set reasoning_effort to none".
  * The native `google`/`openai` providers use their own adapters, and `vercel`
  * serves Gemini over Messages and GPT over Responses, not the OpenAI-compatible
- * proxy path these limits are specific to, so their models are left agentic. Both families are matched by a model-id substring; a proxy
- * that renamed the model would be missed and 400.
+ * proxy path these limits are specific to, so their models are left agentic.
+ * Both families are matched by a model-id substring; a proxy that renamed the
+ * model would be missed and 400.
  */
 export function modelSupportsAgenticTools(providerID: string, modelID: string): boolean {
   if (providerID === 'google' || providerID === 'openai' || providerID === 'vercel') return true;
