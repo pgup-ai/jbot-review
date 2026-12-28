@@ -123,7 +123,7 @@ describe('jbot opencode plugin', () => {
       "This is your last step: tools won't run. Reply with what you did, what's left, and what to do next.";
     const older = 'CRITICAL - MAXIMUM STEPS REACHED\nTools are disabled.';
     for (const agent of ['jbot-verify', 'jbot-verify-1', 'plan']) {
-      for (const content of [native, [{ type: 'text', text: native }], older]) {
+      for (const content of [native, older].flatMap((text) => [text, [{ type: 'text', text }]])) {
         const history = [
           { role: 'assistant', content: [{ type: 'reasoning', text: 'reasoned source' }] },
           { role: 'tool', content: native },
