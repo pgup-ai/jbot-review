@@ -21,11 +21,16 @@ export interface ModelFallback extends ModelRejection {
 export function classifyProviderRejection(error: unknown): ProviderRejection | undefined {
   const message = error instanceof Error ? error.message : String(error);
   if (/trains on request data/i.test(message)) return 'privacy-setting';
-  if (/insufficient credits|credits exhausted|credit balance is too low/i.test(message))
+  if (
+    /insufficient credits|credits exhausted|credits are used up|credit balance is too low/i.test(
+      message,
+    )
+  )
     return 'credits';
   if (/not available in your region|geographic use policy/i.test(message)) return 'region';
-  // Per model: Vibe's own refusal, or jbot's key pick when no key that can run it has allowance left.
-  if (/requires a plan upgrade/i.test(message)) return 'plan';
+  // Per model: Vibe's or Vercel Token Pass's own refusal, or jbot's key pick when no key that can run it has allowance left.
+  if (/requires a plan upgrade|can only be used with Token Pass models/i.test(message))
+    return 'plan';
   return undefined;
 }
 

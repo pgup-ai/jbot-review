@@ -462,6 +462,26 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     promptCache: false,
     models: { 'zai-glm-5-3': GLM_5_3, 'zai-glm-5-3-flash': GLM_5_3 },
   },
+  vercel: {
+    defaultModel: 'vercel/deepseek/deepseek-v4.1-flash',
+    keyEnv: 'AI_GATEWAY_API_KEY',
+    keyInput: 'ai-gateway-api-key',
+    models: {
+      'deepseek/deepseek-v4.1-flash': { reasoningEfforts: ['low'] },
+      'deepseek/deepseek-v4.1-flash-fast': { reasoningEfforts: ['low'] },
+      'deepseek/deepseek-v4.1-flash-1017': { reasoningEfforts: ['low'] },
+      'deepseek/deepseek-v4.1-flash-1017-fast': { reasoningEfforts: ['low'] },
+      'deepseek/deepseek-v4.1-flash-1017-ultrafast': { reasoningEfforts: ['low'] },
+      'deepseek/deepseek-v4.1-flash-1214': { reasoningEfforts: ['low'] },
+      'deepseek/deepseek-v4.1-flash-1214-fast': { reasoningEfforts: ['low'] },
+      'deepseek/deepseek-v4.1-flash-1214-ultrafast': { reasoningEfforts: ['low'] },
+      'zai/glm-5.3': GLM_5_3,
+      'zai/glm-5.3-fast': GLM_5_3,
+      'zai/glm-5.3-flash': GLM_5_3,
+      'zai/glm-5.3-flashx': GLM_5_3,
+      'zai/glm-5.3-flashx-legal': GLM_5_3,
+    },
+  },
   // TokenRouter (openai-compatible router). Models.dev defines the provider —
   // baseURL and catalog — so it needs only the key.
   // promptCache off: the router is unverified for opencode's promptCacheKey.
@@ -692,13 +712,14 @@ export function providerSessionConcurrency(providerID: string): number | undefin
  *     back on the next turn, so any second tool turn 400s.
  *   - gpt-5: opencode injects `reasoning_effort`, which chat/completions proxies
  *     (GMI, …) reject alongside function tools — "set reasoning_effort to none".
- * The native `google`/`openai` providers use their own adapters, not the
- * OpenAI-compatible proxy path these limits are specific to, so their models
- * are left agentic. Both families are matched by a model-id substring; a proxy
- * that renamed the model would be missed and 400.
+ * The native `google`/`openai` providers use their own adapters, and `vercel`
+ * serves Gemini over Messages and GPT over Responses, not the OpenAI-compatible
+ * proxy path these limits are specific to, so their models are left agentic.
+ * Both families are matched by a model-id substring; a proxy that renamed the
+ * model would be missed and 400.
  */
 export function modelSupportsAgenticTools(providerID: string, modelID: string): boolean {
-  if (providerID === 'google' || providerID === 'openai') return true;
+  if (providerID === 'google' || providerID === 'openai' || providerID === 'vercel') return true;
   return !/gemini|gpt-5/i.test(modelID);
 }
 

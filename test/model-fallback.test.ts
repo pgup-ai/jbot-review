@@ -19,6 +19,7 @@ describe('classifyProviderRejection', () => {
       'commandcode review-retry exited 10 (usage exceeded): Error: Insufficient credits for Command Code.',
       'CommandCode monthly plan credits exhausted for all reachable keys.',
       'Your credit balance is too low to access the Anthropic API.',
+      'opencode review prompt failed: Your Vercel Token Pass credits are used up until your next billing cycle.',
     ])
       assert.equal(classifyProviderRejection(new Error(message)), 'credits', message);
     assert.equal(
@@ -27,12 +28,11 @@ describe('classifyProviderRejection', () => {
       ),
       'region',
     );
-    assert.equal(
-      classifyProviderRejection(
-        'vibe review failed: [forbidden] DeepSeek V4.1 Flash (Mistral Hosted) requires a plan upgrade',
-      ),
-      'plan',
-    );
+    for (const message of [
+      'vibe review failed: [forbidden] DeepSeek V4.1 Flash (Mistral Hosted) requires a plan upgrade',
+      'opencode review prompt failed: This API key is scoped to Vercel Token Pass and can only be used with Token Pass models. openai/gpt-6-luna has no Token Pass provider.',
+    ])
+      assert.equal(classifyProviderRejection(message), 'plan', message);
     for (const message of [
       'opencode review-retry prompt stopped on a provider rate limit: Upstream request failed: Endpoint is unavailable. (attempt 4, next in 9s)',
       'main-review timed out after 600s',

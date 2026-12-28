@@ -175,6 +175,12 @@ describe('providerKeyVariables', () => {
     });
     assert.equal(modelSupportsPromptCache('mistral', 'mistral-large-4'), false);
   });
+
+  it('activates vercel from AI_GATEWAY_API_KEY', () => {
+    assert.deepEqual(providerKeyVariables([{ providerID: 'vercel', apiKey: 'v' }]), {
+      AI_GATEWAY_API_KEY: 'v',
+    });
+  });
 });
 
 describe('providerKeyVariables coverage', () => {

@@ -28,10 +28,15 @@ These run on the OpenCode server, except `poolside`, which J-Bot calls directly.
 | `fireworks-ai`          | `fireworks-ai/accounts/fireworks/models/deepseek-v4-flash-0731` | `fireworks-api-key`         | `FIREWORKS_API_KEY`              |
 | `mistral`               | `mistral/mistral-large-4`                                       | `mistral-api-key`           | `MISTRAL_API_KEY`                |
 | `xiaomi-token-plan-sgp` | `xiaomi-token-plan-sgp/mimo-v2.5-pro`                           | `mimo-api-key`              | `MIMO_API_KEY`                   |
+| `vercel`                | `vercel/deepseek/deepseek-v4.1-flash`                           | `ai-gateway-api-key`        | `AI_GATEWAY_API_KEY`             |
 | `tokenrouter`           | `tokenrouter/z-ai/glm-5.3-free`                                 | `tokenrouter-api-key`       | `TOKENROUTER_API_KEY`            |
 | `poolside`              | `poolside/laguna-s-2.1`                                         | `poolside-api-key`          | `POOLSIDE_API_KEY`               |
 
 - **Kimi:** use `-global` for keys from kimi.ai and `-cn` for keys from kimi.com.
+- **Vercel AI Gateway:** model ids are `vercel/<vendor>/<model>`. To spend only
+  [Token Pass](https://vercel.com/docs/ai-gateway/token-pass) credit, create the key with
+  `vercel ai-gateway api-keys create --name jbot-review --token-pass`. A standard key
+  switches to paid credits, and to other hosts, once the pass runs out.
 - **TokenRouter:** set `JBOT_TOKENROUTER_BASE_URL` to override the endpoint. In a
   workflow, set it in the step's `env`. The `tokenrouter-base-url` input exists only in this
   repository's own `action.yml`, not in the published `pgup-ai/jbot-review-action`.
