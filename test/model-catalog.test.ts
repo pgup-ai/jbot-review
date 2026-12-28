@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 
 import { PROVIDERS } from '../src/shared/config.ts';
 import {
+  assertModelsDevDefaultListed,
   assertRuntimeDefaultListed,
   parseClineRecommendedModels,
 } from '../scripts/update-model-catalog.ts';
@@ -57,6 +58,27 @@ describe('model catalog', () => {
     assert.match(catalog, /`openai-compatible\/<endpoint-model-id>`/);
     assert.match(catalog, /does not invent or probe a default/);
     assert.doesNotMatch(catalog, /`poolside\/poolside\//);
+  });
+
+  it('rejects Models.dev defaults that are missing or deprecated', () => {
+    assertModelsDevDefaultListed('nvidia', 'nvidia/nvidia/x', { 'nvidia/x': {} });
+    assert.throws(
+      () => assertModelsDevDefaultListed('nvidia', 'nvidia/x', { 'nvidia/x': {} }),
+      /missing from Models\.dev/,
+    );
+    // Poolside's Models.dev keys already carry the provider prefix.
+    for (const [providerID, modelID] of [
+      ['deepseek', 'x'],
+      ['poolside', 'poolside/x'],
+    ]) {
+      assert.throws(
+        () =>
+          assertModelsDevDefaultListed(providerID, `${providerID}/x`, {
+            [modelID]: { status: 'deprecated' },
+          }),
+        /deprecated on Models\.dev/,
+      );
+    }
   });
 
   it('rejects runtime defaults absent from their discovered snapshot', () => {

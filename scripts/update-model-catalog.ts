@@ -171,6 +171,25 @@ export function assertRuntimeDefaultListed(
   }
 }
 
+export function assertModelsDevDefaultListed(
+  providerID: string,
+  defaultModel: string,
+  models: ModelsDevProvider['models'],
+): void {
+  const entry = Object.entries(models).find(
+    ([modelID]) => qualifyModel(providerID, modelID) === defaultModel,
+  );
+  if (!entry) {
+    throw new Error(
+      `Default model "${defaultModel}" is missing from Models.dev provider "${providerID}".`,
+    );
+  }
+  // OpenCode does not list deprecated models, so such a default cannot start.
+  if (entry[1].status === 'deprecated') {
+    throw new Error(`Default model "${defaultModel}" is deprecated on Models.dev.`);
+  }
+}
+
 async function loadClineModels(): Promise<{ models: string[]; llmsVersion: string }> {
   const clineVersion = dockerPackageVersion('cline');
   const llmsVersion = JSON.parse(
@@ -483,15 +502,8 @@ async function main(): Promise<void> {
       ...Object.keys(provider.models).map((modelID) => qualifyModel(providerID, modelID)),
       ...Object.keys(config.models ?? {}).map((modelID) => qualifyModel(providerID, modelID)),
     ]);
-    const defaultModelID = config.defaultModel?.slice(`${providerID}/`.length);
-    if (config.defaultModel && !models.includes(config.defaultModel)) {
-      throw new Error(
-        `Default model "${config.defaultModel}" is missing from Models.dev provider "${providerID}".`,
-      );
-    }
-    // OpenCode does not list deprecated models, so such a default cannot start.
-    if (defaultModelID && provider.models[defaultModelID]?.status === 'deprecated') {
-      throw new Error(`Default model "${config.defaultModel}" is deprecated on Models.dev.`);
+    if (config.defaultModel) {
+      assertModelsDevDefaultListed(providerID, config.defaultModel, provider.models);
     }
     publicProviders.push({
       providerID,
