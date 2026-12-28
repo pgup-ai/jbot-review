@@ -22,7 +22,7 @@ export function classifyProviderRejection(error: unknown): ProviderRejection | u
   const message = error instanceof Error ? error.message : String(error);
   if (/trains on request data/i.test(message)) return 'privacy-setting';
   if (
-    /insufficient credits|credits exhausted|credits are used up|credit balance is too low/i.test(
+    /insufficient credits|credits exhausted|credits are used up|credit balance is too low|\bmodel_billing_denied\b/i.test(
       message,
     )
   )

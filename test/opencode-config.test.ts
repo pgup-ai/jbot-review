@@ -97,7 +97,7 @@ describe('buildConfig', () => {
       [off, on],
     ])
       assert.deepEqual(buildConfig({ models, reviewerSystem: 's' }).providers, {
-        openai: { settings: { setCacheKey: true } },
+        openai: {},
       });
   });
 });

@@ -77,12 +77,13 @@ export default {
       stripTools(event.tools, event.agent);
       geminiSafe(event.tools);
       dropRepoInstructions(event.messages);
-      // OpenCode 2.0.22 asks for prose at step exhaustion; preserve the verdict contract on upgrades.
+      // OpenCode asks for prose at step exhaustion; keep the verdict contract. Matches the 2.6.7
+      // wording and the older one, which a worker host with a global CLI can still run.
       const last = event.messages?.at(-1);
       if (event.agent?.startsWith(${JSON.stringify(VERIFY_AGENT)}) && last?.role === 'assistant') {
         const text = typeof last.content === 'string' ? last.content :
           Array.isArray(last.content) && last.content.length === 1 && last.content[0]?.type === 'text' ? last.content[0].text : '';
-        if (text.startsWith('CRITICAL - MAXIMUM STEPS REACHED\\n')) {
+        if (text.startsWith('This is your last step: ') || text.startsWith('CRITICAL - MAXIMUM STEPS REACHED\\n')) {
           last.content = [{ type: 'text', text: ${JSON.stringify(VERIFICATION_STEP_LIMIT_PROMPT)} }];
         }
       }

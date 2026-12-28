@@ -120,9 +120,10 @@ describe('jbot opencode plugin', () => {
   it('replaces only the verifier final-step prose instruction and preserves reasoning, tool results and schemas', async () => {
     const { context } = await loadPlugin();
     const native =
-      'CRITICAL - MAXIMUM STEPS REACHED\nTools are disabled. MUST provide a text response summarizing work done so far.';
+      "This is your last step: tools won't run. Reply with what you did, what's left, and what to do next.";
+    const older = 'CRITICAL - MAXIMUM STEPS REACHED\nTools are disabled.';
     for (const agent of ['jbot-verify', 'jbot-verify-1', 'plan']) {
-      for (const content of [native, [{ type: 'text', text: native }]]) {
+      for (const content of [native, older].flatMap((text) => [text, [{ type: 'text', text }]])) {
         const history = [
           { role: 'assistant', content: [{ type: 'reasoning', text: 'reasoned source' }] },
           { role: 'tool', content: native },

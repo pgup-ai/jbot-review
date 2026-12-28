@@ -154,6 +154,8 @@ export function vibeEnv(home: string, apiKey: string): NodeJS.ProcessEnv {
   env.MISTRAL_API_KEY = apiKey;
   // Without this, a read like `git status` refreshes the shared index.
   env.GIT_OPTIONAL_LOCKS = '0';
+  // Vibe otherwise leaves processes the model started running after a successful run.
+  env.VIBE_HEADLESS_KEEP_PROCESSES = 'false';
   return env;
 }
 
@@ -653,7 +655,12 @@ async function spawnVibePrompt(
   let outcome: unknown;
   try {
     const exported = readFileSync(join(outputDir, 'export.json'), 'utf8');
-    outcome = (JSON.parse(exported) as { outcome?: unknown }).outcome;
+    const { outcome: ended, error } = JSON.parse(exported) as {
+      outcome?: unknown;
+      error?: { code?: unknown } | null;
+    };
+    // Vibe prints only the billing service's own sentence, whose wording changes; the code does not.
+    outcome = error?.code && ended !== 'deadline' ? `${ended}: ${error.code}` : ended;
     const usage = vibeExportUsage(exported);
     const generationMs = vibeGenerationMs(result.stdout);
     if (usage)

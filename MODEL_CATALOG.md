@@ -30,8 +30,8 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 | `vercel`                | Models.dev           |     430 | `vercel/deepseek/deepseek-v4.1-flash`                           |
 | `tokenrouter`           | Models.dev           |       2 | `tokenrouter/z-ai/glm-5.3-free`                                 |
 | `poolside`              | Models.dev           |       3 | `poolside/laguna-s-2.1`                                         |
-| `opencode`              | CLI snapshot         |      87 | `opencode/deepseek-v4.1-flash`                                  |
-| `opencode-go`           | CLI snapshot         |      30 | `opencode-go/deepseek-v4.1-flash`                               |
+| `opencode`              | CLI snapshot         |      96 | `opencode/deepseek-v4.1-flash`                                  |
+| `opencode-go`           | CLI snapshot         |      34 | `opencode-go/deepseek-v4.1-flash`                               |
 | `devin`                 | CLI (not enumerable) |       — | `devin/default`                                                 |
 | `commandcode`           | CLI snapshot         |      92 | `commandcode/default`                                           |
 | `cursor`                | CLI snapshot         |     242 | `cursor/default`                                                |
@@ -1262,11 +1262,11 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 
 ### `opencode`
 
-- Source: Docker-pinned npm package [`@opencode/cli@2.5.0`](https://www.npmjs.com/package/@opencode/cli) live provider catalog.
+- Source: Docker-pinned npm package [`@opencode/cli@2.6.7`](https://www.npmjs.com/package/@opencode/cli) live provider catalog.
 - Refresh/list: `npm run models:update` (read over a private V2 server’s API; export `OPENCODE_API_KEY`).
 - Note: Exact model values exposed by the pinned OpenCode V2 runtime; the server refreshes its Models.dev catalog at boot.
 
-87 J-Bot model values:
+96 J-Bot model values:
 
 - `opencode/amazon-ergo-1.0`
 - `opencode/big-pickle`
@@ -1281,14 +1281,17 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `opencode/claude-opus-4-8`
 - `opencode/claude-opus-5`
 - `opencode/claude-opus-5-5`
+- `opencode/claude-opus-5-6`
 - `opencode/claude-sonnet-4-6`
 - `opencode/claude-sonnet-5`
 - `opencode/claude-sonnet-5-5`
+- `opencode/claude-sonnet-5-6`
 - `opencode/deepseek-v4-pro`
 - `opencode/deepseek-v4.1-flash` **(default)**
+- `opencode/deepseek-v4.1-flash-fast`
 - `opencode/deepseek-v4.1-flash-free`
 - `opencode/deepseek-v4.1-flash-ultra-fast`
-- `opencode/flint-40b-free`
+- `opencode/flint-v1.1-free`
 - `opencode/gemini-3.5-flash`
 - `opencode/gemini-3.5-flash-lite`
 - `opencode/gemini-3.6-flash`
@@ -1298,7 +1301,9 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `opencode/gemini-4-carbon`
 - `opencode/gemini-4-hydrogen`
 - `opencode/gemini-4-neon`
+- `opencode/gemini-helium`
 - `opencode/glm-5.3`
+- `opencode/glm-5.3-fast`
 - `opencode/glm-5.3-flash`
 - `opencode/gpt-5`
 - `opencode/gpt-5-codex`
@@ -1326,50 +1331,56 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `opencode/gpt-6.1-sol`
 - `opencode/gpt-6.2-astra`
 - `opencode/gpt-6.2-sol`
+- `opencode/gpt-6.3-astra`
 - `opencode/grok-4.5`
 - `opencode/grok-4.6`
 - `opencode/grok-4.7`
 - `opencode/grok-build-0.1`
+- `opencode/hy4`
 - `opencode/hy4-flash-free`
 - `opencode/iceman-free`
 - `opencode/kimi-k3`
 - `opencode/kimi-k3.1-pro`
+- `opencode/kimi-k3.1-pro-fast`
 - `opencode/mimo-v2.6-flash-free`
 - `opencode/minimax-m2.5`
 - `opencode/minimax-m2.7`
 - `opencode/minimax-m3`
+- `opencode/minimax-m3.1-flash`
 - `opencode/mistral-large-4`
 - `opencode/muse-ember-1.0`
+- `opencode/muse-ember-1.1`
 - `opencode/muse-ember-1.1-free`
 - `opencode/muse-spark-1.2`
 - `opencode/muse-spark-1.3`
 - `opencode/muse-wonder-1.0`
 - `opencode/nemotron-3.5-lightning-free`
+- `opencode/nemotron-3.5-super-vl`
 - `opencode/nemotron-3.5-super-vl-free`
 - `opencode/qwen3.5-plus`
 - `opencode/qwen3.6-plus`
 - `opencode/qwen3.8-flash`
 - `opencode/qwen3.8-max`
 - `opencode/qwen3.8-omni-flash`
-- `opencode/seaglass-alpha-free`
-- `opencode/subq-savant-1.4-free`
-- `opencode/tidepool-alpha-free`
-- `opencode/tinsel-alpha-free`
+- `opencode/subq-savant-1.4`
+- `opencode/subq-savant-1.5`
 
 ### `opencode-go`
 
-- Source: Docker-pinned npm package [`@opencode/cli@2.5.0`](https://www.npmjs.com/package/@opencode/cli) live provider catalog.
+- Source: Docker-pinned npm package [`@opencode/cli@2.6.7`](https://www.npmjs.com/package/@opencode/cli) live provider catalog.
 - Refresh/list: `npm run models:update` (read over a private V2 server’s API; needs `OPENCODE_API_KEY`).
 - Note: Exact model values exposed by the pinned OpenCode V2 runtime; the server refreshes its Models.dev catalog at boot.
 
-30 J-Bot model values:
+34 J-Bot model values:
 
 - `opencode-go/beam-contributor`
 - `opencode-go/claude-haiku-5-5`
 - `opencode-go/deepseek-v4-pro`
 - `opencode-go/deepseek-v4.1-flash` **(default)**
+- `opencode-go/deepseek-v4.1-flash-fast`
 - `opencode-go/gemini-4-argon`
 - `opencode-go/glm-5.3`
+- `opencode-go/glm-5.3-fast`
 - `opencode-go/glm-5.3-flash`
 - `opencode-go/glm-5.4`
 - `opencode-go/gpt-5.6-luna`
@@ -1380,20 +1391,22 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 - `opencode-go/iceman-contributor-free`
 - `opencode-go/kimi-k3`
 - `opencode-go/kimi-k3.1-pro`
+- `opencode-go/kimi-k3.1-pro-fast`
+- `opencode-go/kimi-k3.2-flash`
 - `opencode-go/longcat-2.5`
 - `opencode-go/mimo-v2.6-flash`
 - `opencode-go/mimo-v2.6-pro`
 - `opencode-go/minimax-m3`
 - `opencode-go/minimax-m3.1-flash`
 - `opencode-go/minimax-m4`
-- `opencode-go/muse-spark-1.2-contributor`
-- `opencode-go/muse-spark-1.3-contributor`
+- `opencode-go/muse-ember-1.1`
 - `opencode-go/qwen3.7-plus`
 - `opencode-go/qwen3.8-flash`
 - `opencode-go/qwen3.8-max`
 - `opencode-go/qwen4-max`
 - `opencode-go/step-5`
-- `opencode-go/subq-savant-1.4-free`
+- `opencode-go/subq-savant-1.4`
+- `opencode-go/subq-savant-1.5`
 
 ### `devin`
 

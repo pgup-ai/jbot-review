@@ -72,6 +72,7 @@ test('other providers and transient errors do not consume a key', async () => {
     'billing_spend_limit_api_key',
     'billing_api_budget_exhausted',
     'Your plan’s monthly included API usage is used up',
+    'Please resolve your last payment failure to restore access.',
     'HTTP 402',
   ])
     assert.ok(mistralBillingError(Error(text)));

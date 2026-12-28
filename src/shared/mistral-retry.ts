@@ -5,7 +5,7 @@ import type { ReviewBackend } from './session-concurrency.ts';
 
 export function mistralBillingError(error: unknown): boolean {
   const text = error instanceof Error ? error.message : String(error);
-  return /\bbilling_(?:payment_failure|spend_limit_\w+|\w+_budget_exhausted)\b|resolve your last payment failure|spending limit (?:of [\d.,]+ [A-Z]{3} )?(?:reached|exceeded)|monthly included (?:API|Vibe) usage is used up|\bpayment required\b|\b(?:HTTP|status(?:Code)?["']?\s*[:=]|upstream)\s*402\b/i.test(
+  return /\bmodel_billing_denied\b|\bbilling_(?:payment_failure|spend_limit_\w+|\w+_budget_exhausted)\b|resolve your last payment failure|spending limit (?:of [\d.,]+ [A-Z]{3} )?(?:reached|exceeded)|monthly included (?:API|Vibe) usage is used up|\bpayment required\b|\b(?:HTTP|status(?:Code)?["']?\s*[:=]|upstream)\s*402\b/i.test(
     text,
   );
 }

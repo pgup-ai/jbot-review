@@ -214,8 +214,6 @@ type ProviderEntry = {
 function mergeProvider(providers: Record<string, ProviderEntry>, entry: ModelEntry): void {
   const custom = PROVIDERS[entry.providerID]?.custom;
   const existing = providers[entry.providerID];
-  // V2's name for the promptCacheKey toggle.
-  const settings = entry.promptCache ? { setCacheKey: true } : {};
   if (custom) {
     if (!entry.baseURL) {
       throw new Error(`Missing base URL for custom provider "${entry.providerID}".`);
@@ -226,7 +224,6 @@ function mergeProvider(providers: Record<string, ProviderEntry>, entry: ModelEnt
       package: '@opencode/ai/providers/openai-compatible',
       settings: {
         ...existing?.settings,
-        ...settings,
         baseURL: entry.baseURL,
         apiKey: entry.apiKey,
       },
@@ -243,15 +240,11 @@ function mergeProvider(providers: Record<string, ProviderEntry>, entry: ModelEnt
     };
     return;
   }
-  if (entry.promptCache) {
-    const { compatibility: _, ...rest } = existing ?? {};
-    providers[entry.providerID] = { ...rest, settings: { ...existing?.settings, ...settings } };
-    return;
-  }
-  // Some adapters (Mistral) send promptCacheKey unless the capability is explicitly false;
-  // a sibling model that wants the key keeps it, as setCacheKey did before.
-  if (existing?.settings?.setCacheKey) return;
-  providers[entry.providerID] = { ...existing, compatibility: { supportsPromptCacheKey: false } };
+  // Some adapters (Mistral) send promptCacheKey unless the capability is explicitly false; an
+  // empty entry keeps the adapter's default, and a sibling model that wants the key wins.
+  // Never a `settings` toggle: 2.6.7 sends unknown settings in the request body.
+  if (entry.promptCache) providers[entry.providerID] = {};
+  else providers[entry.providerID] ??= { compatibility: { supportsPromptCacheKey: false } };
 }
 
 export function buildConfig(input: OpencodeConfigInput): Record<string, any> {
