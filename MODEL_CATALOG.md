@@ -12,38 +12,38 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 
 ## Provider index
 
-| Provider                | Catalog              |  Models | J-Bot default                                                   |
-| ----------------------- | -------------------- | ------: | --------------------------------------------------------------- |
-| `deepseek`              | Models.dev           |       4 | `deepseek/deepseek-flash`                                       |
-| `openai`                | Models.dev           |      50 | `openai/gpt-6-luna`                                             |
-| `anthropic`             | Models.dev           |      15 | `anthropic/claude-sonnet-4-6`                                   |
-| `google`                | Models.dev           |      39 | `google/gemini-3.8-flash`                                       |
-| `openrouter`            | Models.dev           |     385 | `openrouter/openai/gpt-4o-mini`                                 |
-| `nvidia`                | Models.dev           |     105 | `nvidia/nemotron-3-ultra-550b-a55b`                             |
-| `zai-coding-plan`       | Models.dev           |       9 | `zai-coding-plan/glm-5.2`                                       |
-| `kimi-code-plan-global` | Models.dev           |       4 | `kimi-code-plan-global/k3`                                      |
-| `kimi-code-plan-cn`     | Models.dev           |       4 | `kimi-code-plan-cn/k3`                                          |
-| `xai`                   | Models.dev           |      12 | `xai/grok-4.3`                                                  |
-| `xiaomi-token-plan-sgp` | Models.dev           |       9 | `xiaomi-token-plan-sgp/mimo-v2.5-pro`                           |
-| `fireworks-ai`          | Models.dev           |      34 | `fireworks-ai/accounts/fireworks/models/deepseek-v4-flash-0731` |
-| `mistral`               | Models.dev           |      26 | `mistral/mistral-large-4`                                       |
-| `vercel`                | Models.dev           |     430 | `vercel/deepseek/deepseek-v4.1-flash`                           |
-| `tokenrouter`           | Models.dev           |       2 | `tokenrouter/z-ai/glm-5.3-free`                                 |
-| `poolside`              | Models.dev           |       3 | `poolside/laguna-s-2.1`                                         |
-| `opencode`              | CLI snapshot         |      96 | `opencode/deepseek-v4.1-flash`                                  |
-| `opencode-go`           | CLI snapshot         |      34 | `opencode-go/deepseek-v4.1-flash`                               |
-| `devin`                 | CLI (not enumerable) |       — | `devin/default`                                                 |
-| `commandcode`           | CLI snapshot         |      92 | `commandcode/default`                                           |
-| `cursor`                | CLI snapshot         |     242 | `cursor/default`                                                |
-| `qoder`                 | CLI snapshot         |       3 | `qoder/auto`                                                    |
-| `codex`                 | CLI snapshot         |       7 | `codex/default`                                                 |
-| `grok`                  | CLI snapshot         |       2 | `grok/default`                                                  |
-| `cline`                 | CLI snapshot         |     322 | `cline/default`                                                 |
-| `cline-pass`            | CLI snapshot         |      15 | `cline-pass/default`                                            |
-| `kilo`                  | CLI snapshot         |     323 | `kilo/kilo-auto/free`                                           |
-| `dim`                   | CLI snapshot         |       4 | `dim/dimcode-api-oauth/deepseek-v4-flash`                       |
-| `vibe`                  | CLI snapshot         |       6 | `vibe/deepseek-v4-1-flash-1017`                                 |
-| `openai-compatible`     | Custom endpoint      | dynamic | required                                                        |
+| Provider                | Catalog              |  Models | J-Bot default                                                     |
+| ----------------------- | -------------------- | ------: | ----------------------------------------------------------------- |
+| `deepseek`              | Models.dev           |       4 | `deepseek/deepseek-flash`                                         |
+| `openai`                | Models.dev           |      50 | `openai/gpt-6-luna`                                               |
+| `anthropic`             | Models.dev           |      15 | `anthropic/claude-sonnet-4-6`                                     |
+| `google`                | Models.dev           |      39 | `google/gemini-3.8-flash`                                         |
+| `openrouter`            | Models.dev           |     385 | `openrouter/openai/gpt-4o-mini`                                   |
+| `nvidia`                | Models.dev           |      25 | `nvidia/nvidia/nemotron-3-ultra-550b-a55b`                        |
+| `zai-coding-plan`       | Models.dev           |       7 | `zai-coding-plan/glm-5.3`                                         |
+| `kimi-code-plan-global` | Models.dev           |       7 | `kimi-code-plan-global/k3.2-flash`                                |
+| `kimi-code-plan-cn`     | Models.dev           |       7 | `kimi-code-plan-cn/k3.2-flash`                                    |
+| `xai`                   | Models.dev           |      12 | `xai/grok-4.3`                                                    |
+| `xiaomi-token-plan-sgp` | Models.dev           |       3 | `xiaomi-token-plan-sgp/mimo-v2.6-pro`                             |
+| `fireworks-ai`          | Models.dev           |      75 | `fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash-1214` |
+| `mistral`               | Models.dev           |      26 | `mistral/mistral-large-4`                                         |
+| `vercel`                | Models.dev           |     430 | `vercel/deepseek/deepseek-v4.1-flash`                             |
+| `tokenrouter`           | Models.dev           |       2 | `tokenrouter/z-ai/glm-5.3-free`                                   |
+| `poolside`              | Models.dev           |       3 | `poolside/laguna-s-2.1`                                           |
+| `opencode`              | CLI snapshot         |      96 | `opencode/deepseek-v4.1-flash`                                    |
+| `opencode-go`           | CLI snapshot         |      34 | `opencode-go/deepseek-v4.1-flash`                                 |
+| `devin`                 | CLI (not enumerable) |       — | `devin/default`                                                   |
+| `commandcode`           | CLI snapshot         |      92 | `commandcode/default`                                             |
+| `cursor`                | CLI snapshot         |     242 | `cursor/default`                                                  |
+| `qoder`                 | CLI snapshot         |       3 | `qoder/auto`                                                      |
+| `codex`                 | CLI snapshot         |       7 | `codex/default`                                                   |
+| `grok`                  | CLI snapshot         |       2 | `grok/default`                                                    |
+| `cline`                 | CLI snapshot         |     322 | `cline/default`                                                   |
+| `cline-pass`            | CLI snapshot         |      15 | `cline-pass/default`                                              |
+| `kilo`                  | CLI snapshot         |     323 | `kilo/kilo-auto/free`                                             |
+| `dim`                   | CLI snapshot         |       4 | `dim/dimcode-api-oauth/deepseek-v4-flash`                         |
+| `vibe`                  | CLI snapshot         |       6 | `vibe/deepseek-v4-1-flash-1017`                                   |
+| `openai-compatible`     | Custom endpoint      | dynamic | required                                                          |
 
 ## Models.dev providers
 
@@ -567,143 +567,67 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 
 ### `nvidia`
 
-105 model IDs. Default: `nvidia/nemotron-3-ultra-550b-a55b`.
+25 model IDs. Default: `nvidia/nvidia/nemotron-3-ultra-550b-a55b`.
 
-- `nvidia/abacusai/dracarys-llama-3.1-70b-instruct`
-- `nvidia/baai/bge-m3`
-- `nvidia/black-forest-labs/flux_1-kontext-dev`
-- `nvidia/black-forest-labs/flux_1-schnell`
 - `nvidia/black-forest-labs/flux_2-klein-4b`
-- `nvidia/black-forest-labs/flux.1-dev`
-- `nvidia/bytedance/seed-oss-36b-instruct`
-- `nvidia/deepseek-ai/deepseek-v4-flash`
-- `nvidia/deepseek-ai/deepseek-v4-flash-0731`
-- `nvidia/deepseek-ai/deepseek-v4-pro`
-- `nvidia/deepseek-ai/deepseek-v4-pro-0813`
-- `nvidia/google/gemma-2-2b-it`
-- `nvidia/google/gemma-3-12b-it`
-- `nvidia/google/gemma-3-4b-it`
-- `nvidia/google/gemma-3n-e2b-it`
-- `nvidia/google/gemma-3n-e4b-it`
-- `nvidia/google/gemma-4-31b-it`
-- `nvidia/google/google-paligemma`
-- `nvidia/meta/esm2-650m`
-- `nvidia/meta/esmfold`
-- `nvidia/meta/llama-3.1-70b-instruct`
-- `nvidia/meta/llama-3.1-8b-instruct`
-- `nvidia/meta/llama-3.2-11b-vision-instruct`
-- `nvidia/meta/llama-3.2-1b-instruct`
-- `nvidia/meta/llama-3.2-3b-instruct`
-- `nvidia/meta/llama-3.2-90b-vision-instruct`
-- `nvidia/meta/llama-3.3-70b-instruct`
-- `nvidia/meta/llama-4-maverick-17b-128e-instruct`
-- `nvidia/meta/llama-guard-4-12b`
-- `nvidia/meta/muse-glimmer-30b`
-- `nvidia/microsoft/phi-4-mini-instruct`
-- `nvidia/microsoft/phi-4-multimodal-instruct`
-- `nvidia/minimaxai/minimax-m2.7`
-- `nvidia/minimaxai/minimax-m3`
-- `nvidia/mistralai/magistral-small-2506`
-- `nvidia/mistralai/ministral-14b-instruct-2512`
-- `nvidia/mistralai/mistral-7b-instruct-v0.3`
-- `nvidia/mistralai/mistral-large-3-675b-instruct-2512`
-- `nvidia/mistralai/mistral-medium-3-instruct`
-- `nvidia/mistralai/mistral-medium-3.5-128b`
-- `nvidia/mistralai/mistral-nemotron`
-- `nvidia/mistralai/mistral-small-4-119b-2603`
-- `nvidia/mistralai/mixtral-8x22b-instruct`
-- `nvidia/mistralai/mixtral-8x7b-instruct`
-- `nvidia/moonshotai/kimi-k2-instruct-0905`
-- `nvidia/moonshotai/kimi-k2.6`
+- `nvidia/minimaxai/minimax-m3.1-flash`
 - `nvidia/moonshotai/kimi-k3`
+- `nvidia/moonshotai/kimi-k3.1-pro`
 - `nvidia/nvidia/active-speaker-detection`
-- `nvidia/nvidia/bevformer`
-- `nvidia/nvidia/cosmos-predict1-5b`
-- `nvidia/nvidia/cosmos-reason2-8b`
-- `nvidia/nvidia/cosmos-transfer1-7b`
-- `nvidia/nvidia/cosmos-transfer2_5-2b`
-- `nvidia/nvidia/gliner-pii`
-- `nvidia/nvidia/llama-3_2-nemoretriever-300m-embed-v1`
-- `nvidia/nvidia/llama-3.1-nemotron-70b-instruct`
-- `nvidia/nvidia/llama-3.1-nemotron-nano-8b-v1`
-- `nvidia/nvidia/llama-3.1-nemotron-nano-vl-8b-v1`
+- `nvidia/nvidia/ising-calibration-1.5-31b`
 - `nvidia/nvidia/llama-3.1-nemotron-safety-guard-8b-v3`
-- `nvidia/nvidia/llama-3.1-nemotron-ultra-253b-v1`
-- `nvidia/nvidia/llama-3.3-nemotron-super-49b-v1`
-- `nvidia/nvidia/llama-3.3-nemotron-super-49b-v1.5`
-- `nvidia/nvidia/llama-nemotron-embed-vl-1b-v2`
-- `nvidia/nvidia/llama-nemotron-rerank-vl-1b-v2`
 - `nvidia/nvidia/magpie-tts-zeroshot`
-- `nvidia/nvidia/nemotron-3-content-safety`
-- `nvidia/nvidia/nemotron-3-nano-30b-a3b`
 - `nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`
-- `nvidia/nvidia/nemotron-3-super-120b-a12b`
-- `nvidia/nvidia/nemotron-3-ultra-550b-a55b` **(catalog form of nvidia/nemotron-3-ultra-550b-a55b)**
+- `nvidia/nvidia/nemotron-3-ultra-550b-a55b` **(default)**
+- `nvidia/nvidia/nemotron-3.5-bolt-e4b`
 - `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`
-- `nvidia/nvidia/nemotron-content-safety-reasoning-4b`
-- `nvidia/nvidia/nemotron-mini-4b-instruct`
-- `nvidia/nvidia/nemotron-nano-12b-v2-vl`
-- `nvidia/nvidia/nemotron-voicechat`
-- `nvidia/nvidia/nv-embed-v1`
-- `nvidia/nvidia/nv-embedcode-7b-v1`
-- `nvidia/nvidia/nvidia-nemotron-nano-9b-v2`
-- `nvidia/nvidia/rerank-qa-mistral-4b`
-- `nvidia/nvidia/riva-translate-4b-instruct-v1.1`
-- `nvidia/nvidia/sparsedrive`
-- `nvidia/nvidia/streampetr`
+- `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b`
+- `nvidia/nvidia/riva-translate-4b-instruct-v2`
 - `nvidia/nvidia/studiovoice`
 - `nvidia/nvidia/synthetic-video-detector`
-- `nvidia/nvidia/usdcode`
-- `nvidia/nvidia/usdvalidate`
-- `nvidia/openai/gpt-oss-120b`
-- `nvidia/openai/gpt-oss-20b`
-- `nvidia/openai/whisper-large-v3`
 - `nvidia/poolside/laguna-xs-2.1`
 - `nvidia/qwen/qwen-image`
 - `nvidia/qwen/qwen-image-edit`
-- `nvidia/qwen/qwen2.5-coder-32b-instruct`
-- `nvidia/qwen/qwen3-coder-480b-a35b-instruct`
-- `nvidia/qwen/qwen3-next-80b-a3b-instruct`
-- `nvidia/qwen/qwen3.5-122b-a10b`
-- `nvidia/qwen/qwen3.5-397b-a17b`
-- `nvidia/sarvamai/sarvam-m`
-- `nvidia/stepfun-ai/step-3.5-flash`
-- `nvidia/stepfun-ai/step-3.7-flash`
-- `nvidia/thinkingmachines/inkling`
-- `nvidia/upstage/solar-10.7b-instruct`
-- `nvidia/z-ai/glm-5.2`
+- `nvidia/qwen/qwen4-35b-a3b`
+- `nvidia/stepfun-ai/step-5-preview`
+- `nvidia/thinkingmachines/inkling-2-mini`
+- `nvidia/thinkingmachines/inkling-2-small`
 - `nvidia/z-ai/glm-5.3`
 - `nvidia/z-ai/glm-5.3-flash`
 
 ### `zai-coding-plan`
 
-9 model IDs. Default: `zai-coding-plan/glm-5.2`.
+7 model IDs. Default: `zai-coding-plan/glm-5.3`.
 
-- `zai-coding-plan/glm-4.7`
 - `zai-coding-plan/glm-5`
-- `zai-coding-plan/glm-5-turbo`
 - `zai-coding-plan/glm-5.1`
-- `zai-coding-plan/glm-5.2` **(default)**
-- `zai-coding-plan/glm-5.2-highspeed`
-- `zai-coding-plan/glm-5.3`
+- `zai-coding-plan/glm-5.2`
+- `zai-coding-plan/glm-5.3` **(default)**
 - `zai-coding-plan/glm-5.3-flash`
 - `zai-coding-plan/glm-5.3-highspeed`
+- `zai-coding-plan/glm-5.4`
 
 ### `kimi-code-plan-global`
 
-4 model IDs. Default: `kimi-code-plan-global/k3`.
+7 model IDs. Default: `kimi-code-plan-global/k3.2-flash`.
 
-- `kimi-code-plan-global/k3` **(default)**
+- `kimi-code-plan-global/k3`
 - `kimi-code-plan-global/k3-256k`
+- `kimi-code-plan-global/k3.1-pro`
+- `kimi-code-plan-global/k3.1-pro-highspeed`
+- `kimi-code-plan-global/k3.2-flash` **(default)**
 - `kimi-code-plan-global/kimi-for-coding`
 - `kimi-code-plan-global/kimi-for-coding-highspeed`
 
 ### `kimi-code-plan-cn`
 
-4 model IDs. Default: `kimi-code-plan-cn/k3`.
+7 model IDs. Default: `kimi-code-plan-cn/k3.2-flash`.
 
-- `kimi-code-plan-cn/k3` **(default)**
+- `kimi-code-plan-cn/k3`
 - `kimi-code-plan-cn/k3-256k`
+- `kimi-code-plan-cn/k3.1-pro`
+- `kimi-code-plan-cn/k3.1-pro-highspeed`
+- `kimi-code-plan-cn/k3.2-flash` **(default)**
 - `kimi-code-plan-cn/kimi-for-coding`
 - `kimi-code-plan-cn/kimi-for-coding-highspeed`
 
@@ -726,56 +650,91 @@ Refreshing CLI sections requires the Docker-pinned npm packages plus valid local
 
 ### `xiaomi-token-plan-sgp`
 
-9 model IDs. Default: `xiaomi-token-plan-sgp/mimo-v2.5-pro`.
+3 model IDs. Default: `xiaomi-token-plan-sgp/mimo-v2.6-pro`.
 
-- `xiaomi-token-plan-sgp/mimo-v2-pro`
-- `xiaomi-token-plan-sgp/mimo-v2-tts`
-- `xiaomi-token-plan-sgp/mimo-v2.5`
-- `xiaomi-token-plan-sgp/mimo-v2.5-pro` **(default)**
-- `xiaomi-token-plan-sgp/mimo-v2.5-tts`
-- `xiaomi-token-plan-sgp/mimo-v2.5-tts-voiceclone`
-- `xiaomi-token-plan-sgp/mimo-v2.5-tts-voicedesign`
 - `xiaomi-token-plan-sgp/mimo-v2.6-flash`
-- `xiaomi-token-plan-sgp/mimo-v2.6-pro`
+- `xiaomi-token-plan-sgp/mimo-v2.6-pro` **(default)**
+- `xiaomi-token-plan-sgp/mimo-v2.6-pro-ultraspeed`
 
 ### `fireworks-ai`
 
-34 model IDs. Default: `fireworks-ai/accounts/fireworks/models/deepseek-v4-flash-0731`.
+75 model IDs. Default: `fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash-1214`.
 
-- `fireworks-ai/accounts/fireworks/models/deepseek-v4-flash-0731` **(default)**
-- `fireworks-ai/accounts/fireworks/models/deepseek-v4-flash-vision-exp`
-- `fireworks-ai/accounts/fireworks/models/deepseek-v4-pro`
-- `fireworks-ai/accounts/fireworks/models/deepseek-v4-pro-0813`
 - `fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash`
+- `fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash-1017`
+- `fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash-1214` **(default)**
 - `fireworks-ai/accounts/fireworks/models/ember-1`
-- `fireworks-ai/accounts/fireworks/models/glm-5p2`
 - `fireworks-ai/accounts/fireworks/models/glm-5p3`
 - `fireworks-ai/accounts/fireworks/models/glm-5p3-flash`
-- `fireworks-ai/accounts/fireworks/models/gpt-oss-120b`
-- `fireworks-ai/accounts/fireworks/models/inkling`
-- `fireworks-ai/accounts/fireworks/models/kimi-k2p6`
-- `fireworks-ai/accounts/fireworks/models/kimi-k2p7-code`
+- `fireworks-ai/accounts/fireworks/models/glm-5p4`
+- `fireworks-ai/accounts/fireworks/models/hy4-flash`
+- `fireworks-ai/accounts/fireworks/models/hy4p1-flash`
+- `fireworks-ai/accounts/fireworks/models/inkling-2-mini`
+- `fireworks-ai/accounts/fireworks/models/inkling-2-small`
 - `fireworks-ai/accounts/fireworks/models/kimi-k3`
-- `fireworks-ai/accounts/fireworks/models/minimax-m2p7`
+- `fireworks-ai/accounts/fireworks/models/kimi-k3p1-pro`
 - `fireworks-ai/accounts/fireworks/models/minimax-m3`
-- `fireworks-ai/accounts/fireworks/models/muse-glimmer-30b`
+- `fireworks-ai/accounts/fireworks/models/minimax-m3p1-flash`
+- `fireworks-ai/accounts/fireworks/models/minimax-m4`
+- `fireworks-ai/accounts/fireworks/models/muse-spark-open`
 - `fireworks-ai/accounts/fireworks/models/nemotron-3-ultra-nvfp4`
 - `fireworks-ai/accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b`
-- `fireworks-ai/accounts/fireworks/models/qwen3p7-plus`
 - `fireworks-ai/accounts/fireworks/models/qwen3p8-2p4t-a95b`
 - `fireworks-ai/accounts/fireworks/models/qwen3p8-max`
+- `fireworks-ai/accounts/fireworks/models/qwen4-max`
+- `fireworks-ai/accounts/fireworks/models/ultramarine-1-flash`
+- `fireworks-ai/accounts/fireworks/models/ultramarine-1-flash-us`
 - `fireworks-ai/accounts/fireworks/routers/deepseek-flash-latest`
-- `fireworks-ai/accounts/fireworks/routers/deepseek-pro-latest`
-- `fireworks-ai/accounts/fireworks/routers/glm-5p2-fast`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex-spot`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-spot`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-us`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-us-spot`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex-spot`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-spot`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-us`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-1214-us-spot`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-spot`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-us`
+- `fireworks-ai/accounts/fireworks/routers/deepseek-v4p1-flash-us-spot`
+- `fireworks-ai/accounts/fireworks/routers/ember-1-spot`
 - `fireworks-ai/accounts/fireworks/routers/glm-5p3-fast`
+- `fireworks-ai/accounts/fireworks/routers/glm-5p3-flash-flex`
+- `fireworks-ai/accounts/fireworks/routers/glm-5p3-flash-flex-spot`
+- `fireworks-ai/accounts/fireworks/routers/glm-5p3-flash-spot`
+- `fireworks-ai/accounts/fireworks/routers/glm-5p3-flash-ultrafast`
+- `fireworks-ai/accounts/fireworks/routers/glm-5p3-flash-us`
+- `fireworks-ai/accounts/fireworks/routers/glm-5p3-flash-us-spot`
+- `fireworks-ai/accounts/fireworks/routers/glm-5p3-flex`
+- `fireworks-ai/accounts/fireworks/routers/glm-5p3-flex-spot`
+- `fireworks-ai/accounts/fireworks/routers/glm-5p3-spot`
+- `fireworks-ai/accounts/fireworks/routers/glm-5p3-us`
+- `fireworks-ai/accounts/fireworks/routers/glm-5p3-us-spot`
 - `fireworks-ai/accounts/fireworks/routers/glm-fast-latest`
 - `fireworks-ai/accounts/fireworks/routers/glm-flash-latest`
 - `fireworks-ai/accounts/fireworks/routers/glm-latest`
+- `fireworks-ai/accounts/fireworks/routers/hy4-flash-spot`
+- `fireworks-ai/accounts/fireworks/routers/inkling-2-mini-spot`
 - `fireworks-ai/accounts/fireworks/routers/kimi-fast-latest`
 - `fireworks-ai/accounts/fireworks/routers/kimi-k3-fast`
+- `fireworks-ai/accounts/fireworks/routers/kimi-k3-spot`
+- `fireworks-ai/accounts/fireworks/routers/kimi-k3-us`
+- `fireworks-ai/accounts/fireworks/routers/kimi-k3-us-spot`
+- `fireworks-ai/accounts/fireworks/routers/kimi-k3p1-pro-spot`
+- `fireworks-ai/accounts/fireworks/routers/kimi-k3p1-pro-ultrafast`
+- `fireworks-ai/accounts/fireworks/routers/kimi-k3p1-pro-us`
+- `fireworks-ai/accounts/fireworks/routers/kimi-k3p1-pro-us-spot`
 - `fireworks-ai/accounts/fireworks/routers/kimi-latest`
 - `fireworks-ai/accounts/fireworks/routers/minimax-latest`
+- `fireworks-ai/accounts/fireworks/routers/minimax-m3p1-flash-spot`
+- `fireworks-ai/accounts/fireworks/routers/muse-spark-open-spot`
+- `fireworks-ai/accounts/fireworks/routers/nemotron-3-ultra-nvfp4-spot`
+- `fireworks-ai/accounts/fireworks/routers/nemotron-lightning-3p5-30b-a3b-spot`
 - `fireworks-ai/accounts/fireworks/routers/qwen-max-latest`
+- `fireworks-ai/accounts/fireworks/routers/qwen4-max-spot`
 
 ### `mistral`
 

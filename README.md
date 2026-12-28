@@ -180,7 +180,7 @@ npm run review:local -- --workspace /path/to/repo --base origin/main
 ### Comparing models
 
 ```bash
-npm run review:compare -- --models opencode/grok-code,zai-coding-plan/glm-5.2
+npm run review:compare -- --models opencode/grok-code,zai-coding-plan/glm-5.3
 ```
 
 Each model reviews the same diff in turn, and a table shows time, findings and

@@ -10,27 +10,27 @@ webhook app read the environment variable. Unused key inputs are ignored.
 
 These run on the OpenCode server, except `poolside`, which J-Bot calls directly.
 
-| Provider                | Default model                                                   | Action input                | Environment variable             |
-| ----------------------- | --------------------------------------------------------------- | --------------------------- | -------------------------------- |
-| `opencode`              | `opencode/deepseek-v4.1-flash`                                  | `opencode-api-key`          | `OPENCODE_API_KEY`               |
-| `opencode-go`           | `opencode-go/deepseek-v4.1-flash`                               | `opencode-api-key`          | `OPENCODE_API_KEY`               |
-| `deepseek`              | `deepseek/deepseek-flash`                                       | `deepseek-api-key`          | `DEEPSEEK_API_KEY`               |
-| `openai`                | `openai/gpt-6-luna`                                             | `openai-api-key`            | `OPENAI_API_KEY`                 |
-| `openai-compatible`     | none; `model` is required                                       | `openai-compatible-api-key` | `JBOT_OPENAI_COMPATIBLE_API_KEY` |
-| `anthropic`             | `anthropic/claude-sonnet-4-6`                                   | `anthropic-api-key`         | `ANTHROPIC_API_KEY`              |
-| `google`                | `google/gemini-3.8-flash`                                       | `gemini-api-key`            | `GEMINI_API_KEY`                 |
-| `openrouter`            | `openrouter/openai/gpt-4o-mini`                                 | `openrouter-api-key`        | `OPENROUTER_API_KEY`             |
-| `nvidia`                | `nvidia/nemotron-3-ultra-550b-a55b`                             | `nvidia-api-key`            | `NVIDIA_API_KEY`                 |
-| `zai-coding-plan`       | `zai-coding-plan/glm-5.2`                                       | `zai-api-key`               | `ZAI_API_KEY`                    |
-| `kimi-code-plan-global` | `kimi-code-plan-global/k3`                                      | `kimi-api-key`              | `KIMI_API_KEY`                   |
-| `kimi-code-plan-cn`     | `kimi-code-plan-cn/k3`                                          | `kimi-api-key`              | `KIMI_API_KEY`                   |
-| `xai`                   | `xai/grok-4.3`                                                  | `xai-api-key`               | `XAI_API_KEY`                    |
-| `fireworks-ai`          | `fireworks-ai/accounts/fireworks/models/deepseek-v4-flash-0731` | `fireworks-api-key`         | `FIREWORKS_API_KEY`              |
-| `mistral`               | `mistral/mistral-large-4`                                       | `mistral-api-key`           | `MISTRAL_API_KEY`                |
-| `xiaomi-token-plan-sgp` | `xiaomi-token-plan-sgp/mimo-v2.5-pro`                           | `mimo-api-key`              | `MIMO_API_KEY`                   |
-| `vercel`                | `vercel/deepseek/deepseek-v4.1-flash`                           | `ai-gateway-api-key`        | `AI_GATEWAY_API_KEY`             |
-| `tokenrouter`           | `tokenrouter/z-ai/glm-5.3-free`                                 | `tokenrouter-api-key`       | `TOKENROUTER_API_KEY`            |
-| `poolside`              | `poolside/laguna-s-2.1`                                         | `poolside-api-key`          | `POOLSIDE_API_KEY`               |
+| Provider                | Default model                                                     | Action input                | Environment variable             |
+| ----------------------- | ----------------------------------------------------------------- | --------------------------- | -------------------------------- |
+| `opencode`              | `opencode/deepseek-v4.1-flash`                                    | `opencode-api-key`          | `OPENCODE_API_KEY`               |
+| `opencode-go`           | `opencode-go/deepseek-v4.1-flash`                                 | `opencode-api-key`          | `OPENCODE_API_KEY`               |
+| `deepseek`              | `deepseek/deepseek-flash`                                         | `deepseek-api-key`          | `DEEPSEEK_API_KEY`               |
+| `openai`                | `openai/gpt-6-luna`                                               | `openai-api-key`            | `OPENAI_API_KEY`                 |
+| `openai-compatible`     | none; `model` is required                                         | `openai-compatible-api-key` | `JBOT_OPENAI_COMPATIBLE_API_KEY` |
+| `anthropic`             | `anthropic/claude-sonnet-4-6`                                     | `anthropic-api-key`         | `ANTHROPIC_API_KEY`              |
+| `google`                | `google/gemini-3.8-flash`                                         | `gemini-api-key`            | `GEMINI_API_KEY`                 |
+| `openrouter`            | `openrouter/openai/gpt-4o-mini`                                   | `openrouter-api-key`        | `OPENROUTER_API_KEY`             |
+| `nvidia`                | `nvidia/nvidia/nemotron-3-ultra-550b-a55b`                        | `nvidia-api-key`            | `NVIDIA_API_KEY`                 |
+| `zai-coding-plan`       | `zai-coding-plan/glm-5.3`                                         | `zai-api-key`               | `ZAI_API_KEY`                    |
+| `kimi-code-plan-global` | `kimi-code-plan-global/k3.2-flash`                                | `kimi-api-key`              | `KIMI_API_KEY`                   |
+| `kimi-code-plan-cn`     | `kimi-code-plan-cn/k3.2-flash`                                    | `kimi-api-key`              | `KIMI_API_KEY`                   |
+| `xai`                   | `xai/grok-4.3`                                                    | `xai-api-key`               | `XAI_API_KEY`                    |
+| `fireworks-ai`          | `fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash-1214` | `fireworks-api-key`         | `FIREWORKS_API_KEY`              |
+| `mistral`               | `mistral/mistral-large-4`                                         | `mistral-api-key`           | `MISTRAL_API_KEY`                |
+| `xiaomi-token-plan-sgp` | `xiaomi-token-plan-sgp/mimo-v2.6-pro`                             | `mimo-api-key`              | `MIMO_API_KEY`                   |
+| `vercel`                | `vercel/deepseek/deepseek-v4.1-flash`                             | `ai-gateway-api-key`        | `AI_GATEWAY_API_KEY`             |
+| `tokenrouter`           | `tokenrouter/z-ai/glm-5.3-free`                                   | `tokenrouter-api-key`       | `TOKENROUTER_API_KEY`            |
+| `poolside`              | `poolside/laguna-s-2.1`                                           | `poolside-api-key`          | `POOLSIDE_API_KEY`               |
 
 - **Kimi:** use `-global` for keys from kimi.ai and `-cn` for keys from kimi.com.
 - **Vercel AI Gateway:** model ids are `vercel/<vendor>/<model>`. To spend only

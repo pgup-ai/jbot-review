@@ -49,11 +49,8 @@ describe('model catalog', () => {
       if (!provider.defaultModel) continue;
       const section = catalog.split(`### \`${providerID}\``)[1]?.split('\n### ')[0];
       const entries = [...(section?.matchAll(/^- `([^`]+)`/gm) ?? [])].map((match) => match[1]);
-      const defaultModelID = provider.defaultModel.slice(providerID.length + 1);
       assert.ok(
-        entries.some(
-          (model) => model === provider.defaultModel || model.endsWith(`/${defaultModelID}`),
-        ),
+        entries.includes(provider.defaultModel),
         `${providerID} default must be a model entry`,
       );
     }
