@@ -195,7 +195,10 @@ function extractRuleBullet(lines: string[], id: string): string | undefined {
       index > start &&
       line.trim() &&
       line.search(/\S/) <= indent &&
-      (fenced[index] || !lines[index - 1].trim() || /^\s*(?:[-*+]|\d+[.)]|#{1,6})\s/.test(line)),
+      // Inside a fence the item opened, unindented example lines still belong to it.
+      (fenced[index]
+        ? !fenced[index - 1]
+        : !lines[index - 1].trim() || /^\s*(?:[-*+]|\d+[.)]|#{1,6})\s/.test(line)),
   );
   return lines
     .slice(start, end < 0 ? undefined : end)

@@ -1458,8 +1458,10 @@ export async function discoverGuidelineDocs(
 
   /** The docs the governance README lists for every review. */
   function requiredReading(readme: string): string[] {
-    const reading = REVIEW_READING.map((title) => selectGuidelineSections(readme, [title]) ?? '');
-    return extractMarkdownDocumentReferences(reading.join('\n')).flatMap((reference) => {
+    // List by list: extraction puts every backticked path ahead of every link.
+    return REVIEW_READING.flatMap((title) =>
+      extractMarkdownDocumentReferences(selectGuidelineSections(readme, [title]) ?? ''),
+    ).flatMap((reference) => {
       const path = resolveMarkdownReference(cwd, governanceDir, reference);
       return path ? [relative(cwd, path)] : [];
     });

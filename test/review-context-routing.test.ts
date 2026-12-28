@@ -630,7 +630,7 @@ describe('discoverGuidelineDocs with diff routing', () => {
         '- `design/MONEY.md`',
         '### PR review',
         'Also read:',
-        '- `review/CHECKLIST.md`',
+        '- [the checklist](review/CHECKLIST.md)',
       ].join('\n'),
     );
     writeFileSync(join(root, 'AGENTS.md'), '# Agents\nKeep changes small.');

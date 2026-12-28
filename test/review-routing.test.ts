@@ -194,6 +194,10 @@ describe('extractRuleSection', () => {
       '- **TS-5.13** Example.',
       '```',
       '1. **TS-5.13** Name the currency.',
+      '- **TS-5.14** Format as:',
+      '  ```',
+      '- (1.00)',
+      '  ```',
       '',
       'Examples:',
     ].join('\n');
@@ -204,6 +208,10 @@ describe('extractRuleSection', () => {
     );
     assert.equal(extractRuleSection(doc, '5.12', 'TS'), '- `TS-5.12` Align right.');
     assert.equal(extractRuleSection(doc, '5.13', 'TS'), '1. **TS-5.13** Name the currency.');
+    assert.equal(
+      extractRuleSection(doc, '5.14', 'TS'),
+      '- **TS-5.14** Format as:\n  ```\n- (1.00)\n  ```',
+    );
     assert.equal(extractRuleSection(doc, '5.2', 'TS'), undefined);
     assert.equal(extractRuleSection(doc, '5.1', 'INV'), undefined);
   });
