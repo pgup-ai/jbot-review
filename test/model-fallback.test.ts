@@ -20,6 +20,7 @@ describe('classifyProviderRejection', () => {
       'CommandCode monthly plan credits exhausted for all reachable keys.',
       'Your credit balance is too low to access the Anthropic API.',
       'opencode review prompt failed: Your Vercel Token Pass credits are used up until your next billing cycle.',
+      "vibe finding-verification exited 2 (infrastructure_failure: model_billing_denied): Error: You've used your weekly included Vibe usage.",
     ])
       assert.equal(classifyProviderRejection(new Error(message)), 'credits', message);
     assert.equal(
