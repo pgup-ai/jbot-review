@@ -121,6 +121,39 @@ describe('discoverGuidelineDocs with diff routing', () => {
     assert.ok(docs.some((d) => d.label.endsWith('SEAMS.md')));
   });
 
+  it('loads routed list-item rules and keeps the rest of a doc every review requires', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'jbot-list-rules-'));
+    roots.push(root);
+    // Past the size a short parent section is kept whole at.
+    const long = 'Round once. '.repeat(200);
+    writeRoutedRepo(root, {
+      rules: 'TS-5.2, UX-1.2',
+      doc: `## 1. Types\n- **TS-1.1** Name types.\n## 5. Amounts\n- **TS-5.1** ${long}\n- **TS-5.2** Show the sign.`,
+    });
+    writeFileSync(
+      join(root, '.pr-governance/design/UX.md'),
+      `## 1. Layout\n- **UX-1.1** ${long}\n- **UX-1.2** Align amounts.`,
+    );
+    writeFileSync(
+      join(root, '.pr-governance/README.md'),
+      [
+        '## Rule IDs',
+        '- `TS-<section>.<n>` — a bullet in `design/TECHNICAL_STANDARDS.md`',
+        '- `UX-<section>.<n>` — a bullet in `design/UX.md`',
+        '### PR review',
+        '- `design/TECHNICAL_STANDARDS.md`',
+      ].join('\n'),
+    );
+    const { docs } = await discoverGuidelineDocs(root, ['x/a.ts']);
+    const texts = Object.fromEntries(docs.map((doc) => [doc.label, doc.text]));
+    const standards = '.pr-governance/design/TECHNICAL_STANDARDS.md';
+    assert.equal(texts[`${standards} (§5.2)`], '- **TS-5.2** Show the sign.');
+    assert.match(texts[standards], /TS-1\.1[^]*TS-5\.1/);
+    assert.doesNotMatch(texts[standards], /TS-5\.2/);
+    assert.equal(texts['.pr-governance/design/UX.md (§1.2)'], '- **UX-1.2** Align amounts.');
+    assert.equal(texts['.pr-governance/design/UX.md'], undefined);
+  });
+
   it('gives every oversized matched section a prefix and names partial sections', async () => {
     const root = mkdtempSync(join(tmpdir(), 'jbot-cap-'));
     roots.push(root);
@@ -413,6 +446,11 @@ describe('discoverGuidelineDocs with diff routing', () => {
       {
         docs: [
           { label: 'RULES.md (§1)', relevance: 3, text: `## 1. Big\n${'rule '.repeat(19_035)}` },
+          {
+            label: 'RULES.md (§5.2)',
+            relevance: 3,
+            text: `- **TS-5.2** ${'rule '.repeat(19_035)}`,
+          },
           { label: 'RULES.md (omissions)', relevance: 2, text: '[Omitted: §9 (not found)]' },
         ],
         referenced: [],
@@ -420,9 +458,9 @@ describe('discoverGuidelineDocs with diff routing', () => {
       },
       [{ filename: 'payments/refund.ts' }],
     );
-    // The note goes first; the rule it displaces is listed by heading.
+    // The note goes first; a rule it displaces is listed by heading, or by ID when it has none.
     assert.match(out, /§9 \(not found\)/);
-    assert.match(out, /Sections not loaded[^]*RULES\.md: 1\. Big/);
+    assert.match(out, /Sections not loaded[^]*RULES\.md: 1\. Big, RULES\.md \(§5\.2\)/);
   });
 
   it('gives no reservation to a required doc that only routes to a reading list', () => {
@@ -592,7 +630,8 @@ describe('discoverGuidelineDocs with diff routing', () => {
         '- `design/MONEY.md`',
         '### PR review',
         'Also read:',
-        '- `review/CHECKLIST.md`',
+        '- [the checklist](review/CHECKLIST.md)',
+        '- `../REVIEW.md`',
       ].join('\n'),
     );
     writeFileSync(join(root, 'AGENTS.md'), '# Agents\nKeep changes small.');
@@ -609,10 +648,12 @@ describe('discoverGuidelineDocs with diff routing', () => {
       `# Checklist\n${'Check every item. '.repeat(400)}\n## Severity\nTest-helper findings are nit.`,
     );
     const discovered = await discoverGuidelineDocs(root, ['src/check.ts']);
+    // The PR review list first: a full budget cuts from the other end.
     assert.deepEqual(discovered.required, [
+      '.pr-governance/review/CHECKLIST.md',
+      'REVIEW.md',
       'AGENTS.md',
       '.pr-governance/design/SEAMS.md',
-      '.pr-governance/review/CHECKLIST.md',
     ]);
     const out = formatRankedGuidelines(discovered, [{ filename: 'src/check.ts' }]);
     // A required doc whose only section is short still keeps it.
@@ -786,15 +827,16 @@ describe('discoverGuidelineDocs with diff routing', () => {
     );
     writeFileSync(
       join(root, '.pr-governance/review/rules-for-diff.yaml'),
-      "entries:\n  - name: all\n    paths: ['src/**']\n    docs: []\n    rules: [TS-4, TS-4.2]",
+      "entries:\n  - name: all\n    paths: ['src/**']\n    docs: []\n    rules: [TS-4, TS-4.1, TS-4.2]",
     );
     writeFileSync(
       join(root, '.pr-governance/design/STANDARDS.md'),
-      '## 4. Reviews\nName the deploy order.\n### 4.2 Levels\n- `P0`: a leaked credential.\n- `P1`: a broken caller.',
+      '## 4. Reviews\nName the deploy order.\n- **TS-4.1** Quote the rule.\n### 4.2 Levels\n- `P0`: a leaked credential.\n- `P1`: a broken caller.',
     );
     const { docs } = await discoverGuidelineDocs(root, ['src/check.ts']);
     assert.equal(docs.filter((doc) => doc.severity).length, 1);
     assert.match(citedGuidelineSections('Breaks TS-4.', docs).join(), /Name the deploy order/);
+    assert.match(citedGuidelineSections('Breaks TS-4.1.', docs).join(), /Quote the rule/);
     assert.match(citedGuidelineSections('Breaks TS-4.2.', docs).join(), /a leaked credential/);
   });
 

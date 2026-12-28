@@ -76,6 +76,22 @@ describe('parseRuleIdDocs', () => {
     assert.equal(map.get('INV'), 'design/INVARIANTS.md');
     assert.equal(map.get('TS'), 'design/TECHNICAL_STANDARDS.md'); // not the trailing `TS-13.1`
   });
+
+  it('maps prefixes declared for rules numbered within a section', () => {
+    const map = parseRuleIdDocs(
+      [
+        '- `TS-<section>.<n>` — a bullet in `design/STANDARDS.md`, for example `TS-3.10`',
+        '- `DEC-<n>` or `DEC-<n>.<k>` — an entry in `design/DECISIONS.md`',
+      ].join('\n'),
+    );
+    assert.deepEqual(
+      [...map],
+      [
+        ['TS', 'design/STANDARDS.md'],
+        ['DEC', 'design/DECISIONS.md'],
+      ],
+    );
+  });
 });
 
 describe('splitRuleId', () => {
@@ -163,6 +179,44 @@ describe('extractRuleSection', () => {
     // An exact ID heading beats a same-numbered heading; without one, the number decides.
     assert.equal(extractRuleSection(ids, '1', 'STEP'), '## Step-1 Setup\nstep body');
     assert.equal(extractRuleSection(ids, '1', 'INV'), '## 1. Numbered\nnumbered body');
+  });
+
+  it('extracts a rule written as a list item, with its wrapped and nested lines', () => {
+    const doc = [
+      '## 5. Amounts',
+      '- **TS-5.1** Round once.',
+      '- **TS-5.11** Show the sign',
+      'on every amount.',
+      '',
+      '  - except zero',
+      '- `TS-5.12` Align right.',
+      '```md',
+      '- **TS-5.13** Example.',
+      '```',
+      '1. **TS-5.13** Name the currency.',
+      '- **TS-5.14** Format as:',
+      '  ```',
+      '- (1.00)',
+      '  ```',
+      '```',
+      'another example',
+      '```',
+      '',
+      'Examples:',
+    ].join('\n');
+    assert.equal(extractRuleSection(doc, '5.1', 'TS'), '- **TS-5.1** Round once.');
+    assert.equal(
+      extractRuleSection(doc, '5.11', 'TS'),
+      '- **TS-5.11** Show the sign\non every amount.\n\n  - except zero',
+    );
+    assert.equal(extractRuleSection(doc, '5.12', 'TS'), '- `TS-5.12` Align right.');
+    assert.equal(extractRuleSection(doc, '5.13', 'TS'), '1. **TS-5.13** Name the currency.');
+    assert.equal(
+      extractRuleSection(doc, '5.14', 'TS'),
+      '- **TS-5.14** Format as:\n  ```\n- (1.00)\n  ```',
+    );
+    assert.equal(extractRuleSection(doc, '5.2', 'TS'), undefined);
+    assert.equal(extractRuleSection(doc, '5.1', 'INV'), undefined);
   });
 
   it('ignores a numbered heading inside a fenced code block', () => {
