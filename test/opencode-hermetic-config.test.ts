@@ -105,7 +105,7 @@ describe('opencode V2 sessions are hermetic', { skip: !hasV2 }, () => {
 
   // Both halves depend on text and defaults inside the opencode binary, so only a real server
   // shows a version bump changing them.
-  it('sends the verdict contract on the last verifier step and no config-only settings', async () => {
+  it('sends the verdict contract on the last verifier step and no config-only settings', async (t) => {
     const workspace = mkdtempSync(join(tmpdir(), 'jbot-last-step-'));
     spawnSync('git', ['init', '-q'], { cwd: workspace });
     const bodies: { messages: { content?: unknown }[]; [key: string]: unknown }[] = [];
@@ -116,6 +116,10 @@ describe('opencode V2 sessions are hermetic', { skip: !hasV2 }, () => {
       const choice = { index: 0, delta: { content: '{"verdicts":[]}' }, finish_reason: 'stop' };
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       res.end(`data: ${JSON.stringify({ id: 'c', choices: [choice] })}\n\ndata: [DONE]\n\n`);
+    });
+    t.after(() => {
+      provider.close();
+      rmSync(workspace, { recursive: true, force: true });
     });
     await new Promise<void>((resolve) => provider.listen(0, '127.0.0.1', resolve));
     const model = 'openai-compatible/m';
@@ -140,15 +144,10 @@ describe('opencode V2 sessions are hermetic', { skip: !hasV2 }, () => {
         log: () => undefined,
       });
       const body = bodies.find(({ messages }) => JSON.stringify(messages).includes('verify'));
-      assert.match(
-        JSON.stringify(body?.messages.at(-1)),
-        new RegExp(VERIFICATION_STEP_LIMIT_PROMPT.slice(0, 50)),
-      );
+      assert.ok(JSON.stringify(body?.messages.at(-1)).includes(VERIFICATION_STEP_LIMIT_PROMPT));
       assert.equal(JSON.stringify(bodies).includes('setCacheKey'), false);
     } finally {
       runtime.stop();
-      provider.close();
-      rmSync(workspace, { recursive: true, force: true });
     }
   });
 });
