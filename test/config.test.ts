@@ -680,7 +680,7 @@ describe('openai-compatible custom provider', () => {
     assert.equal(entry.settings.baseURL, 'https://aux.example/v1');
     assert.equal('setCacheKey' in entry.settings, false);
     assert.deepEqual(Object.keys(entry.models), ['aux-model']);
-    assert.deepEqual(config.providers.openai, { settings: { setCacheKey: true } });
+    assert.deepEqual(config.providers.openai, {});
   });
   it('registers distinct main and auxiliary models on the same custom endpoint', () => {
     const config = buildConfig({

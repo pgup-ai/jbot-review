@@ -1170,7 +1170,7 @@ export interface ReviewRunOptions {
    */
   modelOptionsExplicit?: boolean;
   /**
-   * Enable opencode prompt caching (provider `setCacheKey`). Default true:
+   * Enable opencode prompt caching (the adapter's `prompt_cache_key`). Default true:
    * parallel shards and re-reviews share a byte-identical prompt prefix, so
    * caching cuts input-token cost on models that honor it. Models marked
    * unsupported omit the cache key entirely. Per-session cache hits are

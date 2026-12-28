@@ -85,6 +85,7 @@ describe('vibe backend', () => {
     assert.equal(env.VIBE_HOME, '/tmp/h/.vibe');
     assert.equal(env.MISTRAL_API_KEY, 'mistral-key');
     assert.equal(env.OPENAI_API_KEY, undefined);
+    assert.equal(env.VIBE_HEADLESS_KEEP_PROCESSES, 'false');
   });
 
   it('takes the last assistant message from the streaming NDJSON', () => {
@@ -261,7 +262,13 @@ describe('vibe backend', () => {
       [
         '#!/bin/sh',
         `if [ "$MISTRAL_API_KEY" = quoted ]; then echo '${answer.replace('findings', 'payment required')}'; exit 1; fi`,
-        'if [ "$MISTRAL_API_KEY" = blocked ]; then echo "Error: Please resolve your last payment failure to restore access." >&2; exit 2; fi',
+        'while [ $# -gt 0 ]; do [ "$1" = --output-dir ] && out="$2"; shift; done',
+        // The billing sentence is free text; only the export's error code names the refusal.
+        'if [ "$MISTRAL_API_KEY" = blocked ]; then',
+        '  mkdir -p "$out"',
+        `  printf '%s\\n' '{"outcome":"infrastructure_failure","error":{"code":"model_billing_denied"}}' > "$out/export.json"`,
+        `  echo "Error: You've used your weekly included Vibe usage." >&2; exit 2`,
+        'fi',
         '[ "$MISTRAL_API_KEY" = working ] || exit 1',
         `echo '${answer}'`,
       ].join('\n'),
@@ -314,7 +321,7 @@ describe('vibe backend', () => {
         '#!/bin/sh',
         'while [ $# -gt 0 ]; do [ "$1" = --output-dir ] && out="$2"; shift; done',
         'mkdir -p "$out"',
-        `printf '%s\\n' '{"outcome":"deadline","usage":{}}' > "$out/export.json"`,
+        `printf '%s\\n' '{"outcome":"deadline","error":{"code":"any"},"usage":{}}' > "$out/export.json"`,
         `printf '%s\\n' '${line}'`,
         'exit 3',
       ].join('\n'),
