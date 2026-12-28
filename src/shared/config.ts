@@ -462,6 +462,18 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     promptCache: false,
     models: { 'zai-glm-5-3': GLM_5_3, 'zai-glm-5-3-flash': GLM_5_3 },
   },
+  vercel: {
+    defaultModel: 'vercel/deepseek/deepseek-v4.1-flash',
+    keyEnv: 'AI_GATEWAY_API_KEY',
+    keyInput: 'ai-gateway-api-key',
+    models: {
+      'deepseek/deepseek-v4.1-flash': { reasoningEfforts: ['low'] },
+      'deepseek/deepseek-v4.1-flash-1017': { reasoningEfforts: ['low'] },
+      'deepseek/deepseek-v4.1-flash-1214': { reasoningEfforts: ['low'] },
+      'zai/glm-5.3': GLM_5_3,
+      'zai/glm-5.3-flash': GLM_5_3,
+    },
+  },
   // TokenRouter (openai-compatible router). Models.dev defines the provider —
   // baseURL and catalog — so it needs only the key.
   // promptCache off: the router is unverified for opencode's promptCacheKey.

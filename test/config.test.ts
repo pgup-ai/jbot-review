@@ -76,6 +76,7 @@ describe('GLM 5.3 effort pin', () => {
       ['nvidia', 'z-ai/glm-5.3'],
       ['fireworks-ai', 'accounts/fireworks/models/glm-5p3-flash'],
       ['mistral', 'zai-glm-5-3'],
+      ['vercel', 'zai/glm-5.3-flash'],
       ['vibe', 'zai-glm-5-3-flash'],
       ['vibe', 'zai-glm-5-3-flash-vibe-free'],
     ] as const)

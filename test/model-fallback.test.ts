@@ -19,6 +19,7 @@ describe('classifyProviderRejection', () => {
       'commandcode review-retry exited 10 (usage exceeded): Error: Insufficient credits for Command Code.',
       'CommandCode monthly plan credits exhausted for all reachable keys.',
       'Your credit balance is too low to access the Anthropic API.',
+      'opencode review prompt failed: Your Vercel Token Pass credits are used up until your next billing cycle.',
     ])
       assert.equal(classifyProviderRejection(new Error(message)), 'credits', message);
     assert.equal(

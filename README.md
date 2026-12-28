@@ -113,8 +113,8 @@ with:
 ```
 
 - **Model APIs:** OpenCode Zen and Go, DeepSeek, OpenAI, Anthropic, Google, OpenRouter,
-  NVIDIA, Z.AI, Kimi, xAI, Fireworks, Mistral, Xiaomi MiMo, TokenRouter, Poolside, and
-  any OpenAI-compatible endpoint
+  NVIDIA, Z.AI, Kimi, xAI, Fireworks, Mistral, Xiaomi MiMo, Vercel AI Gateway, TokenRouter,
+  Poolside, and any OpenAI-compatible endpoint
 - **Coding agents and subscriptions:** Codex, Cline, Grok Build, Cursor, Qoder, Devin,
   CommandCode, Kilo, DimAgent and Mistral Vibe
 
