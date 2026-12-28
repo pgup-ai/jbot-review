@@ -820,15 +820,16 @@ describe('discoverGuidelineDocs with diff routing', () => {
     );
     writeFileSync(
       join(root, '.pr-governance/review/rules-for-diff.yaml'),
-      "entries:\n  - name: all\n    paths: ['src/**']\n    docs: []\n    rules: [TS-4, TS-4.2]",
+      "entries:\n  - name: all\n    paths: ['src/**']\n    docs: []\n    rules: [TS-4, TS-4.1, TS-4.2]",
     );
     writeFileSync(
       join(root, '.pr-governance/design/STANDARDS.md'),
-      '## 4. Reviews\nName the deploy order.\n### 4.2 Levels\n- `P0`: a leaked credential.\n- `P1`: a broken caller.',
+      '## 4. Reviews\nName the deploy order.\n- **TS-4.1** Quote the rule.\n### 4.2 Levels\n- `P0`: a leaked credential.\n- `P1`: a broken caller.',
     );
     const { docs } = await discoverGuidelineDocs(root, ['src/check.ts']);
     assert.equal(docs.filter((doc) => doc.severity).length, 1);
     assert.match(citedGuidelineSections('Breaks TS-4.', docs).join(), /Name the deploy order/);
+    assert.match(citedGuidelineSections('Breaks TS-4.1.', docs).join(), /Quote the rule/);
     assert.match(citedGuidelineSections('Breaks TS-4.2.', docs).join(), /a leaked credential/);
   });
 
