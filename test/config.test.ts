@@ -55,7 +55,7 @@ describe('tokenrouter (native Models.dev provider)', () => {
     const entry = config.providers.tokenrouter;
     assert.equal(entry.settings.apiKey, 'tr-abc');
     assert.equal(entry.settings.baseURL, 'https://api.tokenrouter.com/v1');
-    assert.equal('setCacheKey' in entry.settings, false, 'prompt cache off for this provider');
+    assert.equal('setCacheKey' in entry.settings, false, 'settings reach the request body');
     // The default main effort `medium` is off the declared ladder; `-free`
     // normalizes to the bare model key and the tie resolves upward.
     assert.deepEqual(
