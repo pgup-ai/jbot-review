@@ -60,9 +60,10 @@ entries:
 - `docs` names a file, or one section by its exact heading, including its
   subsections. A missing or ambiguous heading loads the whole file.
 - `rules` cites rule IDs. The governance README maps each prefix to a document with a
-  line such as `` `TS-<n>` — sections of `design/TECHNICAL_STANDARDS.md` ``. J-Bot
-  looks for a heading with the full ID (`### INV-013-A`), then for the number
-  (`### 13.1 …`).
+  line such as `` `TS-<n>` — sections of `design/TECHNICAL_STANDARDS.md` `` or
+  `` `TS-<section>.<n>` — a bullet in … ``. J-Bot looks for a heading with the full ID
+  (`### INV-013-A`), then for the number (`### 13.1 …`), then for a list item that opens
+  with the ID (`- **TS-13.1** …`).
 
 ## Deterministic rule checks
 
