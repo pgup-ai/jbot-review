@@ -101,12 +101,13 @@ function splitTopLevel(inner: string): string[] {
 /**
  * Parse a governance README's rule-ID declaration into `PREFIX → doc path`
  * (the path is relative to the README's directory). Matches a backticked
- * `` `PREFIX-<n>` `` followed on the same line by the first backticked `.md`
- * path — covering both phrasings in the wild (`— sections of`, `maps to`).
+ * `` `PREFIX-<n>` `` or `` `PREFIX-<section>.<n>` `` followed on the same line by the
+ * first backticked `.md` path — covering the phrasings in the wild (`— sections of`,
+ * `— a bullet in`, `maps to`).
  */
 export function parseRuleIdDocs(readmeText: string): Map<string, string> {
   const map = new Map<string, string>();
-  const pattern = /`([A-Za-z][A-Za-z0-9]*)-<n>`[^`\n]*?`([^`\n]+\.md)`/gi;
+  const pattern = /`([A-Za-z][A-Za-z0-9]*)-<\w+>(?:\.<\w+>)*`[^`\n]*?`([^`\n]+\.md)`/gi;
   for (const match of readmeText.replace(/\r\n/g, '\n').matchAll(pattern))
     map.set(match[1].toUpperCase(), match[2].trim());
   return map;
@@ -150,7 +151,8 @@ export function selectDiffRoutes(
  * by the `#` level, not the number: a `##` section runs to the next `##`/`#`,
  * so its deeper (`###`) subsections are included, while flat same-level
  * headings (`## 16` then `## 16.2`) stay separate — which is what a doc that
- * cites both `TS-16` and `TS-16.2` wants (no duplicated body).
+ * cites both `TS-16` and `TS-16.2` wants (no duplicated body). With no such
+ * heading, the list item that opens with the exact ID (`- **TS-16.2** …`).
  */
 export function extractRuleSection(
   docText: string,
@@ -170,10 +172,33 @@ export function extractRuleSection(
   };
   const titled = prefix ? headings.findIndex(({ title }) => byId(title)) : -1;
   const start = titled >= 0 ? titled : numbered;
-  if (start < 0) return undefined;
+  if (start < 0) return prefix && extractRuleBullet(lines, `${prefix}-${section}`);
   const first = headings[start];
   const end = headings.slice(start + 1).find(({ level }) => level <= first.level)?.line;
   return lines.slice(first.line, end).join('\n').trim();
+}
+
+/** The list item that opens with a rule ID, with its wrapped and nested lines. */
+function extractRuleBullet(lines: string[], id: string): string | undefined {
+  const start = lines.findIndex(
+    (line) =>
+      /^\s*[-*+]\s+[*_`]*([A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)*(?:-[A-Za-z0-9]+)?)(?![\w-])/
+        .exec(line)?.[1]
+        .toUpperCase() === id.toUpperCase(),
+  );
+  if (start < 0) return undefined;
+  const indent = lines[start].search(/\S/);
+  const end = lines.findIndex(
+    (line, index) =>
+      index > start &&
+      line.trim() &&
+      line.search(/\S/) <= indent &&
+      (!lines[index - 1].trim() || /^\s*(?:[-*+]|\d+[.)]|#{1,6})\s/.test(line)),
+  );
+  return lines
+    .slice(start, end < 0 ? undefined : end)
+    .join('\n')
+    .trim();
 }
 
 export function markdownHeadings(lines: readonly string[]) {

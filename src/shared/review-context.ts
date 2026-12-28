@@ -1341,7 +1341,8 @@ function splitSeverityRules(docs: GuidelineDoc[], required: string[]): Guideline
       // A finding that cites a rule by ID quotes the part holding that rule's body.
       const kept = doc.ruleIds.filter((id) => {
         const rule = splitRuleId(id);
-        return rule && extractRuleSection(rest, rule.section, rule.prefix)?.includes('\n');
+        // A heading left without its body holds no rule; a one-line list item does.
+        return rule && /^[^#]|\n/.test(extractRuleSection(rest, rule.section, rule.prefix) ?? '');
       });
       return [
         { ...severity, ruleIds: doc.ruleIds.filter((id) => !kept.includes(id)) },
@@ -1452,6 +1453,15 @@ export async function discoverGuidelineDocs(
     } catch {
       return undefined;
     }
+  }
+
+  /** The docs the governance README lists for every review. */
+  function requiredReading(readme: string): string[] {
+    const reading = REVIEW_READING.map((title) => selectGuidelineSections(readme, [title]) ?? '');
+    return extractMarkdownDocumentReferences(reading.join('\n')).flatMap((reference) => {
+      const path = resolveMarkdownReference(cwd, governanceDir, reference);
+      return path ? [relative(cwd, path)] : [];
+    });
   }
 
   async function readBoundedGuidelineFile(realPath: string): Promise<string | undefined> {
@@ -1762,6 +1772,7 @@ export async function discoverGuidelineDocs(
       if (matchOps > MAX_ROUTE_MATCH_OPS) matched = { docs: [], ruleIds: [] };
       const readmeText = await readGovernanceFile(GOVERNANCE_INDEX);
       const ruleIdDocs = readmeText ? parseRuleIdDocs(readmeText) : new Map<string, string>();
+      const required = requiredReading(readmeText ?? '');
       const wholeDocRealPaths = new Set<string>();
       const routedDocs = new Set<string>();
       for (const doc of matched.docs) {
@@ -1800,6 +1811,10 @@ export async function discoverGuidelineDocs(
         await addGuidelineWithReferences(doc, GUIDELINE_RELEVANCE.scoped);
       for (const [doc, sections] of [...sectionsByDoc].sort(([a], [b]) => a.localeCompare(b))) {
         const path = resolve(governanceDir, doc);
+        const label = relative(cwd, path);
+        // A doc every review requires keeps the rules its routes leave uncited.
+        if (required.includes(label))
+          await addGuidelineFile(label, path, GUIDELINE_RELEVANCE.scoped);
         const whole = docs.findIndex((loaded) => resolve(cwd, loaded.label) === path);
         if (whole < 0) {
           await addRuleSections(doc, sections);
@@ -1866,11 +1881,7 @@ export async function discoverGuidelineDocs(
       await preloadOrListReferencedDoc(governanceDir, reference);
     }
     await flushDeferredReferences();
-    const reading = REVIEW_READING.map((title) => selectGuidelineSections(readme, [title]) ?? '');
-    const required = extractMarkdownDocumentReferences(reading.join('\n')).flatMap((reference) => {
-      const path = resolveMarkdownReference(cwd, governanceDir, reference);
-      return path ? [relative(cwd, path)] : [];
-    });
+    const required = requiredReading(readme);
     const rated = splitSeverityRules(docs, required);
     return { ...buildDiscoveredGuidelines(rated, seen, referencedDocs, budgetExhausted), required };
   }
