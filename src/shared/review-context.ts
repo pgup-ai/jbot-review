@@ -2238,11 +2238,10 @@ export function formatRankedGuidelines(discovered: DiscoveredGuidelines, files: 
     });
     return [`### ${doc.label}\n${body.join('\n')}`];
   });
-  const listed = skipped
-    .filter((unit) => unit.heading)
-    .map(
-      (unit) => `${unit.doc.label.replace(/ \(.*\)$/, '')}: ${unit.heading.replace(/^#+\s*/, '')}`,
-    );
+  // A routed list item has no heading; its label carries the rule ID.
+  const listed = skipped.map(({ doc, heading }) =>
+    heading ? `${doc.label.replace(/ \(.*\)$/, '')}: ${heading.replace(/^#+\s*/, '')}` : doc.label,
+  );
   const note = guidelineBudgetNote(discovered, [
     ...(skipped.length > 0
       ? [

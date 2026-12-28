@@ -446,6 +446,11 @@ describe('discoverGuidelineDocs with diff routing', () => {
       {
         docs: [
           { label: 'RULES.md (§1)', relevance: 3, text: `## 1. Big\n${'rule '.repeat(19_035)}` },
+          {
+            label: 'RULES.md (§5.2)',
+            relevance: 3,
+            text: `- **TS-5.2** ${'rule '.repeat(19_035)}`,
+          },
           { label: 'RULES.md (omissions)', relevance: 2, text: '[Omitted: §9 (not found)]' },
         ],
         referenced: [],
@@ -453,9 +458,9 @@ describe('discoverGuidelineDocs with diff routing', () => {
       },
       [{ filename: 'payments/refund.ts' }],
     );
-    // The note goes first; the rule it displaces is listed by heading.
+    // The note goes first; a rule it displaces is listed by heading, or by ID when it has none.
     assert.match(out, /§9 \(not found\)/);
-    assert.match(out, /Sections not loaded[^]*RULES\.md: 1\. Big/);
+    assert.match(out, /Sections not loaded[^]*RULES\.md: 1\. Big, RULES\.md \(§5\.2\)/);
   });
 
   it('gives no reservation to a required doc that only routes to a reading list', () => {

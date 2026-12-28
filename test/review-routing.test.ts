@@ -190,6 +190,10 @@ describe('extractRuleSection', () => {
       '',
       '  - except zero',
       '- `TS-5.12` Align right.',
+      '```md',
+      '- **TS-5.13** Example.',
+      '```',
+      '1. **TS-5.13** Name the currency.',
       '',
       'Examples:',
     ].join('\n');
@@ -199,6 +203,7 @@ describe('extractRuleSection', () => {
       '- **TS-5.11** Show the sign\non every amount.\n\n  - except zero',
     );
     assert.equal(extractRuleSection(doc, '5.12', 'TS'), '- `TS-5.12` Align right.');
+    assert.equal(extractRuleSection(doc, '5.13', 'TS'), '1. **TS-5.13** Name the currency.');
     assert.equal(extractRuleSection(doc, '5.2', 'TS'), undefined);
     assert.equal(extractRuleSection(doc, '5.1', 'INV'), undefined);
   });

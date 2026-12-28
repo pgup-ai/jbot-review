@@ -180,9 +180,11 @@ export function extractRuleSection(
 
 /** The list item that opens with a rule ID, with its wrapped and nested lines. */
 function extractRuleBullet(lines: string[], id: string): string | undefined {
+  const fenced = fencedLines(lines);
   const start = lines.findIndex(
-    (line) =>
-      /^\s*[-*+]\s+[*_`]*([A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)*(?:-[A-Za-z0-9]+)?)(?![\w-])/
+    (line, index) =>
+      !fenced[index] &&
+      /^\s*(?:[-*+]|\d+[.)])\s+[*_`]*([A-Za-z][A-Za-z0-9]*-\d+(?:\.\d+)*(?:-[A-Za-z0-9]+)?)(?![\w-])/
         .exec(line)?.[1]
         .toUpperCase() === id.toUpperCase(),
   );
@@ -193,7 +195,7 @@ function extractRuleBullet(lines: string[], id: string): string | undefined {
       index > start &&
       line.trim() &&
       line.search(/\S/) <= indent &&
-      (!lines[index - 1].trim() || /^\s*(?:[-*+]|\d+[.)]|#{1,6})\s/.test(line)),
+      (fenced[index] || !lines[index - 1].trim() || /^\s*(?:[-*+]|\d+[.)]|#{1,6})\s/.test(line)),
   );
   return lines
     .slice(start, end < 0 ? undefined : end)
@@ -201,8 +203,8 @@ function extractRuleBullet(lines: string[], id: string): string | undefined {
     .trim();
 }
 
-export function markdownHeadings(lines: readonly string[]) {
-  // Headings inside ``` / ~~~ fences are examples, not policy — skip them.
+/** Which lines sit in ``` / ~~~ fences: headings and rules there are examples, not policy. */
+function fencedLines(lines: readonly string[]): boolean[] {
   // CommonMark fence rules: at most 3 spaces of indent; a fence closes only on a
   // bare run of the SAME character at least as long as the opener — so
   // ` ```example `, a `~~~` in a ``` block, and a shorter ``` in a ```` block all
@@ -228,6 +230,11 @@ export function markdownHeadings(lines: readonly string[]) {
       }
     }
   }
+  return fenced;
+}
+
+export function markdownHeadings(lines: readonly string[]) {
+  const fenced = fencedLines(lines);
   return lines.flatMap((line, index) => {
     const match = fenced[index] ? null : line.match(/^ {0,3}(#{1,6})(?:[ \t]+(.*)|$)/);
     return match
