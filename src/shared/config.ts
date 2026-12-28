@@ -342,7 +342,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     models: OPENCODE_ZEN_MODELS,
   },
   deepseek: {
-    defaultModel: 'deepseek/deepseek-v4-flash',
+    defaultModel: 'deepseek/deepseek-flash',
     keyEnv: 'DEEPSEEK_API_KEY',
     keyInput: 'deepseek-api-key',
   },
@@ -387,21 +387,23 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     },
   },
   nvidia: {
-    defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
+    defaultModel: 'nvidia/nvidia/nemotron-3-ultra-550b-a55b',
     keyEnv: 'NVIDIA_API_KEY',
     keyInput: 'nvidia-api-key',
     // NIM rejects promptCacheKey and the hosted tier 429s concurrent sessions;
-    // Kimi K3 accepts only low/high/max effort.
+    // Kimi K3 accepts only low/high/max effort. Nemotron 3 Ultra accepts none/medium/high;
+    // `none` is left out so a verifier below `medium` still reasons.
     promptCache: false,
     sessionConcurrency: 1,
     models: {
       'moonshotai/kimi-k3': { reasoningEfforts: ['low', 'high', 'max'] },
+      'nvidia/nemotron-3-ultra-550b-a55b': { reasoningEfforts: ['medium', 'high'] },
       'z-ai/glm-5.3': GLM_5_3,
       'z-ai/glm-5.3-flash': GLM_5_3,
     },
   },
   'zai-coding-plan': {
-    defaultModel: 'zai-coding-plan/glm-5.2',
+    defaultModel: 'zai-coding-plan/glm-5.3',
     keyEnv: 'ZAI_API_KEY',
     keyInput: 'zai-api-key',
     models: {
@@ -415,13 +417,13 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
   // is kimi.com — and a key works only on the domain that issued it. Neither
   // advertises opencode's promptCacheKey.
   'kimi-code-plan-global': {
-    defaultModel: 'kimi-code-plan-global/k3',
+    defaultModel: 'kimi-code-plan-global/k3.2-flash',
     keyEnv: 'KIMI_API_KEY',
     keyInput: 'kimi-api-key',
     promptCache: false,
   },
   'kimi-code-plan-cn': {
-    defaultModel: 'kimi-code-plan-cn/k3',
+    defaultModel: 'kimi-code-plan-cn/k3.2-flash',
     keyEnv: 'KIMI_API_KEY',
     keyInput: 'kimi-api-key',
     promptCache: false,
@@ -433,17 +435,17 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
   },
   // Xiaomi MiMo Token Plan (Singapore). Models.dev defines this provider —
   // baseURL, model catalog, and the reasoning-model metadata opencode needs to
-  // drive mimo-v2.5-pro — so it needs only the key, no custom def. Keys are
+  // drive its reasoning models — so it needs only the key, no custom def. Keys are
   // region-locked: cn/sgp/ams are separate Models.dev providers.
   // promptCache off: the endpoint is unverified for opencode's promptCacheKey.
   'xiaomi-token-plan-sgp': {
-    defaultModel: 'xiaomi-token-plan-sgp/mimo-v2.5-pro',
+    defaultModel: 'xiaomi-token-plan-sgp/mimo-v2.6-pro',
     keyEnv: 'MIMO_API_KEY',
     keyInput: 'mimo-api-key',
-    models: { 'mimo-v2.5-pro': { promptCache: false } },
+    promptCache: false,
   },
   'fireworks-ai': {
-    defaultModel: 'fireworks-ai/accounts/fireworks/models/deepseek-v4-flash-0731',
+    defaultModel: 'fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash-1214',
     keyEnv: 'FIREWORKS_API_KEY',
     keyInput: 'fireworks-api-key',
     // Fireworks rejects opencode's promptCacheKey with a non-retryable 400 for every model.

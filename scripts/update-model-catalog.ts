@@ -26,7 +26,7 @@ const DOCKERFILE_PATH = fileURLToPath(new URL('../Dockerfile', import.meta.url))
 const COMMAND_TIMEOUT_MS = 2 * 60_000;
 
 interface ModelsDevProvider {
-  models: Record<string, unknown>;
+  models: Record<string, { status?: string }>;
 }
 
 interface RuntimeCatalog {
@@ -168,6 +168,25 @@ export function assertRuntimeDefaultListed(
     throw new Error(
       `Default model "${defaultModel}" is missing from runtime provider "${providerID}".`,
     );
+  }
+}
+
+export function assertModelsDevDefaultListed(
+  providerID: string,
+  defaultModel: string,
+  models: ModelsDevProvider['models'],
+): void {
+  const entry = Object.entries(models).find(
+    ([modelID]) => qualifyModel(providerID, modelID) === defaultModel,
+  );
+  if (!entry) {
+    throw new Error(
+      `Default model "${defaultModel}" is missing from Models.dev provider "${providerID}".`,
+    );
+  }
+  // OpenCode does not list deprecated models, so such a default cannot start.
+  if (entry[1].status === 'deprecated') {
+    throw new Error(`Default model "${defaultModel}" is deprecated on Models.dev.`);
   }
 }
 
@@ -452,7 +471,6 @@ async function main(): Promise<void> {
   const publicProviders: Array<{
     providerID: string;
     defaultModel?: string;
-    catalogDefault?: string;
     models: string[];
   }> = [];
   const runtimeProviders: Array<{ providerID: string; catalog: RuntimeCatalog }> = [];
@@ -484,23 +502,12 @@ async function main(): Promise<void> {
       ...Object.keys(provider.models).map((modelID) => qualifyModel(providerID, modelID)),
       ...Object.keys(config.models ?? {}).map((modelID) => qualifyModel(providerID, modelID)),
     ]);
-    const defaultModelID = config.defaultModel?.slice(`${providerID}/`.length);
-    const catalogDefault = config.defaultModel
-      ? models.find(
-          (model) =>
-            model === config.defaultModel ||
-            (defaultModelID && model.endsWith(`/${defaultModelID}`)),
-        )
-      : undefined;
-    if (config.defaultModel && !catalogDefault) {
-      throw new Error(
-        `Default model "${config.defaultModel}" is missing from Models.dev provider "${providerID}".`,
-      );
+    if (config.defaultModel) {
+      assertModelsDevDefaultListed(providerID, config.defaultModel, provider.models);
     }
     publicProviders.push({
       providerID,
       defaultModel: config.defaultModel,
-      catalogDefault,
       models,
     });
   }
@@ -548,17 +555,13 @@ async function main(): Promise<void> {
     '',
   ];
 
-  for (const { providerID, defaultModel, catalogDefault, models } of publicProviders) {
+  for (const { providerID, defaultModel, models } of publicProviders) {
     lines.push(
       `### \`${providerID}\``,
       '',
       `${models.length} model IDs. Default: ${defaultModel ? `\`${defaultModel}\`` : 'none'}.`,
       '',
-      ...models.map((model) => {
-        if (model !== catalogDefault) return `- \`${model}\``;
-        const suffix = model === defaultModel ? 'default' : `catalog form of ${defaultModel}`;
-        return `- \`${model}\` **(${suffix})**`;
-      }),
+      ...models.map((model) => `- \`${model}\`${model === defaultModel ? ' **(default)**' : ''}`),
       '',
     );
   }

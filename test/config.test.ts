@@ -149,7 +149,7 @@ describe('GLM 5.3 effort pin', () => {
 describe('xiaomi-token-plan-sgp (native Models.dev provider)', () => {
   it('registers the Singapore Token Plan provider with no custom def', () => {
     const p = PROVIDERS['xiaomi-token-plan-sgp'];
-    assert.equal(p.defaultModel, 'xiaomi-token-plan-sgp/mimo-v2.5-pro');
+    assert.equal(p.defaultModel, 'xiaomi-token-plan-sgp/mimo-v2.6-pro');
     assert.equal(p.keyEnv, 'MIMO_API_KEY');
     assert.equal(p.keyInput, 'mimo-api-key');
     // Models.dev supplies the base URL + model catalog; we pin only the key.
@@ -157,7 +157,7 @@ describe('xiaomi-token-plan-sgp (native Models.dev provider)', () => {
   });
 
   it('disables prompt caching for mimo (unverified endpoint), keeps it for other providers', () => {
-    assert.equal(modelSupportsPromptCache('xiaomi-token-plan-sgp', 'mimo-v2.5-pro'), false);
+    assert.equal(modelSupportsPromptCache('xiaomi-token-plan-sgp', 'mimo-v2.6-pro'), false);
     assert.equal(modelSupportsPromptCache('openai', 'gpt-5.4-nano'), true);
     // Either Zen route, and `-free` normalizes to the bare key.
     assert.equal(modelSupportsPromptCache('opencode', 'glm-5-free'), false);
@@ -202,6 +202,15 @@ describe('xiaomi-token-plan-sgp (native Models.dev provider)', () => {
     assert.deepEqual(
       supportedModelOptions('nvidia', 'moonshotai/kimi-k3', { reasoningEffort: 'medium' }),
       { reasoningEffort: 'high' },
+    );
+    assert.deepEqual(
+      supportedModelOptions(
+        'nvidia',
+        'nvidia/nemotron-3-ultra-550b-a55b',
+        { reasoningEffort: 'low' },
+        'down',
+      ),
+      { reasoningEffort: 'medium' },
     );
     // mimo collapses below medium (probed 2026-08-22): the aux default `low`
     // must clamp up on every delivery path, the pi aux level included.
@@ -507,10 +516,10 @@ describe('provider configuration resolution', () => {
 });
 
 describe('Kimi For Coding (native Models.dev providers)', () => {
-  it('shares one key surface across both sign-up domains, each on its own K3', () => {
+  it('shares one key surface across both sign-up domains, each on its own default', () => {
     for (const providerID of ['kimi-code-plan-global', 'kimi-code-plan-cn']) {
       assert.deepEqual(PROVIDERS[providerID], {
-        defaultModel: `${providerID}/k3`,
+        defaultModel: `${providerID}/k3.2-flash`,
         keyEnv: 'KIMI_API_KEY',
         keyInput: 'kimi-api-key',
         promptCache: false,
