@@ -28,8 +28,9 @@ export function classifyProviderRejection(error: unknown): ProviderRejection | u
   )
     return 'credits';
   if (/not available in your region|geographic use policy/i.test(message)) return 'region';
-  // Per model: Vibe's own refusal, or jbot's key pick when no key that can run it has allowance left.
-  if (/requires a plan upgrade/i.test(message)) return 'plan';
+  // Per model: Vibe's or Vercel Token Pass's own refusal, or jbot's key pick when no key that can run it has allowance left.
+  if (/requires a plan upgrade|can only be used with Token Pass models/i.test(message))
+    return 'plan';
   return undefined;
 }
 

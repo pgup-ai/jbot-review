@@ -10,6 +10,7 @@ import {
   credentialSecretValues,
   defaultModelOptions,
   mainReviewModelOptions,
+  modelSupportsAgenticTools,
   modelSupportsPromptCache,
   supportedModelOptions,
   needsAuxOpencodeConfig,
@@ -64,6 +65,15 @@ describe('tokenrouter (native Models.dev provider)', () => {
   });
 });
 
+describe('modelSupportsAgenticTools', () => {
+  it('keeps tools for Gemini and GPT-5 on vercel but not on chat-completions proxies', () => {
+    for (const model of ['google/gemini-3.8-flash', 'openai/gpt-5.4-nano']) {
+      assert.equal(modelSupportsAgenticTools('vercel', model), true, model);
+      assert.equal(modelSupportsAgenticTools('openrouter', model), false, model);
+    }
+  });
+});
+
 describe('GLM 5.3 effort pin', () => {
   it('pins GLM 5.3 to high on every route, a lowered verifier included', () => {
     for (const [provider, model] of [
@@ -77,6 +87,7 @@ describe('GLM 5.3 effort pin', () => {
       ['fireworks-ai', 'accounts/fireworks/models/glm-5p3-flash'],
       ['mistral', 'zai-glm-5-3'],
       ['vercel', 'zai/glm-5.3-flash'],
+      ['vercel', 'zai/glm-5.3-fast'],
       ['vibe', 'zai-glm-5-3-flash'],
       ['vibe', 'zai-glm-5-3-flash-vibe-free'],
     ] as const)
@@ -162,6 +173,7 @@ describe('xiaomi-token-plan-sgp (native Models.dev provider)', () => {
       ['opencode-go', 'deepseek-v4.1-flash', verifier, 'down'],
       ['opencode', 'deepseek-v4-flash-free', { reasoningEffort: 'high' }, 'up'],
       ['opencode-go', 'deepseek-v4-pro', { reasoningEffort: 'none' }, 'up'],
+      ['vercel', 'deepseek/deepseek-v4.1-flash-1214-ultrafast', { reasoningEffort: 'high' }, 'up'],
     ] as const)
       assert.deepEqual(supportedModelOptions(provider, model, options, ties), {
         reasoningEffort: 'low',
