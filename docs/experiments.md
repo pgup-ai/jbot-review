@@ -81,8 +81,8 @@ here. Upload it as a workflow artifact to keep it.
 | File                       | Contents                                                                                                                                        |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `telemetry.jsonl`          | Models, settings, reviewer commit, coverage, timing, tokens, and what happened to each finding. Excludes keys, endpoints and raw model options. |
-| `unverified-findings.json` | Candidates that were not confirmed. Also written with telemetry off.                                                                            |
-| `refuted-findings.json`    | Candidates verification rejected, with its reason. Also written with telemetry off.                                                             |
+| `unverified-findings.json` | Candidates that were not confirmed, refuted P0/P1 ones included. Also written with telemetry off.                                               |
+| `refuted-findings.json`    | Candidates verification rejected and dropped, with its reason. Also written with telemetry off.                                                 |
 
 When reading it:
 

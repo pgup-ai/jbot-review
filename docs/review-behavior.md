@@ -66,7 +66,9 @@ Severities are `P0`, `P1`, `P2`, `P3` and `nit`. If your guidelines define
 With `verify-findings` on, a separate session checks each candidate before it is
 posted. It skips those `min-severity` would hide, unless verification could raise them:
 
-- **Refuted** findings are dropped.
+- **Refuted** findings are dropped, except a P0 or P1: it is listed with the
+  uncertain ones, with the verifier's reason, because a wrong refutation would hide a
+  serious bug.
 - **Confirmed** findings are posted. Verification can raise a confirmed P2 bug,
   security or performance finding, or a P3 bug or security finding, to P0 or P1.
   The comment then says why.
