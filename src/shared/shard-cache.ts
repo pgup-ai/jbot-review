@@ -13,7 +13,7 @@ import { sanitizeFinding, type Finding } from './types.ts';
  * FINGERPRINT_VERSION when the prompt contract or an effort pin (which the
  * recorded, un-clamped options cannot show) makes old outputs incomparable.
  */
-const FINGERPRINT_VERSION = 2;
+const FINGERPRINT_VERSION = 3;
 
 export interface CachedShardResult {
   summary: string;

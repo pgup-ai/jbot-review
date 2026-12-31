@@ -412,7 +412,7 @@ test('queued pages respect session concurrency and only a cut-off page posts sho
         findings: [recovered],
         coverageGap: {
           label: 'review',
-          reason: '1 of 6 pages cut off or timed out; not fully reviewed: `a5.ts`',
+          reason: '1 of 6 pages cut off, timed out or empty; not fully reviewed: `a5.ts`',
         },
       });
     assert.equal(maximum, 2);

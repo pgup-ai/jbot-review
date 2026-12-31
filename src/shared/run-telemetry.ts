@@ -145,7 +145,7 @@ export function effectiveReasoningEffort(
   if (backend === 'commandcode')
     return commandCodeSessionEffort(model, override, commandCodeContext);
   if (backend === 'dsh') return dshReasoningEffort(model, modelOptions);
-  if (backend !== 'opencode' && backend !== 'poolside') return undefined;
+  if (!['opencode', 'poolside', 'vibe'].includes(backend)) return undefined;
   const effort = knownEffort(
     backend === 'poolside' ? poolsideReasoningEffort(modelOptions) : modelOptions?.reasoningEffort,
   );

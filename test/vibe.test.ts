@@ -354,6 +354,59 @@ describe('vibe backend', () => {
     }
   });
 
+  it('rejects an empty main review only when no tool ran', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jbot-vibe-fake-'));
+    const bin = join(dir, 'bin');
+    mkdirSync(bin);
+    const message = (text: string) =>
+      JSON.stringify({ type: 'message', role: 'assistant', content: [{ type: 'text', text }] });
+    const answer = message(JSON.stringify({ summary: ' ', findings: [] }));
+    const tool = JSON.stringify({ type: 'effect', id: 'e1', detail: { input: { path: 'a.ts' } } });
+    // Each session prints its own reply; the last one repeats.
+    const reply = (...sessions: string[][]) => {
+      rmSync(join(dir, 'calls'), { force: true });
+      writeFileSync(
+        join(bin, 'vibe'),
+        [
+          '#!/bin/sh',
+          `n=$(($(cat "${dir}/calls" 2>/dev/null || echo 0) + 1)); echo $n > "${dir}/calls"`,
+          ...sessions.flatMap((lines, index) => [
+            ...(index < sessions.length - 1 ? [`if [ $n = ${index + 1} ]; then`] : []),
+            ...lines.map((line) => `printf '%s\\n' '${line}'`),
+            ...(index < sessions.length - 1 ? ['exit; fi'] : []),
+          ]),
+        ].join('\n'),
+        { mode: 0o755 },
+      );
+    };
+    const review = (lensAddendum?: string) =>
+      runVibeReview(dir, 'vibe/m', 'ctx', '', () => {}, {
+        runtime: { parent: dir, apiKeyFor: () => 'k' },
+        timeoutMs: 60_000,
+        lensAddendum,
+      });
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      // Unparseable first, then an empty repair, counts as empty too.
+      for (const sessions of [[[message('Looks fine.')], [answer]], [[answer]]]) {
+        reply(...sessions);
+        assert.deepEqual(
+          classifyMainShardFailure(await review().catch((error: unknown) => error)),
+          { failureClass: 'empty-review', retryable: true },
+        );
+      }
+      assert.deepEqual((await review('lens')).findings, []);
+      for (const sessions of [[[tool, answer]], [[tool, message('Looks fine.')], [answer]]]) {
+        reply(...sessions);
+        assert.deepEqual((await review()).findings, []);
+      }
+    } finally {
+      process.env.PATH = path;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('retries an unlisted model once and repairs an unparseable verifier or guideline reply', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jbot-vibe-fake-'));
     const bin = join(dir, 'bin');

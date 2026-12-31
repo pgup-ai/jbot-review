@@ -193,7 +193,11 @@ export function vibeProgress(
   label: string,
   log: (msg: string) => void,
   startedAt = Date.now(),
-): { feed: (chunk: string, now?: number) => void; heartbeat: (now?: number) => void } {
+): {
+  feed: (chunk: string, now?: number) => void;
+  heartbeat: (now?: number) => void;
+  toolCalls: () => number;
+} {
   const seen = new Set<unknown>();
   let pending = '';
   let lastEntryAt = startedAt;
@@ -223,6 +227,7 @@ export function vibeProgress(
         `${label} vibe progress: ${JSON.stringify({ elapsedS: s(now - startedAt), toolCalls: seen.size, sinceLastEntryS: s(now - lastEntryAt) })}`,
       );
     },
+    toolCalls: () => seen.size,
   };
 }
 
@@ -363,6 +368,7 @@ type VibeOptions = {
   deadlineAt?: number;
   skipUpstreamRetry?: boolean;
   onTokenUsage?: TokenUsageRecorder;
+  onToolCalls?: (count: number) => void;
   runtime: VibeRuntime;
 };
 
@@ -392,7 +398,13 @@ export async function runVibeReview(
     label?: string;
   },
 ): Promise<ReviewResult> {
-  const options = withDeadline(unbounded);
+  let toolCalls = 0;
+  const options = {
+    ...withDeadline(unbounded),
+    onToolCalls: (count: number) => {
+      toolCalls += count;
+    },
+  };
   const label = options.label ?? 'review';
   const prompt = assembleReviewPrompt(
     prContext,
@@ -416,8 +428,9 @@ export async function runVibeReview(
   } catch (error) {
     return cutOff(error, label);
   }
+  let result: ReviewResult;
   try {
-    return parseReview(raw, label, log, { strict: true });
+    result = parseReview(raw, label, log, { strict: true });
   } catch (error) {
     const repaired = await repairVibeJson(
       workspace,
@@ -430,8 +443,12 @@ export async function runVibeReview(
       options,
     ).catch((repairError: unknown) => cutOff(repairError, `${label}-repair`));
     if (typeof repaired !== 'string') return repaired;
-    return parseReview(repaired, `${label}-repair`, log, { strict: true });
+    result = parseReview(repaired, `${label}-repair`, log, { strict: true });
   }
+  // DeepSeek sometimes answers a main page at once with nothing; the shard retry asks again.
+  if (!options.lensAddendum && !toolCalls && !result.summary.trim() && !result.findings.length)
+    throw new Error(`vibe ${label} returned an empty review without using a tool`);
+  return result;
 }
 
 /** Vibe has no session to continue, so the repair is a fresh prompt quoting the bad reply. */
@@ -690,5 +707,6 @@ async function spawnVibePrompt(
     );
   }
   observeVerifierPacket(label, model, prompt);
+  options.onToolCalls?.(progress.toolCalls());
   return text;
 }

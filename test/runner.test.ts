@@ -639,21 +639,26 @@ describe('runShardedReview retry policy (TASK-150/155)', () => {
     assert.deepEqual(result, { summary: 'ok', findings: [] });
   });
 
-  it('posts a page that timed out after its retry under a coverage gap', async () => {
-    const calls: string[] = [];
-    const backend = {
-      name: 'fake',
-      runReview: async (_m: string, context: string) => {
-        calls.push(context);
-        throw new Error('commandcode review prompt timed out after 1380s (model=fake/model)');
-      },
-    } as unknown as ReviewBackend;
-    assert.deepEqual(await run(backend), {
-      summary: '',
-      findings: [],
-      coverageGap: { label: 'review', reason: '1 of 1 page cut off or timed out' },
-    });
-    assert.deepEqual(calls, ['ctx', 'ctx']);
+  it('posts a page that timed out or came back empty after its retry under a coverage gap', async () => {
+    for (const message of [
+      'commandcode review prompt timed out after 1380s (model=fake/model)',
+      'vibe review returned an empty review without using a tool',
+    ]) {
+      const calls: string[] = [];
+      const backend = {
+        name: 'fake',
+        runReview: async (_m: string, context: string) => {
+          calls.push(context);
+          throw new Error(message);
+        },
+      } as unknown as ReviewBackend;
+      assert.deepEqual(await run(backend), {
+        summary: '',
+        findings: [],
+        coverageGap: { label: 'review', reason: '1 of 1 page cut off, timed out or empty' },
+      });
+      assert.deepEqual(calls, ['ctx', 'ctx']);
+    }
   });
 
   it('skips the identical-prompt retry for context-length failures', async () => {

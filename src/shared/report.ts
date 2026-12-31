@@ -448,7 +448,7 @@ export function describeMainCoverageGap(
   totalPages: number,
   files: { path: string; hunks: number; totalHunks: number }[],
 ): string {
-  const pages = `${cutOffPages} of ${totalPages} page${totalPages === 1 ? '' : 's'} cut off or timed out`;
+  const pages = `${cutOffPages} of ${totalPages} page${totalPages === 1 ? '' : 's'} cut off, timed out or empty`;
   if (!files.length) return pages;
   const listed = files.map(({ path, hunks, totalHunks }) =>
     hunks === totalHunks ? `\`${path}\`` : `\`${path}\` (${hunks} of ${totalHunks} hunks)`,

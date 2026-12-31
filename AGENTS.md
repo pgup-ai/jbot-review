@@ -54,11 +54,11 @@ cleanup pass and `jbot-review-pr-self-review` before opening or updating a PR.
    (`shardFilesForReview` assigns file groups; `buildShardPlans` partitions every
    hunk into budgeted pages, with byte-conserving splits for oversized hunks).
    Every mandatory page must complete; repository access alone is not delivery.
-   The one exception is a main page cut off at its time limit or timed out: the
-   run may post that page's recovered findings (reported mid-review, plus any
-   wrap-up answer) with a coverage notice naming the files and hunks it left
-   unreviewed. Never silently, never as a baseline, and any other page failure
-   still refuses partial coverage.
+   The one exception is a main page cut off at its time limit, timed out, or empty
+   without using a tool (after one retry when time allows): the run may post that page's recovered findings
+   (reported mid-review, plus any wrap-up answer) with a coverage notice naming
+   the files and hunks it left unreviewed. Never silently, never as a baseline,
+   and any other page failure still refuses partial coverage.
    Findings remain clamped to assigned files in code. Automatic incremental
    follow-ups may select affected files after a completed, matching baseline; every selected file still receives its complete base...head
    patch. Earlier PR files remain available as context, and findings there may

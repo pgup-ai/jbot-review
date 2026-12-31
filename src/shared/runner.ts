@@ -3454,9 +3454,14 @@ async function runReviewPipeline(params: {
     } else await addReviewEvidence(shardPlans, evidence, renderMainPrompt, mainPromptBudget, log);
 
     if (telemetry.enabled) {
+      // Vibe's aux sessions run at the model's default, never at the main options.
+      const sharedOptions =
+        auxCliBackend === VIBE_PROVIDER_ID
+          ? defaultModelOptions(auxProviderID, auxModelID)
+          : options.modelOptions;
       const auxEffortOptions = auxOnPoolside
         ? undefined
-        : supportedModelOptions(auxProviderID, auxModelID, auxModelOptions ?? options.modelOptions);
+        : supportedModelOptions(auxProviderID, auxModelID, auxModelOptions ?? sharedOptions);
       const auxiliary = roleTelemetry(
         auxSessionsEnabled ? auxBackend : undefined,
         auxModel,
@@ -3561,7 +3566,11 @@ async function runReviewPipeline(params: {
     const mainReview = runShardedReview({
       backend: mainBackend,
       model,
-      modelOptions: mainReviewOptions !== options.modelOptions ? mainReviewOptions : undefined,
+      // Vibe has no configured main entry to inherit, so it always takes the options here.
+      modelOptions:
+        mainCliBackend === VIBE_PROVIDER_ID || mainReviewOptions !== options.modelOptions
+          ? mainReviewOptions
+          : undefined,
       guidelinesForPrompt,
       shardPlans,
       // Main findings on rules-only files are kept, like incremental mode's earlier PR files.
@@ -5977,11 +5986,11 @@ export async function runShardedReview(params: {
     });
   }
   const failures = outcomes.filter((outcome) => !completed.has(outcome.plan.label));
-  // A page cut off or timed out posts what it recovered under a coverage
-  // notice; any other failure still refuses partial coverage.
+  // A page cut off, timed out or empty posts what the run recovered under a
+  // coverage notice; any other failure still refuses partial coverage.
   const cutOff = (outcome: ShardOutcome) =>
     outcome.result !== undefined ||
-    classifyMainShardFailure(outcome.error).failureClass === 'timeout';
+    ['timeout', 'empty-review'].includes(classifyMainShardFailure(outcome.error).failureClass);
   for (const failure of failures) {
     log(
       failure.result

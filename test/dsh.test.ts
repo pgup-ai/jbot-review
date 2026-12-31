@@ -147,12 +147,16 @@ describe('dsh engine', () => {
     );
   });
 
-  it('pins DeepSeek to low, an explicit none included', () => {
-    for (const reasoningEffort of ['none', 'medium', 'high'])
-      assert.equal(
-        dshReasoningEffort('opencode-go/deepseek-v4.1-flash', { reasoningEffort }),
-        'low',
-      );
+  it('runs DeepSeek V4.1 Flash at low or high and pins older models to low', () => {
+    for (const [requested, flash] of [
+      ['none', 'low'],
+      ['medium', 'high'],
+      ['high', 'high'],
+    ]) {
+      const options = { reasoningEffort: requested };
+      assert.equal(dshReasoningEffort('opencode-go/deepseek-v4.1-flash', options), flash);
+      assert.equal(dshReasoningEffort('opencode-go/deepseek-v4-pro', options), 'low');
+    }
   });
 
   it('serves only catalogued gateway DeepSeek models, never Zen free-tier ones', () => {

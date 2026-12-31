@@ -56,10 +56,10 @@ On free or throttled tiers, keep `review-shards: '1'` and lower the concurrency.
 
 ## Outputs
 
-| Output            | Value                                                                                                                                                                                                                                     |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `findings-posted` | Findings and unverified concerns that no earlier J-Bot review listed, posted or, in a dry run, logged. Unset when the review is skipped or fails before posting.                                                                          |
-| `terminal-state`  | `completed`, also when the review was skipped or a supporting pass failed; `partial` when the main review was cut off and its partial results were posted; or `failed`. A partial review fails the job unless `fail-on-error` is `false`. |
+| Output            | Value                                                                                                                                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `findings-posted` | Findings and unverified concerns that no earlier J-Bot review listed, posted or, in a dry run, logged. Unset when the review is skipped or fails before posting.                                                                                             |
+| `terminal-state`  | `completed`, also when the review was skipped or a supporting pass failed; `partial` when the main review was cut off or came back empty and its partial results were posted; or `failed`. A partial review fails the job unless `fail-on-error` is `false`. |
 
 `completed` does not prove full coverage. Check the review's coverage notice or
 [telemetry](experiments.md#telemetry).
@@ -112,9 +112,13 @@ the model accepts. Otherwise the default is `low`, except:
 | Muse Ember 1.1, `openai/gpt-6.1-terra`, and Claude Haiku 5 or later on `anthropic`, `opencode` or `opencode-go` | `high`                                                                |
 | Space Bunny                                                                                                     | `high`; on CommandCode, `medium` for diffs over 20 KB                 |
 | GLM 5.3 and GLM 5.3 Flash                                                                                       | Always `high`, even when set explicitly; `low` for the guideline pass |
-| DeepSeek V4 and V4.1 on `opencode` or `opencode-go`; V4.1 Flash on `vibe`                                       | Always `low`                                                          |
+| DeepSeek V4 Flash and V4 Pro on `opencode` or `opencode-go`                                                     | Always `low`                                                          |
 | `poolside`                                                                                                      | The provider's own default                                            |
 | `openai-compatible`                                                                                             | Not sent                                                              |
+
+DeepSeek V4.1 Flash accepts `low` or `high` on `vibe`, `opencode`, `opencode-go` and
+`vercel`. In paired tests on `vibe`, `high` found more issues for about 10% more
+main review time.
 
 Verification runs at `low`, or one tier below a higher main effort. The guideline
 pass runs at `low` or the nearest supported tier.

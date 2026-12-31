@@ -221,6 +221,7 @@ test('effective effort follows the backend contract rather than claiming every r
     undefined,
   );
   assert.equal(effectiveReasoningEffort('opencode', 'opencode/a', ctx.auxModelOptions, ctx), 'low');
+  assert.equal(effectiveReasoningEffort('vibe', 'vibe/a', ctx.mainModelOptions, ctx), 'medium');
   assert.equal(
     effectiveReasoningEffort('poolside', 'poolside/laguna-s-2.1', ctx.auxModelOptions, ctx),
     'low',

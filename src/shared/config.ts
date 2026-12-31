@@ -254,6 +254,8 @@ export interface ModelConfig {
    * "none" on a step-capped agent's last step, so these models run uncapped.
    */
   forcedToolChoice?: boolean;
+  /** Sends the lowest tier for an omitted effort or `none`, instead of the provider's own default. */
+  effortRequired?: boolean;
   /** Effort when no model-options input is given, for a model that barely reasons at `low`. */
   defaultReasoningEffort?: string;
   /** The one effort a single-tier ladder lets through, so guideline compliance can stay cheap. */
@@ -277,6 +279,13 @@ const GLM_5_3 = {
   complianceReasoningEffort: 'low',
 } satisfies ModelConfig;
 
+// In 8 paired reviews on Vibe, `high` found 9 known issues vs 5 at the default `low`, for ~10%
+// more main time. No `medium`: dsh's pi-ai catalog rejects it, so a `high` main's verifier runs at `low`.
+const DEEPSEEK_V4_1_FLASH = {
+  reasoningEfforts: ['low', 'high'],
+  effortRequired: true,
+} satisfies ModelConfig;
+
 /**
  * Models whose declared efforts are the only ones that work. The Zen stealth
  * models hard-400 on anything else ("[1210] This model always engages in
@@ -289,9 +298,10 @@ const EFFORT_RESTRICTED_MODELS = {
   'ox-alpha': { reasoningEfforts: ['low', 'high', 'max'] },
   'omen-alpha': { reasoningEfforts: ['low', 'high', 'max'] },
   'mimo-v2.5': { reasoningEfforts: ['medium', 'high'] },
-  // DeepSeek runs at `low` in every role, including a verifier derived from a `high`
-  // main; dsh's pi-ai catalog rejects `medium` outright.
-  'deepseek-v4.1-flash': { reasoningEfforts: ['low'] },
+  'deepseek-v4.1-flash': DEEPSEEK_V4_1_FLASH,
+  'deepseek-v4.1-flash-fast': DEEPSEEK_V4_1_FLASH,
+  'deepseek-v4.1-flash-ultra-fast': DEEPSEEK_V4_1_FLASH,
+  // Older DeepSeek models run at `low` in every role.
   'deepseek-v4-flash': { reasoningEfforts: ['low'] },
   'deepseek-v4-pro': { reasoningEfforts: ['low'] },
   // hy4 reasons the same at every effort but `none`, so the verifier rounds down to `low`.
@@ -469,14 +479,14 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     keyEnv: 'AI_GATEWAY_API_KEY',
     keyInput: 'ai-gateway-api-key',
     models: {
-      'deepseek/deepseek-v4.1-flash': { reasoningEfforts: ['low'] },
-      'deepseek/deepseek-v4.1-flash-fast': { reasoningEfforts: ['low'] },
-      'deepseek/deepseek-v4.1-flash-1017': { reasoningEfforts: ['low'] },
-      'deepseek/deepseek-v4.1-flash-1017-fast': { reasoningEfforts: ['low'] },
-      'deepseek/deepseek-v4.1-flash-1017-ultrafast': { reasoningEfforts: ['low'] },
-      'deepseek/deepseek-v4.1-flash-1214': { reasoningEfforts: ['low'] },
-      'deepseek/deepseek-v4.1-flash-1214-fast': { reasoningEfforts: ['low'] },
-      'deepseek/deepseek-v4.1-flash-1214-ultrafast': { reasoningEfforts: ['low'] },
+      'deepseek/deepseek-v4.1-flash': DEEPSEEK_V4_1_FLASH,
+      'deepseek/deepseek-v4.1-flash-fast': DEEPSEEK_V4_1_FLASH,
+      'deepseek/deepseek-v4.1-flash-1017': DEEPSEEK_V4_1_FLASH,
+      'deepseek/deepseek-v4.1-flash-1017-fast': DEEPSEEK_V4_1_FLASH,
+      'deepseek/deepseek-v4.1-flash-1017-ultrafast': DEEPSEEK_V4_1_FLASH,
+      'deepseek/deepseek-v4.1-flash-1214': DEEPSEEK_V4_1_FLASH,
+      'deepseek/deepseek-v4.1-flash-1214-fast': DEEPSEEK_V4_1_FLASH,
+      'deepseek/deepseek-v4.1-flash-1214-ultrafast': DEEPSEEK_V4_1_FLASH,
       'zai/glm-5.3': GLM_5_3,
       'zai/glm-5.3-fast': GLM_5_3,
       'zai/glm-5.3-flash': GLM_5_3,
@@ -620,8 +630,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     keyInput: 'mistral-api-key',
     // `-free` normalizes away, so the vibe-free SKU keys as `…-vibe`.
     models: {
-      // Vibe forwards each session's effort, so DeepSeek needs the same `low` pin here.
-      'deepseek-v4-1-flash-1017': { reasoningEfforts: ['low'] },
+      'deepseek-v4-1-flash-1017': DEEPSEEK_V4_1_FLASH,
       'zai-glm-5-3': GLM_5_3,
       'zai-glm-5-3-flash': GLM_5_3,
       'zai-glm-5-3-flash-vibe': GLM_5_3,
@@ -790,6 +799,8 @@ export function supportedModelOptions(
       (effort !== undefined && effort === config.complianceReasoningEffort)
       ? modelOptions
       : { ...modelOptions, reasoningEffort: supported[0] };
+  if (config.effortRequired && (typeof effort !== 'string' || effortRank(effort) < 0))
+    return { ...modelOptions, reasoningEffort: supported[0] };
   if (typeof effort !== 'string' || supported.includes(effort)) return modelOptions;
   const clamped = clampReasoningEffort(effort, supported, ties);
   const { reasoningEffort: _dropped, ...rest } = modelOptions;

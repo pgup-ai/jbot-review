@@ -553,11 +553,11 @@ test('a cut-off main review names the pages and files it left unreviewed', () =>
   ]);
   assert.equal(
     reason,
-    '2 of 3 pages cut off or timed out; not fully reviewed: `a.ts` (1 of 2 hunks), `b.ts`',
+    '2 of 3 pages cut off, timed out or empty; not fully reviewed: `a.ts` (1 of 2 hunks), `b.ts`',
   );
   assert.match(
     formatIncompleteCoverage([{ label: 'review', reason }]),
-    /Main review cut short\.\n\n- \*\*Main review:\*\* 2 of 3 pages cut off .*`b\.ts`\.\n/,
+    /Main review cut short\.\n\n- \*\*Main review:\*\* 2 of 3 pages cut off, .*`b\.ts`\.\n/,
   );
 });
 
