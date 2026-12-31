@@ -20,6 +20,7 @@ export type MainShardFailureClass =
   | 'rate-limit'
   | 'timeout'
   | 'parse'
+  | 'empty-review'
   | 'provider-transient'
   | 'unknown';
 
@@ -82,7 +83,9 @@ export function classifyMainShardFailure(error: unknown): {
                     : // A stopped CLI scope rejects every later session, so its retry fails at once.
                       matches(/CLI runtime stopped/)
                       ? 'runtime-stopped'
-                      : 'unknown';
+                      : matches(/empty review without opening a file/)
+                        ? 'empty-review'
+                        : 'unknown';
   return { failureClass, retryable: !NON_RETRYABLE.has(failureClass) };
 }
 

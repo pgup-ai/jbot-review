@@ -354,6 +354,46 @@ describe('vibe backend', () => {
     }
   });
 
+  it('rejects an empty main review only when no tool ran', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jbot-vibe-fake-'));
+    const bin = join(dir, 'bin');
+    mkdirSync(bin);
+    const text = JSON.stringify({ summary: '', findings: [] });
+    const answer = JSON.stringify({
+      type: 'message',
+      role: 'assistant',
+      content: [{ type: 'text', text }],
+    });
+    const tool = JSON.stringify({ type: 'effect', id: 'e1', detail: { input: { path: 'a.ts' } } });
+    const reply = (lines: string[]) =>
+      writeFileSync(
+        join(bin, 'vibe'),
+        ['#!/bin/sh', ...lines.map((line) => `printf '%s\\n' '${line}'`)].join('\n'),
+        { mode: 0o755 },
+      );
+    const review = (lensAddendum?: string) =>
+      runVibeReview(dir, 'vibe/m', 'ctx', '', () => {}, {
+        runtime: { parent: dir, apiKeyFor: () => 'k' },
+        timeoutMs: 60_000,
+        lensAddendum,
+      });
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}:${path}`;
+    try {
+      reply([answer]);
+      assert.deepEqual(classifyMainShardFailure(await review().catch((error: unknown) => error)), {
+        failureClass: 'empty-review',
+        retryable: true,
+      });
+      assert.deepEqual((await review('lens')).findings, []);
+      reply([tool, answer]);
+      assert.deepEqual((await review()).findings, []);
+    } finally {
+      process.env.PATH = path;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('retries an unlisted model once and repairs an unparseable verifier or guideline reply', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'jbot-vibe-fake-'));
     const bin = join(dir, 'bin');
