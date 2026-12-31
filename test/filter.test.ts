@@ -320,7 +320,7 @@ describe('applyFindingVerdicts', () => {
   // likely to break the verdict-position -> finding-index translation.
   const findings = [
     finding({ severity: 'P3', title: 'advisory survives untouched' }),
-    finding({ severity: 'P1', title: 'refute me' }),
+    finding({ severity: 'P2', title: 'refute me' }),
     finding({ severity: 'nit', title: 'nit survives untouched' }),
     finding({ severity: 'P2', title: 'uncertain me' }),
     finding({ severity: 'P2', title: 'confirm me' }),
@@ -376,6 +376,39 @@ describe('applyFindingVerdicts', () => {
     assert.deepEqual(tagged.dropped, [
       { finding: findings[1], reason: 'guarded', refutedBy: 'tools' },
     ]);
+  });
+
+  it('withholds a refuted P0 or P1 with the reason, and still drops lower severities', () => {
+    const proposed = (['P0', 'P1', 'P2', 'P3'] as const).map((severity) =>
+      finding({ severity, title: severity }),
+    );
+    const verdicts = proposed.map((_, index) => ({
+      index,
+      verdict: 'refuted' as const,
+      reason: 'Only rewrites a string.',
+    }));
+    for (const { findings: result, dropped, demoted } of [
+      applyFindingVerdicts(proposed, [0, 1, 2, 3], verdicts),
+      mergeVerdictsByLocation(proposed, proposed, verdicts),
+    ]) {
+      assert.deepEqual(
+        dropped.map(({ finding: f }) => f.title),
+        ['P2', 'P3'],
+      );
+      assert.equal(demoted.length, 2);
+      assert.deepEqual(
+        result.map((f) => [f.title, f.severity, f.verificationUncertain]),
+        [
+          ['Unverified concern: P0', 'P3', true],
+          ['Unverified concern: P1', 'P3', true],
+        ],
+      );
+      assert.match(result[0].body, /disputed this P0.*Only rewrites a string\./);
+      // Withheld as P3, so a second refutation drops it.
+      const again = verdicts.slice(0, 2);
+      assert.deepEqual(applyFindingVerdicts(result, [0, 1], again).findings, []);
+      assert.deepEqual(mergeVerdictsByLocation(result, result, again).findings, []);
+    }
   });
 
   it('labels uncertain advisories without upgrading nits or retaining high confidence', () => {
@@ -549,7 +582,7 @@ describe('mergeVerdictsByLocation (TASK-079/080)', () => {
   // Verdicts re-attach to the (possibly larger) final list by location;
   // blocking stragglers pass through unverified and are counted.
   const targets = [
-    finding({ path: 'a.ts', line: 1, severity: 'P1', title: 'refute me' }),
+    finding({ path: 'a.ts', line: 1, severity: 'P2', title: 'refute me' }),
     finding({ path: 'b.ts', line: 2, severity: 'P2', title: 'uncertain me' }),
     finding({ path: 'c.ts', line: 3, severity: 'P2', title: 'confirm me' }),
   ];
@@ -601,7 +634,7 @@ describe('mergeVerdictsByLocation (TASK-079/080)', () => {
     // findings on one file, and a stronger LATE finding can replace the
     // verified one at the same nonzero line. The title joins the key, so both
     // stay unjudged and count as late instead of inheriting the verdict.
-    const targetZero = finding({ path: 'app.ts', line: 0, severity: 'P1', title: 'wiring gap' });
+    const targetZero = finding({ path: 'app.ts', line: 0, severity: 'P2', title: 'wiring gap' });
     const twinZero = finding({ path: 'app.ts', line: 0, severity: 'P1', title: 'cap unreachable' });
     const { findings, dropped, lateUnverified } = mergeVerdictsByLocation(
       [targetZero, twinZero],

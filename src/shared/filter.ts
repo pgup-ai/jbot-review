@@ -548,6 +548,25 @@ export function verificationIdentity(finding: Finding): string {
   return JSON.stringify([finding.path, finding.line, finding.title]);
 }
 
+type SettledVerdict = Omit<FindingVerdict, 'index'>;
+
+/** The verifier can refute a real bug, so a refuted P0/P1 is withheld for a person to judge. */
+function settledVerdict(finding: Finding, verdict: SettledVerdict | undefined): SettledVerdict {
+  if (!verdict)
+    return {
+      verdict: 'uncertain',
+      reason: 'Finding verification did not return a verdict.',
+      unavailable: true,
+    };
+  if (verdict.verdict !== 'refuted' || SEVERITY_RANK[finding.severity] >= SEVERITY_RANK.P2)
+    return verdict;
+  return {
+    verdict: 'uncertain',
+    reason:
+      `The verifier disputed this ${finding.severity}, so a person should decide. ${verdict.reason ?? ''}`.trimEnd(),
+  };
+}
+
 /** Location and title prevent a late replacement from inheriting another finding's verdict. */
 export function mergeVerdictsByLocation(
   findings: Finding[],
@@ -569,11 +588,7 @@ export function mergeVerdictsByLocation(
       lateUnverified.push(finding);
       return [finding];
     }
-    const verdict = verdictByIdentity.get(identity) ?? {
-      verdict: 'uncertain',
-      reason: 'Finding verification did not return a verdict.',
-      unavailable: true,
-    };
+    const verdict = settledVerdict(finding, verdictByIdentity.get(identity));
     if (verdict.verdict === 'confirmed') return [confirmedFinding(finding, verdict)];
     if (verdict.verdict === 'refuted') {
       dropped.push({ finding, reason: verdict.reason, refutedBy: verdict.refutedBy });
@@ -737,7 +752,7 @@ function isRaisable({ severity, kind }: Finding): boolean {
   return !!kind && !!RAISABLE_KINDS[severity]?.includes(kind);
 }
 
-function confirmedFinding(target: Finding, verdict: FindingVerdict): Finding {
+function confirmedFinding(target: Finding, verdict: SettledVerdict): Finding {
   // A gap in the description shows nothing about the code, so it never blocks above P2.
   const cap = (severity: Severity): Severity =>
     verdict.description !== undefined && SEVERITY_RANK[severity] < SEVERITY_RANK.P2
@@ -828,11 +843,7 @@ export function applyFindingVerdicts(
   const droppedIndexes = new Set<number>();
 
   selectedIndexes.forEach((findingIndex, position) => {
-    const verdict = verdictByPosition.get(position) ?? {
-      verdict: 'uncertain',
-      reason: 'Finding verification did not return a verdict.',
-      unavailable: true,
-    };
+    const verdict = settledVerdict(findings[findingIndex], verdictByPosition.get(position));
     if (verdict.verdict === 'confirmed') {
       confirmedByIndex.set(findingIndex, confirmedFinding(findings[findingIndex], verdict));
       return;
