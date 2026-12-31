@@ -642,7 +642,7 @@ describe('runShardedReview retry policy (TASK-150/155)', () => {
   it('posts a page that timed out or came back empty after its retry under a coverage gap', async () => {
     for (const message of [
       'commandcode review prompt timed out after 1380s (model=fake/model)',
-      'vibe review returned an empty review without opening a file',
+      'vibe review returned an empty review without using a tool',
     ]) {
       const calls: string[] = [];
       const backend = {

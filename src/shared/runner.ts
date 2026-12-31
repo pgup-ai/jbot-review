@@ -3454,15 +3454,14 @@ async function runReviewPipeline(params: {
     } else await addReviewEvidence(shardPlans, evidence, renderMainPrompt, mainPromptBudget, log);
 
     if (telemetry.enabled) {
-      // Vibe's aux sessions never inherit the main options.
-      const auxEffortOptions =
-        auxOnPoolside || auxCliBackend === VIBE_PROVIDER_ID
-          ? undefined
-          : supportedModelOptions(
-              auxProviderID,
-              auxModelID,
-              auxModelOptions ?? options.modelOptions,
-            );
+      // Vibe's aux sessions run at the model's default, never at the main options.
+      const sharedOptions =
+        auxCliBackend === VIBE_PROVIDER_ID
+          ? defaultModelOptions(auxProviderID, auxModelID)
+          : options.modelOptions;
+      const auxEffortOptions = auxOnPoolside
+        ? undefined
+        : supportedModelOptions(auxProviderID, auxModelID, auxModelOptions ?? sharedOptions);
       const auxiliary = roleTelemetry(
         auxSessionsEnabled ? auxBackend : undefined,
         auxModel,

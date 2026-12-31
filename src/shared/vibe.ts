@@ -398,7 +398,13 @@ export async function runVibeReview(
     label?: string;
   },
 ): Promise<ReviewResult> {
-  const options = withDeadline(unbounded);
+  let toolCalls = 0;
+  const options = {
+    ...withDeadline(unbounded),
+    onToolCalls: (count: number) => {
+      toolCalls += count;
+    },
+  };
   const label = options.label ?? 'review';
   const prompt = assembleReviewPrompt(
     prContext,
@@ -417,12 +423,8 @@ export async function runVibeReview(
     return { ...parseReview(error.text, attempt, log), partial: true };
   };
   let raw: string;
-  let toolCalls = 0;
   try {
-    raw = await runVibePrompt(workspace, model, prompt, label, log, {
-      ...options,
-      onToolCalls: (count) => (toolCalls = count),
-    });
+    raw = await runVibePrompt(workspace, model, prompt, label, log, options);
   } catch (error) {
     return cutOff(error, label);
   }
@@ -441,11 +443,11 @@ export async function runVibeReview(
       options,
     ).catch((repairError: unknown) => cutOff(repairError, `${label}-repair`));
     if (typeof repaired !== 'string') return repaired;
-    return parseReview(repaired, `${label}-repair`, log, { strict: true });
+    result = parseReview(repaired, `${label}-repair`, log, { strict: true });
   }
   // DeepSeek sometimes answers a main page at once with nothing; the shard retry asks again.
-  if (!options.lensAddendum && !toolCalls && !result.summary && !result.findings.length)
-    throw new Error(`vibe ${label} returned an empty review without opening a file`);
+  if (!options.lensAddendum && !toolCalls && !result.summary.trim() && !result.findings.length)
+    throw new Error(`vibe ${label} returned an empty review without using a tool`);
   return result;
 }
 

@@ -83,7 +83,7 @@ export function classifyMainShardFailure(error: unknown): {
                     : // A stopped CLI scope rejects every later session, so its retry fails at once.
                       matches(/CLI runtime stopped/)
                       ? 'runtime-stopped'
-                      : matches(/empty review without opening a file/)
+                      : matches(/empty review without using a tool/)
                         ? 'empty-review'
                         : 'unknown';
   return { failureClass, retryable: !NON_RETRYABLE.has(failureClass) };

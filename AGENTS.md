@@ -55,7 +55,7 @@ cleanup pass and `jbot-review-pr-self-review` before opening or updating a PR.
    hunk into budgeted pages, with byte-conserving splits for oversized hunks).
    Every mandatory page must complete; repository access alone is not delivery.
    The one exception is a main page cut off at its time limit, timed out, or empty
-   twice without opening a file: the run may post that page's recovered findings
+   twice without using a tool: the run may post that page's recovered findings
    (reported mid-review, plus any wrap-up answer) with a coverage notice naming
    the files and hunks it left unreviewed. Never silently, never as a baseline,
    and any other page failure still refuses partial coverage.

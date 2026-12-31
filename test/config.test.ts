@@ -113,6 +113,7 @@ describe('GLM 5.3 effort pin', () => {
       ['vercel', 'deepseek/deepseek-v4.1-flash-1214-ultrafast'],
     ] as const) {
       assert.equal(supportedModelOptions(provider, model, high), high);
+      assert.deepEqual(supportedModelOptions(provider, model, { reasoningEffort: 'medium' }), high);
       assert.deepEqual(defaultModelOptions(provider, model), { reasoningEffort: 'low' });
     }
     // Its verifier under a `high` main stays at `low`.
