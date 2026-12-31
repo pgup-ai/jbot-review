@@ -96,7 +96,7 @@ describe('GLM 5.3 effort pin', () => {
         supportedModelOptions(provider, model, { reasoningEffort: 'medium' }, 'down'),
         { reasoningEffort: 'high' },
       );
-    // A pin without a compliance effort still fills an omitted one.
+    // DeepSeek V4.1 Flash still fills an omitted effort.
     assert.deepEqual(
       supportedModelOptions('opencode-go', 'deepseek-v4.1-flash', { temperature: 0 }),
       {
@@ -104,12 +104,17 @@ describe('GLM 5.3 effort pin', () => {
         reasoningEffort: 'low',
       },
     );
-    // Vibe's DeepSeek accepts an explicit `high` but defaults to `low`.
+    // DeepSeek V4.1 Flash accepts an explicit `high` on every route but defaults to `low`.
     const high = { reasoningEffort: 'high' };
-    assert.equal(supportedModelOptions('vibe', 'deepseek-v4-1-flash-1017', high), high);
-    assert.deepEqual(defaultModelOptions('vibe', 'deepseek-v4-1-flash-1017'), {
-      reasoningEffort: 'low',
-    });
+    for (const [provider, model] of [
+      ['vibe', 'deepseek-v4-1-flash-1017'],
+      ['opencode', 'deepseek-v4.1-flash-ultra-fast'],
+      ['opencode-go', 'deepseek-v4.1-flash'],
+      ['vercel', 'deepseek/deepseek-v4.1-flash-1214-ultrafast'],
+    ] as const) {
+      assert.equal(supportedModelOptions(provider, model, high), high);
+      assert.deepEqual(defaultModelOptions(provider, model), { reasoningEffort: 'low' });
+    }
     // Its verifier under a `high` main stays at `low`.
     assert.deepEqual(
       supportedModelOptions(
@@ -169,7 +174,7 @@ describe('xiaomi-token-plan-sgp (native Models.dev provider)', () => {
     assert.equal(modelSupportsPromptCache('opencode', 'glm-5-free'), false);
   });
 
-  it('pins DeepSeek to low in every role', () => {
+  it('keeps older DeepSeek models and every DeepSeek verifier at low', () => {
     // A verifier one tier below a `high` muse main asked dsh's pi-ai for `medium`, which it rejects.
     const verifier = verificationModelOptions(
       { reasoningEffort: 'high' },
@@ -179,7 +184,7 @@ describe('xiaomi-token-plan-sgp (native Models.dev provider)', () => {
       ['opencode-go', 'deepseek-v4.1-flash', verifier, 'down'],
       ['opencode', 'deepseek-v4-flash-free', { reasoningEffort: 'high' }, 'up'],
       ['opencode-go', 'deepseek-v4-pro', { reasoningEffort: 'none' }, 'up'],
-      ['vercel', 'deepseek/deepseek-v4.1-flash-1214-ultrafast', { reasoningEffort: 'high' }, 'up'],
+      ['vercel', 'deepseek/deepseek-v4.1-flash-1214-ultrafast', verifier, 'down'],
     ] as const)
       assert.deepEqual(supportedModelOptions(provider, model, options, ties), {
         reasoningEffort: 'low',

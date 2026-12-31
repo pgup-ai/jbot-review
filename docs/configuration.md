@@ -112,9 +112,13 @@ the model accepts. Otherwise the default is `low`, except:
 | Muse Ember 1.1, `openai/gpt-6.1-terra`, and Claude Haiku 5 or later on `anthropic`, `opencode` or `opencode-go` | `high`                                                                |
 | Space Bunny                                                                                                     | `high`; on CommandCode, `medium` for diffs over 20 KB                 |
 | GLM 5.3 and GLM 5.3 Flash                                                                                       | Always `high`, even when set explicitly; `low` for the guideline pass |
-| DeepSeek V4 and V4.1 on `opencode` or `opencode-go`                                                             | Always `low`                                                          |
+| DeepSeek V4 Flash and V4 Pro on `opencode` or `opencode-go`                                                     | Always `low`                                                          |
 | `poolside`                                                                                                      | The provider's own default                                            |
 | `openai-compatible`                                                                                             | Not sent                                                              |
+
+DeepSeek V4.1 Flash accepts `low` or `high` on `vibe`, `opencode`, `opencode-go` and
+`vercel`. In paired tests on `vibe`, `high` found more issues for about 10% more
+main review time.
 
 Verification runs at `low`, or one tier below a higher main effort. The guideline
 pass runs at `low` or the nearest supported tier.
@@ -126,9 +130,7 @@ Backends differ in how they take it:
   fails at the provider.
 - **CommandCode** maps it to the CLI's tiers for models J-Bot knows. Others, and MiMo
   v2.6, keep the CLI's default even when you set an effort.
-- **Mistral Vibe** passes it as `--thinking`. DeepSeek V4.1 Flash takes `low` (the
-  default) or `high`, which found more issues in paired tests for about 10% more
-  main review time. Only the main review uses it.
+- **Mistral Vibe** passes it as `--thinking`.
 - **Devin** encodes effort in the model id, such as `devin/swe-2-high`.
 - **Codex** takes it in brackets: `codex/gpt-6-astra[high]`.
 - Other CLI backends ignore `model-options`.
