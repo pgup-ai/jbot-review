@@ -404,8 +404,10 @@ describe('applyFindingVerdicts', () => {
         ],
       );
       assert.match(result[0].body, /disputed this P0.*Only rewrites a string\./);
-      // The next review checks the withheld concern once more; a second refutation settles it.
-      assert.equal(applyFindingVerdicts(result, [0, 1], verdicts.slice(0, 2)).findings.length, 0);
+      // Withheld as P3, so a second refutation drops it.
+      const again = verdicts.slice(0, 2);
+      assert.deepEqual(applyFindingVerdicts(result, [0, 1], again).findings, []);
+      assert.deepEqual(mergeVerdictsByLocation(result, result, again).findings, []);
     }
   });
 
